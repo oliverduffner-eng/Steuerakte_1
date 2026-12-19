@@ -73,7 +73,7 @@ CREATE TABLE einstellung (
 ];
 
 export async function aktuelleVersion(db: Db): Promise<number> {
-  const zeile = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  const zeile = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
   return zeile?.user_version ?? 0;
 }
 

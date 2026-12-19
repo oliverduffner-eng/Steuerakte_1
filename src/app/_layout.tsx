@@ -1,0 +1,80 @@
+import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
+import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono/500Medium';
+import { IBMPlexSans_400Regular } from '@expo-google-fonts/ibm-plex-sans/400Regular';
+import { IBMPlexSans_600SemiBold } from '@expo-google-fonts/ibm-plex-sans/600SemiBold';
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import React from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AppZustandProvider } from '../ui/AppZustand';
+import { Knopf, Meldung, T } from '../ui/komponenten';
+import { useFarben } from '../ui/theme';
+
+function Laden() {
+  const f = useFarben();
+  return (
+    <View style={{ flex: 1, backgroundColor: f.paper, alignItems: 'center', justifyContent: 'center' }}>
+      <ActivityIndicator color={f.ink} accessibilityLabel="Akte wird geöffnet" />
+    </View>
+  );
+}
+
+function Startfehler({ meldung, erneut }: { meldung: string; erneut: () => void }) {
+  const f = useFarben();
+  return (
+    <View style={{ flex: 1, backgroundColor: f.paper, padding: 24, justifyContent: 'center', gap: 16 }}>
+      <T art="titel" accessibilityRole="header">
+        Die Akte konnte nicht geöffnet werden
+      </T>
+      <Meldung text={meldung} />
+      <T>
+        Deine Daten wurden nicht verändert. Bitte versuche es erneut. Wenn der Fehler bleibt, schicke den Text oben an
+        den Entwickler.
+      </T>
+      <Knopf titel="Erneut versuchen" symbol="refresh-cw" onPress={erneut} />
+    </View>
+  );
+}
+
+export default function RootLayout() {
+  const f = useFarben();
+  const [schriftenGeladen, schriftFehler] = useFonts({
+    Fraunces_600SemiBold,
+    IBMPlexSans_400Regular,
+    IBMPlexSans_600SemiBold,
+    IBMPlexMono_500Medium,
+  });
+  // Bei einem Schriftfehler weiter mit Systemschrift statt leerem Bildschirm.
+  if (!schriftenGeladen && !schriftFehler) return <Laden />;
+
+  return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <StatusBar style={f.dunkel ? 'light' : 'dark'} />
+        <AppZustandProvider
+          ladeAnzeige={<Laden />}
+          fehlerAnzeige={(meldung, erneut) => <Startfehler meldung={meldung} erneut={erneut} />}
+        >
+          <Stack
+            screenOptions={{
+              headerStyle: { backgroundColor: f.paper },
+              headerTintColor: f.ink,
+              headerTitleStyle: { fontFamily: 'Fraunces_600SemiBold' },
+              contentStyle: { backgroundColor: f.paper },
+              headerBackTitle: 'Zurück',
+            }}
+          >
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="einrichtung" options={{ headerShown: false, gestureEnabled: false }} />
+            <Stack.Screen name="buchung" options={{ presentation: 'modal', title: 'Eintrag' }} />
+            <Stack.Screen name="papierkorb" options={{ title: 'Papierkorb' }} />
+            <Stack.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
+          </Stack>
+        </AppZustandProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  );
+}

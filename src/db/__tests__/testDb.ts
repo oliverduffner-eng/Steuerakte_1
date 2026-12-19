@@ -56,6 +56,6 @@ it('Test-Datenbank funktioniert', async () => {
   const db = neueTestDb();
   await db.execAsync('CREATE TABLE t (a INTEGER)');
   await db.runAsync('INSERT INTO t VALUES (?)', [1]);
-  expect(await db.getFirstAsync<{ a: number }>('SELECT a FROM t')).toEqual({ a: 1 });
+  expect(await db.getFirstAsync<{ a: number }>('SELECT a FROM t', [])).toEqual({ a: 1 });
   db.schliessen();
 });

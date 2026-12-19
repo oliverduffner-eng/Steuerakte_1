@@ -8,8 +8,8 @@ export type Parameter = string | number | null;
 export interface Db {
   execAsync(sql: string): Promise<void>;
   runAsync(sql: string, params: Parameter[]): Promise<{ changes: number }>;
-  getFirstAsync<T>(sql: string, params?: Parameter[]): Promise<T | null>;
-  getAllAsync<T>(sql: string, params?: Parameter[]): Promise<T[]>;
+  getFirstAsync<T>(sql: string, params: Parameter[]): Promise<T | null>;
+  getAllAsync<T>(sql: string, params: Parameter[]): Promise<T[]>;
   withTransactionAsync(aufgabe: () => Promise<void>): Promise<void>;
 }
 

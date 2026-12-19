@@ -25,7 +25,9 @@ export interface Kategorie {
   rechtsgrundlage: string;
 }
 
-export const ARBEITNEHMER_WERBUNGSKOSTEN: readonly Kategorie[] = [
+type KategorieRoh = Omit<Kategorie, 'einkunftsart' | 'typ' | 'wirkung'> & Partial<Pick<Kategorie, 'wirkung'>>;
+
+const ARBEITNEHMER_ROH: KategorieRoh[] = [
   {
     id: 'fahrt',
     anzeige: 'Fahrtkosten / Pendlerpauschale',
@@ -114,10 +116,10 @@ export const ARBEITNEHMER_WERBUNGSKOSTEN: readonly Kategorie[] = [
   {
     id: 'arbeitgeber_erstattung',
     anzeige: 'Steuerfreie Erstattung durch Arbeitgeber',
-    wirkung: 'minderung',
+    wirkung: 'minderung' as const,
     wasGehoertDazu:
-      'Was dein Arbeitgeber steuerfrei oder pauschal versteuert für Werbungskosten gezahlt hat, z. B. Reisekostenerstattung, Fahrtkostenzuschuss, Jobticket. Mindert die Werbungskosten. Nur eintragen, was nicht schon auf der Lohnsteuerbescheinigung steht.',
-    rechtsgrundlage: '§ 3 Nr. 13, 15, 16, § 3c Abs. 1, § 40 Abs. 2 Satz 3 und 4 EStG',
+      'Was dein Arbeitgeber dir für Werbungskosten steuerfrei erstattet hat, z. B. Reisekosten, Umzugskosten oder Kosten der doppelten Haushaltsführung. Mindert die Werbungskosten. Fahrtkostenzuschüsse und Jobtickets stehen meist schon auf der Lohnsteuerbescheinigung (Zeilen 17 und 18) und gehören nicht hierher.',
+    rechtsgrundlage: '§ 3 Nr. 13 und 16, § 3c Abs. 1 EStG',
   },
   {
     id: 'arbeitskleidung',
@@ -175,7 +177,14 @@ export const ARBEITNEHMER_WERBUNGSKOSTEN: readonly Kategorie[] = [
       'Andere beruflich veranlasste Kosten, die in keine Kategorie passen. Beschreibung bitte genau ausfüllen.',
     rechtsgrundlage: '§ 9 Abs. 1 Satz 1 EStG',
   },
-].map((k) => ({ einkunftsart: 'arbeitnehmer' as const, typ: 'ausgabe' as const, wirkung: 'aufwand' as const, ...k }));
+];
+
+export const ARBEITNEHMER_WERBUNGSKOSTEN: readonly Kategorie[] = ARBEITNEHMER_ROH.map((k) => ({
+  einkunftsart: 'arbeitnehmer',
+  typ: 'ausgabe',
+  wirkung: 'aufwand',
+  ...k,
+}));
 
 const ALLE: readonly Kategorie[] = [...ARBEITNEHMER_WERBUNGSKOSTEN];
 

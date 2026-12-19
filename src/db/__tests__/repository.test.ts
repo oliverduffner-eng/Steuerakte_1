@@ -59,6 +59,7 @@ describe('Migrationen', () => {
     expect(await migriere(db)).toBe(MIGRATIONEN.length);
     const tabellen = await db.getAllAsync<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      [],
     );
     expect(tabellen.map((t) => t.name)).toEqual(['buchung', 'einstellung', 'haushalt', 'person']);
   });
@@ -79,7 +80,7 @@ describe('Migrationen', () => {
     ];
     await expect(migriere(db, kaputt)).rejects.toThrow();
     expect(await aktuelleVersion(db)).toBe(MIGRATIONEN.length);
-    const neu = await db.getFirstAsync("SELECT name FROM sqlite_master WHERE name = 'neu'");
+    const neu = await db.getFirstAsync("SELECT name FROM sqlite_master WHERE name = 'neu'", []);
     expect(neu).toBeNull();
   });
 

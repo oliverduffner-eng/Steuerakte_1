@@ -1,0 +1,435 @@
+/**
+ * Formular: Eintrag anlegen, bearbeiten oder als Kopie anlegen (Duplizieren).
+ * Parameter: einkunftsart, id (bearbeiten) oder vorlage (duplizieren).
+ */
+import { router, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { hatFehler, pruefeBuchung, type Fehlerliste } from '../domain/buchungen';
+import { formatDeutschesDatum, heuteIso, parseDeutschesDatum, steuerjahrAusDatum, vortag } from '../domain/datum';
+import {
+  angesetzterBetragCent,
+  centZuEingabe,
+  formatEuro,
+  formatProzent,
+  parseEuroEingabe,
+  parseProzentEingabe,
+  VOLLER_ANTEIL,
+} from '../domain/geld';
+import { personName } from '../domain/haushalt';
+import { UNTERSTUETZTE_JAHRE } from '../domain/jahreswerte';
+import { kategorieFinden, waehlbareKategorien } from '../domain/kategorien';
+import type { BuchungEingabe, Einkunftsart, PersonId, Zuordnung } from '../domain/typen';
+import {
+  aendereBuchung,
+  duplikatVorlage,
+  inPapierkorb,
+  ladeBuchung,
+  legeBuchungAn,
+  speichereEinstellung,
+} from '../db/repository';
+import { useApp } from '../ui/AppZustand';
+import { Feld, Karte, Knopf, Meldung, Segment, T } from '../ui/komponenten';
+import { akzent, TIPPFLAECHE, useFarben } from '../ui/theme';
+
+const EINKUNFTSARTEN: Einkunftsart[] = ['arbeitnehmer', 'vuv', 'par18', 'privat'];
+
+interface Formular {
+  person: Zuordnung;
+  kategorie: string;
+  betrag: string;
+  datum: string; // Eingabe TT.MM.JJJJ
+  steuerjahr: number | null; // null = folgt dem Datum
+  anteil: string;
+  beschreibung: string;
+  belegVerweis: string;
+}
+
+export default function BuchungSeite() {
+  const f = useFarben();
+  const navigation = useNavigation();
+  const params = useLocalSearchParams<{ einkunftsart?: string; id?: string; vorlage?: string }>();
+  const einkunftsart: Einkunftsart = EINKUNFTSARTEN.includes(params.einkunftsart as Einkunftsart)
+    ? (params.einkunftsart as Einkunftsart)
+    : 'arbeitnehmer';
+  const bearbeitenId = typeof params.id === 'string' ? params.id : undefined;
+  const vorlageId = typeof params.vorlage === 'string' ? params.vorlage : undefined;
+  const { umgebung, haushalt, einstellungen, jahr, personFilter, datenGeaendert, neuLaden } = useApp();
+  const farbe = akzent(f, einkunftsart).flaeche;
+  const typ = 'ausgabe' as const; // Phase 1: nur Werbungskosten
+  const kategorien = useMemo(() => waehlbareKategorien(einkunftsart, typ), [einkunftsart]);
+
+  const [form, setForm] = useState<Formular | null>(null);
+  const [ladeFehler, setLadeFehler] = useState<string | null>(null);
+  const [fehler, setFehler] = useState<Fehlerliste & { formular?: string }>({});
+  const [speichert, setSpeichert] = useState(false);
+  const [katOffen, setKatOffen] = useState(false);
+  const [jahrOffen, setJahrOffen] = useState(false);
+  const anfang = useRef<string>('');
+  // Nach Speichern/Löschen erst neu rendern (Sperre gegen Verwerfen aufheben), dann navigieren.
+  const [abschluss, setAbschluss] = useState<null | 'zurueck' | 'kopie'>(null);
+
+  // Formular vorbelegen
+  useEffect(() => {
+    let ab = false;
+    (async () => {
+      try {
+        const quelleId = bearbeitenId ?? vorlageId;
+        if (quelleId) {
+          const b = await ladeBuchung(umgebung.db, quelleId);
+          if (!b) throw new Error('Der Eintrag wurde nicht gefunden.');
+          const v = duplikatVorlage(b);
+          const start: Formular = {
+            person: v.person,
+            kategorie: v.kategorie,
+            betrag: centZuEingabe(v.betragCent),
+            datum: formatDeutschesDatum(v.datum),
+            steuerjahr: v.steuerjahr !== steuerjahrAusDatum(v.datum) ? v.steuerjahr : null,
+            anteil: formatProzent(v.anteilProzent).replace(' %', ''),
+            beschreibung: v.beschreibung,
+            belegVerweis: v.belegVerweis,
+          };
+          if (!ab) {
+            anfang.current = vorlageId ? '' : JSON.stringify(start);
+            setForm(start);
+          }
+        } else {
+          const heute = heuteIso();
+          const kat = einstellungen.zuletztGewaehlteKategorie[einkunftsart];
+          const katGueltig = kat && kategorien.some((k) => k.id === kat) ? kat : '';
+          const anteil = katGueltig ? einstellungen.zuletztGewaehlterAnteil[katGueltig] : undefined;
+          const person: PersonId = personFilter === 'B' ? 'B' : 'A';
+          const start: Formular = {
+            person,
+            kategorie: katGueltig,
+            betrag: '',
+            // Im laufenden Jahr: heute. In einem anderen Jahr: Datum bewusst eingeben lassen.
+            datum: Number(heute.slice(0, 4)) === jahr ? formatDeutschesDatum(heute) : '',
+            steuerjahr: null,
+            anteil: anteil ? formatProzent(anteil).replace(' %', '') : '100',
+            beschreibung: '',
+            belegVerweis: '',
+          };
+          if (!ab) {
+            anfang.current = JSON.stringify(start);
+            setForm(start);
+          }
+        }
+      } catch (e) {
+        if (!ab) setLadeFehler(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    return () => {
+      ab = true;
+    };
+    // nur beim Öffnen vorbelegen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    navigation.setOptions({
+      title: bearbeitenId ? 'Eintrag bearbeiten' : vorlageId ? 'Kopie anlegen' : 'Neuer Eintrag',
+    });
+  }, [navigation, bearbeitenId, vorlageId]);
+
+  useEffect(() => {
+    if (abschluss === 'zurueck') router.back();
+    if (abschluss === 'kopie' && bearbeitenId) {
+      router.replace({ pathname: '/buchung', params: { einkunftsart, vorlage: bearbeitenId } });
+    }
+  }, [abschluss, bearbeitenId, einkunftsart]);
+
+  const geaendert = form !== null && JSON.stringify(form) !== anfang.current;
+  usePreventRemove(geaendert && abschluss === null, ({ data }) => {
+    Alert.alert('Änderungen verwerfen?', 'Der Eintrag ist noch nicht gespeichert.', [
+      { text: 'Weiter bearbeiten', style: 'cancel' },
+      { text: 'Verwerfen', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+    ]);
+  });
+
+  if (ladeFehler) {
+    return (
+      <View style={{ flex: 1, padding: 16, gap: 16, backgroundColor: f.paper }}>
+        <Meldung text={ladeFehler} />
+        <Knopf titel="Schließen" onPress={() => router.back()} />
+      </View>
+    );
+  }
+  if (!form || !haushalt) return <View style={{ flex: 1, backgroundColor: f.paper }} />;
+
+  const setze = (teil: Partial<Formular>) => setForm((alt) => (alt ? { ...alt, ...teil } : alt));
+  const isoDatum = parseDeutschesDatum(form.datum);
+  const jahrAusDatum = isoDatum ? steuerjahrAusDatum(isoDatum) : null;
+  const steuerjahr = form.steuerjahr ?? jahrAusDatum;
+  const betragCent = parseEuroEingabe(form.betrag);
+  const anteilWert = parseProzentEingabe(form.anteil);
+  const kategorie = kategorieFinden(einkunftsart, form.kategorie);
+
+  const eingabe = (): BuchungEingabe | null => {
+    const lokal: typeof fehler = {};
+    if (!isoDatum) lokal.datum = 'Bitte ein gültiges Datum eingeben (TT.MM.JJJJ).';
+    if (betragCent === null) lokal.betragCent = 'Bitte einen Betrag eingeben, z. B. 49,90.';
+    if (anteilWert === null) lokal.anteilProzent = 'Bitte einen Anteil zwischen 0,01 und 100 eingeben.';
+    if (hatFehler(lokal)) {
+      setFehler(lokal);
+      return null;
+    }
+    const e: BuchungEingabe = {
+      einkunftsart,
+      person: form.person,
+      typ,
+      datum: isoDatum!,
+      steuerjahr: steuerjahr!,
+      kategorie: form.kategorie,
+      betragCent: betragCent!,
+      anteilProzent: anteilWert!,
+      steuerfrei: false,
+      beschreibung: form.beschreibung,
+      belegVerweis: form.belegVerweis,
+    };
+    const p = pruefeBuchung(e, haushalt);
+    if (hatFehler(p)) {
+      setFehler(p);
+      return null;
+    }
+    return e;
+  };
+
+  const speichern = async () => {
+    setFehler({});
+    const e = eingabe();
+    if (!e) return;
+    setSpeichert(true);
+    try {
+      if (bearbeitenId) await aendereBuchung(umgebung, bearbeitenId, e, haushalt);
+      else await legeBuchungAn(umgebung, e, haushalt);
+    } catch (err) {
+      setFehler({ formular: err instanceof Error ? err.message : String(err) });
+      setSpeichert(false);
+      return;
+    }
+    datenGeaendert();
+    // Zuletzt gewählte Kategorie und Anteil merken (Komfort). Scheitert das, ist der Eintrag trotzdem gespeichert.
+    try {
+      await speichereEinstellung(umgebung.db, 'zuletztGewaehlteKategorie', {
+        ...einstellungen.zuletztGewaehlteKategorie,
+        [einkunftsart]: e.kategorie,
+      });
+      await speichereEinstellung(umgebung.db, 'zuletztGewaehlterAnteil', {
+        ...einstellungen.zuletztGewaehlterAnteil,
+        [e.kategorie]: e.anteilProzent,
+      });
+      await neuLaden();
+    } catch (err) {
+      Alert.alert(
+        'Hinweis',
+        `Der Eintrag ist gespeichert. Nur die zuletzt gewählte Kategorie konnte nicht gemerkt werden: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+    setAbschluss('zurueck');
+  };
+
+  const loeschen = async () => {
+    if (!bearbeitenId) return;
+    setSpeichert(true);
+    try {
+      await inPapierkorb(umgebung, bearbeitenId);
+    } catch (err) {
+      setFehler({ formular: err instanceof Error ? err.message : String(err) });
+      setSpeichert(false);
+      return;
+    }
+    datenGeaendert();
+    setAbschluss('zurueck');
+  };
+
+  const duplizieren = () => {
+    if (!bearbeitenId) return;
+    if (geaendert) {
+      setFehler({ formular: 'Bitte zuerst speichern oder die Änderungen verwerfen, dann duplizieren.' });
+      return;
+    }
+    setAbschluss('kopie');
+  };
+
+  const personOptionen = haushalt.personen.map((p) => ({ wert: p.id as Zuordnung, titel: personName(haushalt, p.id) }));
+
+  return (
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: f.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+        {fehler.formular ? <Meldung text={fehler.formular} /> : null}
+
+        {personOptionen.length > 1 ? (
+          <Segment
+            label="Person"
+            optionen={personOptionen}
+            wert={form.person}
+            onChange={(p) => setze({ person: p })}
+            farbe={farbe}
+            fehler={fehler.person}
+          />
+        ) : null}
+
+        <Feld
+          label="Betrag in Euro (laut Beleg)"
+          value={form.betrag}
+          onChangeText={(t) => setze({ betrag: t })}
+          keyboardType="decimal-pad"
+          placeholder="0,00"
+          autoFocus={!bearbeitenId && !vorlageId}
+          fehler={fehler.betragCent}
+        />
+
+        {/* Kategorie */}
+        <View style={{ gap: 6 }}>
+          <T art="textFett">Kategorie</T>
+          <Pressable
+            onPress={() => setKatOffen((o) => !o)}
+            accessibilityRole="button"
+            accessibilityLabel={`Kategorie: ${kategorie?.anzeige ?? 'nicht gewählt'}`}
+            accessibilityHint="Öffnet die Liste der Kategorien"
+            accessibilityState={{ expanded: katOffen }}
+            style={{
+              minHeight: TIPPFLAECHE,
+              borderWidth: 1,
+              borderRadius: 4,
+              padding: 12,
+              borderColor: fehler.kategorie ? f.seal : f.hairline,
+              backgroundColor: f.paperRaised,
+            }}
+          >
+            <T>{kategorie?.anzeige ?? 'Bitte wählen …'}</T>
+          </Pressable>
+          {fehler.kategorie ? <T art="klein" farbe={f.seal}>{fehler.kategorie}</T> : null}
+          {kategorie && !katOffen ? <T art="klein">Was gehört dazu? {kategorie.wasGehoertDazu}</T> : null}
+          {katOffen ? (
+            <View style={{ gap: 6 }}>
+              {kategorien.map((k) => {
+                const aktiv = k.id === form.kategorie;
+                return (
+                  <Pressable
+                    key={k.id}
+                    onPress={() => {
+                      const gemerkt = einstellungen.zuletztGewaehlterAnteil[k.id];
+                      // Neuer Eintrag: Anteil der gewählten Kategorie (zuletzt genutzt oder 100 %),
+                      // damit kein Anteil einer anderen Kategorie hängen bleibt.
+                      const neuerAnteil = gemerkt ? formatProzent(gemerkt).replace(' %', '') : '100';
+                      setze({
+                        kategorie: k.id,
+                        ...(!bearbeitenId && !vorlageId && k.id !== form.kategorie ? { anteil: neuerAnteil } : {}),
+                      });
+                      setKatOffen(false);
+                    }}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: aktiv, checked: aktiv }}
+                    accessibilityLabel={`${k.anzeige}. ${k.wasGehoertDazu}`}
+                    style={{
+                      minHeight: TIPPFLAECHE,
+                      padding: 12,
+                      borderWidth: aktiv ? 2 : 1,
+                      borderRadius: 4,
+                      borderColor: aktiv ? farbe : f.hairline,
+                      backgroundColor: f.paperRaised,
+                      gap: 2,
+                    }}
+                  >
+                    <T art="textFett">{k.anzeige}</T>
+                    <T art="klein" numberOfLines={3}>
+                      {k.wasGehoertDazu}
+                    </T>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+        </View>
+
+        {/* Datum und Steuerjahr */}
+        <View style={{ gap: 8 }}>
+          <Feld
+            label="Datum (bezahlt am)"
+            value={form.datum}
+            onChangeText={(t) => setze({ datum: t })}
+            placeholder="TT.MM.JJJJ"
+            keyboardType="numbers-and-punctuation"
+            fehler={fehler.datum}
+          />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Knopf titel="Heute" art="sekundaer" onPress={() => setze({ datum: formatDeutschesDatum(heuteIso()) })} />
+            <Knopf titel="Gestern" art="sekundaer" onPress={() => setze({ datum: formatDeutschesDatum(vortag(heuteIso())) })} />
+          </View>
+          <Pressable
+            onPress={() => setJahrOffen((o) => !o)}
+            accessibilityRole="button"
+            accessibilityLabel={`Zählt für Steuerjahr ${steuerjahr ?? 'unbekannt'}. Ändern`}
+            style={{ minHeight: TIPPFLAECHE, justifyContent: 'center' }}
+          >
+            <T art="klein">
+              Zählt für Steuerjahr {steuerjahr ?? '–'}
+              {form.steuerjahr !== null ? ' (von Hand geändert)' : ''} · <T art="klein" farbe={f.ink} style={{ textDecorationLine: 'underline' }}>ändern</T>
+            </T>
+          </Pressable>
+          {fehler.steuerjahr ? <T art="klein" farbe={f.seal}>{fehler.steuerjahr}</T> : null}
+          {jahrOffen ? (
+            <Karte>
+              <T art="klein">
+                Normalerweise zählt eine Ausgabe in dem Jahr, in dem du sie bezahlt hast (§ 11 EStG). Ausnahme zum
+                Beispiel: regelmäßig wiederkehrende Zahlungen kurz vor oder nach dem Jahreswechsel (10-Tage-Regel).
+              </T>
+              <Segment
+                optionen={[
+                  { wert: 'auto', titel: 'Wie Datum' },
+                  ...UNTERSTUETZTE_JAHRE.map((j) => ({ wert: String(j), titel: String(j) })),
+                ]}
+                wert={form.steuerjahr === null ? 'auto' : String(form.steuerjahr)}
+                onChange={(w) => setze({ steuerjahr: w === 'auto' ? null : Number(w) })}
+                farbe={farbe}
+              />
+            </Karte>
+          ) : null}
+        </View>
+
+        <Feld
+          label="Beruflicher Anteil in %"
+          value={form.anteil}
+          onChangeText={(t) => setze({ anteil: t })}
+          keyboardType="decimal-pad"
+          fehler={fehler.anteilProzent}
+          hinweis={
+            anteilWert !== null && anteilWert < VOLLER_ANTEIL && betragCent !== null
+              ? `Angesetzt werden ${formatEuro(angesetzterBetragCent(betragCent, anteilWert))}.`
+              : 'Bei privater Mitnutzung nur den beruflichen Teil angeben.'
+          }
+        />
+
+        <Feld
+          label="Beschreibung"
+          value={form.beschreibung}
+          onChangeText={(t) => setze({ beschreibung: t })}
+          placeholder="z. B. Fachbuch Arbeitsrecht"
+          maxLength={500}
+          fehler={fehler.beschreibung}
+        />
+        <Feld
+          label="Wo liegt der Beleg?"
+          value={form.belegVerweis}
+          onChangeText={(t) => setze({ belegVerweis: t })}
+          placeholder="z. B. Ordner Steuer 2026, Mail vom 3. März"
+          maxLength={500}
+          fehler={fehler.belegVerweis}
+          hinweis="Fotos und PDF-Belege kommen in Phase 3."
+        />
+
+        <Knopf titel="Speichern" symbol="check" onPress={speichern} beschaeftigt={speichert} farbe={farbe} />
+        {bearbeitenId ? (
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <Knopf titel="Duplizieren" art="sekundaer" symbol="copy" onPress={duplizieren} style={{ flex: 1 }} deaktiviert={speichert} />
+            <Knopf titel="Löschen" art="sekundaer" farbe={f.seal} symbol="trash-2" onPress={loeschen} style={{ flex: 1 }} deaktiviert={speichert} hinweis="Legt den Eintrag in den Papierkorb" />
+          </View>
+        ) : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}

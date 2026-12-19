@@ -63,10 +63,11 @@ interface PersonZeile {
 
 export async function ladeHaushalt(db: Db): Promise<Haushalt | null> {
   return lese(async () => {
-    const h = await db.getFirstAsync<HaushaltZeile>('SELECT veranlagung, bundesland FROM haushalt WHERE id = 1');
+    const h = await db.getFirstAsync<HaushaltZeile>('SELECT veranlagung, bundesland FROM haushalt WHERE id = 1', []);
     if (!h) return null;
     const personen = await db.getAllAsync<PersonZeile>(
       'SELECT id, name, geburtsjahr, kirchensteuerpflichtig FROM person ORDER BY id',
+      [],
     );
     return {
       veranlagung: h.veranlagung,
@@ -103,6 +104,7 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
       () =>
         db.getFirstAsync<{ n: number }>(
           "SELECT COUNT(*) AS n FROM buchung WHERE person IN ('B', 'gemeinsam')",
+          [],
         ),
       'Die Buchungen konnten nicht geprüft werden.',
     );
@@ -114,7 +116,7 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
   }
   if (h.veranlagung === 'einzel') {
     const gemeinsam = await lese(
-      () => db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM buchung WHERE person = 'gemeinsam'"),
+      () => db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM buchung WHERE person = 'gemeinsam'", []),
       'Die Buchungen konnten nicht geprüft werden.',
     );
     if ((gemeinsam?.n ?? 0) > 0) {
@@ -126,7 +128,7 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
 
   try {
     await db.withTransactionAsync(async () => {
-      const vorhanden = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM haushalt');
+      const vorhanden = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM haushalt', []);
       if (vorhanden && vorhanden.n > 0) {
         await schreibe(
           db,
@@ -179,7 +181,7 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
 
 export async function ladeEinstellungen(db: Db): Promise<AppEinstellungen> {
   const zeilen = await lese(
-    () => db.getAllAsync<{ schluessel: string; wert: string }>('SELECT schluessel, wert FROM einstellung'),
+    () => db.getAllAsync<{ schluessel: string; wert: string }>('SELECT schluessel, wert FROM einstellung', []),
     'Die Einstellungen konnten nicht geladen werden.',
   );
   const e: AppEinstellungen = structuredCloneEinfach(STANDARD_EINSTELLUNGEN);
@@ -286,7 +288,7 @@ export async function ladeBuchung(db: Db, id: string): Promise<Buchung | null> {
 
 export async function ladePapierkorb(db: Db): Promise<Buchung[]> {
   const zeilen = await lese(
-    () => db.getAllAsync<BuchungZeile>('SELECT * FROM buchung WHERE geloescht_am IS NOT NULL ORDER BY geloescht_am DESC'),
+    () => db.getAllAsync<BuchungZeile>('SELECT * FROM buchung WHERE geloescht_am IS NOT NULL ORDER BY geloescht_am DESC', []),
     'Der Papierkorb konnte nicht geladen werden.',
   );
   return zeilen.map(zuBuchung);
