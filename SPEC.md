@@ -1,6 +1,6 @@
 # Steuerakte – Spezifikation
 
-Version 2, Stand: 19.12.2026. Ersetzt Version 1 vom 31.10.2026.
+Version 2.1, Stand: 19.12.2026. Ersetzt Version 1 vom 31.10.2026.
 Grundlage sind der Web-Prototyp in `referenz/prototyp-steuerakte.jsx` und Olis Entscheidungen aus der Durchsicht vom 12. bis 19.12.2026 (Abschnitt 0). Die Datei beschreibt die App-Version (Expo, iOS und Android). Wo sie vom Prototyp abweicht, gilt diese Datei.
 
 **Kennzeichnung:** Alles, was fachlich noch von Oli freigegeben werden muss, ist mit **[Oli prüfen]** markiert. Werte aus Gesetzentwürfen sind mit **[Entwurf]** markiert.
@@ -14,7 +14,8 @@ Grundlage sind der Web-Prototyp in `referenz/prototyp-steuerakte.jsx` und Olis E
 | Veranlagung | Einzel- und Zusammenveranlagung, Personen A/B, mit oder ohne Kirchensteuer | 4, 6 |
 | Steuerberechnung | So genau wie möglich: Tarif nach §32a (Grund- und Splittingtarif), Soli, Kirchensteuer, Progressionsvorbehalt, §35a, statt eines Prozentsatzes | 6 |
 | Arbeitslohn | Kommt aus der Lohnsteuerbescheinigung (Formular nach deren Zeilen); automatisches Auslesen kommt als späterer Ausbauschritt | 5.1, 13 |
-| Neues Modul | V Private Abzüge: Sonderausgaben, außergewöhnliche Belastungen, §35a, Kinder | 5.4 |
+| Neues Modul | V Privat: Sonderausgaben, außergewöhnliche Belastungen, §35a, Kinder, Kapitalerträge (inkl. Altersvorsorgedepot in der Vorsorge) | 5.4, 5.5 |
+| Arbeitnehmer | Viele eigene Kategorien, Maske für besondere Lohnfälle (Abfindung, DBA, Lohnersatz) | 5.1 |
 | Pendler/Homeoffice | Wochenmuster (z. B. 3 Tage Büro, 2 Tage HO), Tage werden nicht doppelt gezählt | 8.3 |
 | Vermietung | Objekt mit Kaufdaten und Kaufpreisaufteilung, AfA-Rechner, 15-%-Prüfung, Miteigentum | 4, 8.3 |
 | Anlagen | Anlagenverzeichnis: GWG-Grenze, Nutzungsdauer nach AfA-Tabelle (Handy 5 Jahre, Computer/Tablet 1 Jahr) | 4, 8.3 |
@@ -47,7 +48,8 @@ Nutzen in einem Satz: Im Frühjahr nichts mehr suchen müssen und vorher wissen,
 - Keine Abgabe an das Finanzamt, keine ELSTER-Schnittstelle
 - Keine Steuerberatung; die Berechnung ist eine Schätzung, kein Bescheid
 - Keine Gewerbebetriebe (§15), keine Bilanzierung, keine Regelbesteuerung bei der Umsatzsteuer
-- Kapitaleinkünfte (Anlage KAP) und Renten (Anlage R): nicht erfasst. Die Steuerschätzung bietet je ein Feld „weitere Einkünfte (geschätzt)“, damit sie nicht falsch wird. **[Oli prüfen: später eigene Module?]**
+- Renten (Anlage R): vorerst nicht erfasst; die Steuerberechnung bietet ein Feld „weitere Einkünfte (geschätzt)“. Eigenes Modul später.
+- Kapitalerträge (Anlage KAP) **sind** Teil der App (5.5), weil ETFs, Aktien und ab 2027 das Altersvorsorgedepot für fast alle relevant werden.
 
 ## 3. Bildschirme und Navigation
 
@@ -59,7 +61,7 @@ Tab-Leiste unten mit fünf Reitern (römische Ziffern wie im Prototyp). Mehr als
 | II Arbeitnehmer | Lohnsteuerbescheinigungen, Werbungskosten, Wochenmuster |
 | III Vermietung | Objekte, Buchungen je Objekt, AfA und 15-%-Prüfung |
 | IV §18 EStG | Einnahmen, Betriebsausgaben, Anlagen, Kleinunternehmer |
-| V Private Abzüge | Sonderausgaben, außergewöhnliche Belastungen, §35a, Kinder |
+| V Privat | Drei Bereiche oben umschaltbar: Abzüge (Sonderausgaben, agB, §35a), Kapital (5.5), Kinder |
 
 Weitere Elemente:
 - **Kopfzeile auf jedem Reiter:** Jahreswahl (Standard: laufendes Jahr), Personenwahl (A, B, beide; nur bei Zusammenveranlagung), Leitfaden-Symbol (Buch), auf der Übersicht zusätzlich Zahnrad für Einstellungen.
@@ -100,7 +102,7 @@ interface Buchung {
   objektId?: string;                      // nur vuv, Pflicht
   typ: Typ;
   datum: string;
-  steuerjahr: number;                     // Standard: Jahr aus datum, überschreibbar (10-Tage-Regel, 5.5)
+  steuerjahr: number;                     // Standard: Jahr aus datum, überschreibbar (10-Tage-Regel, 5.6)
   kategorie: string;                      // id aus Abschnitt 5
   betragCent: number;                     // Bruttobetrag laut Beleg, immer positiv
   anteilProzent: number;                  // beruflicher/betrieblicher Anteil, Standard 10000 (= 100 %)
@@ -190,6 +192,20 @@ interface Lohnersatz {                    // für Progressionsvorbehalt
   betragCent: number;
 }
 
+interface Jahressteuerbescheinigung {   // Kapitalerträge, je Person, Jahr und Bank
+  id: string;
+  person: Zuordnung;                      // "gemeinsam" bei Gemeinschaftskonto
+  jahr: number;
+  bank: string;
+  felder: Record<string, number>;         // Cent-Werte: Erträge, Aktiengewinne, Verluste, Vorabpauschale,
+                                          // KapESt, Soli, KiSt, ausl. Quellensteuer, genutzter Pauschbetrag
+  dateiPfad?: string;
+}
+
+interface BesondererLohnfall {            // Abfindung, mehrjährig, ohne LStB, steuerfrei DBA
+  id: string; person: PersonId; jahr: number; art: string; betragCent: number; beschreibung: string;
+}
+
 interface Kind {
   id: string;
   name: string;
@@ -241,7 +257,19 @@ Kategorien liegen als Konstanten in `src/domain/kategorien.ts`. Jede Kategorie h
 ### 5.1 Arbeitnehmer
 
 **Einnahmen** kommen aus der **Lohnsteuerbescheinigung** (je Person, Jahr und Arbeitgeber). Das Formular zeigt die Zeilen in der Reihenfolge des amtlichen Vordrucks. Bis zum automatischen Auslesen (Phase 7) wird abgetippt; die Bescheinigung kann trotzdem schon als PDF oder Foto abgelegt werden. Dazu kommen Lohnersatzleistungen (Elterngeld, Krankengeld, ALG I, Kurzarbeitergeld) für den Progressionsvorbehalt.
-Die Einnahme-Kategorien aus Version 1 (`bruttolohn`, `sonderzahlung`, `geldwerter_vorteil`) entfallen, weil diese Beträge schon in Zeile 3 der Bescheinigung stecken. `sonstige_einnahme` bleibt für Arbeitslohn ohne Bescheinigung. **[Oli prüfen]**
+Die Einnahme-Kategorien aus Version 1 (`bruttolohn`, `sonderzahlung`, `geldwerter_vorteil`) entfallen, weil diese Beträge schon in Zeile 3 der Bescheinigung stecken.
+
+**Sonderfälle** bekommen eine eigene Eingabemaske „Besondere Lohnfälle“ (Entscheidung Oli, 19.12.2026), weil sie die Berechnung verändern:
+
+| id | Anzeige | Wirkung |
+|---|---|---|
+| `abfindung` | Abfindung / Entschädigung | ermäßigte Besteuerung (Fünftelregelung §34) **[Oli prüfen]** |
+| `mehrjaehrig` | Arbeitslohn für mehrere Jahre | Fünftelregelung **[Oli prüfen]** |
+| `ohne_lstb` | Arbeitslohn ohne Lohnsteuerabzug (z. B. ausländischer Arbeitgeber) | voll steuerpflichtig |
+| `steuerfrei_dba` | Steuerfreier Arbeitslohn (DBA, Auslandstätigkeitserlass) | Progressionsvorbehalt |
+| Lohnersatz | Elterngeld, Krankengeld, ALG I, Kurzarbeitergeld | Progressionsvorbehalt |
+
+Die Maske ist standardmäßig zugeklappt („Hattest du Sonderfälle?“), damit sie Normalfälle nicht verwirrt.
 
 **Werbungskosten**
 
@@ -260,7 +288,16 @@ Die Einnahme-Kategorien aus Version 1 (`bruttolohn`, `sonderzahlung`, `geldwerte
 | `dhh` | Doppelte Haushaltsführung | |
 | `konto` | Kontoführungsgebühren | |
 | `arbeitgeber_erstattung` | Steuerfreie Erstattung durch Arbeitgeber | wird abgezogen (z. B. Fahrtkostenzuschuss) **[Oli prüfen]** |
+| `arbeitskleidung` | Typische Berufskleidung und Reinigung | **[Oli prüfen]** |
+| `fachliteratur` | Fachliteratur | **[Oli prüfen]** |
+| `arbeitszimmer` | Häusliches Arbeitszimmer (Mittelpunkt) | Jahrespauschale oder tatsächliche Kosten **[Oli prüfen]** |
+| `versicherung` | Berufliche Versicherungen (Berufshaftpflicht, Rechtsschutz beruflich) | **[Oli prüfen]** |
+| `steuerberatung` | Steuerberatungskosten (beruflicher Anteil) | **[Oli prüfen]** |
+| `unfall` | Unfallkosten auf Arbeitsweg oder Dienstreise | **[Oli prüfen]** |
+| `uebernachtung_lkw` | Übernachtungspauschale Berufskraftfahrer | **[Oli prüfen]** |
 | `sonstiges` | Sonstiges | |
+
+Ziel bei Arbeitnehmern: **möglichst viele eigene Masken**, damit niemand etwas vergisst. Jede Kategorie bekommt einen Satz „Was gehört dazu?“ mit Beispielen.
 
 ### 5.2 Vermietung und Verpachtung
 
@@ -319,7 +356,8 @@ Zunächst wird gesammelt; die Berechnung in 6.3 nutzt die Beträge, sobald Phase
 |---|---|---|---|
 | Vorsorge | `kv_pv_privat` | Kranken- und Pflegeversicherung (nicht über Lohn) | Basisabsicherung getrennt erfassen **[Oli prüfen]** |
 | Vorsorge | `basisrente` | Basisrente (Rürup) | |
-| Vorsorge | `riester` | Riester-Beiträge | Anlage AV |
+| Vorsorge | `riester` | Riester-Beiträge (Altverträge) | Anlage AV |
+| Vorsorge | `altersvorsorgedepot` | Altersvorsorgedepot (ab 2027) | Anlage AV, Günstigerprüfung Zulage/Sonderausgabe **[Oli prüfen]** |
 | Vorsorge | `sonstige_vorsorge` | Haftpflicht, Unfall, BU, Arbeitslosenvers. | meist durch Höchstbetrag ausgeschöpft |
 | Sonderausgaben | `kirchensteuer_gezahlt` | Gezahlte Kirchensteuer (nicht über Lohn) | |
 | Sonderausgaben | `kirchensteuer_erstattet` | Erstattete Kirchensteuer | mindert |
@@ -341,9 +379,21 @@ Bei §35a fragt das Formular zusätzlich den Anteil Arbeits-, Fahrt- und Maschin
 
 **Kinder** werden in diesem Modul angelegt (Name, Geburtsdatum, Zuordnung, Monate mit Kindergeld). Sie werden für Kinderbetreuung, Schulgeld, Kinderfreibeträge und die Günstigerprüfung gebraucht.
 
-### 5.5 Hinweise beim Erfassen
+### 5.5 Kapitalerträge (neu, Teil von Reiter V)
 
-- **10-Tage-Regel (§11 EStG):** Liegt das Datum zwischen 22.12. und 10.01. und die Kategorie ist typischerweise regelmäßig wiederkehrend (Miete, NK-Vorauszahlung, Schuldzinsen, Abos, Versicherungsbeiträge), erscheint: „Regelmäßig wiederkehrende Zahlung kurz um den Jahreswechsel? Sie gehört dann ins Jahr, zu dem sie wirtschaftlich gehört.“ Mit einem Tipp lässt sich das Steuerjahr umstellen. Die Fälligkeit muss ebenfalls innerhalb der 10 Tage liegen; der Hinweis sagt das. **[Oli prüfen: Text, Kategorienliste]**
+Erfasst wird je Person und Bank die **Jahressteuerbescheinigung** (ähnlich wie bei der Lohnsteuerbescheinigung: Formular nach deren Zeilen, Datei kann abgelegt werden). Felder **[Oli prüfen]**:
+- Kapitalerträge gesamt, davon Gewinne aus Aktienveräußerungen, Vorabpauschale
+- Verluste aus Aktien und sonstige Verluste (mit Verlustbescheinigung)
+- Einbehaltene Kapitalertragsteuer, Soli, Kirchensteuer
+- Anrechenbare ausländische Quellensteuer
+- Genutzter Sparer-Pauschbetrag (Freistellungsauftrag)
+- Kapitalerträge ohne Steuerabzug (z. B. ausländischer Broker, private Darlehen)
+
+Die Übersicht prüft, ob eine Angabe in der Erklärung lohnt: Freistellungsauftrag nicht ausgeschöpft, Günstigerprüfung (§32d Abs. 6), ausländische Quellensteuer, Verlustverrechnung zwischen Banken, Kirchensteuer nicht einbehalten. Die Berechnung (6.3) bezieht Abgeltungsteuer und Günstigerprüfung ein. Das Altersvorsorgedepot gehört in die Vorsorge (Anlage AV), nicht hierher; die App weist darauf hin.
+
+### 5.6 Hinweise beim Erfassen
+
+- **10-Tage-Regel (§11 EStG)** (niedrige Priorität, „schöner Nebeneffekt“): Liegt das Datum zwischen 22.12. und 10.01. und die Kategorie ist Miete, NK-Vorauszahlung, Schuldzinsen, Abo oder Versicherungsbeitrag, erscheint ein kurzer, verständlicher Hinweis mit Beispiel: „Bezahlt am 5. Januar, aber für Dezember? Dann zählt es noch zum alten Jahr.“ Mit einem Tipp lässt sich das Steuerjahr umstellen; „Mehr dazu“ führt in den Leitfaden.
 - **GWG:** Arbeitsmittel über der GWG-Grenze (8.1) → Angebot, es ins Anlagenverzeichnis zu übernehmen (8.3).
 - **15-%-Grenze:** siehe 8.3.
 - **Bar gezahlt** bei §35a → Warnung.
@@ -361,6 +411,7 @@ Für das gewählte Jahr, je Person und für den Haushalt:
 | III VuV je Objekt | Einnahmen − Ausgaben | Anteil je Person bei Miteigentum, 15-%-Ampel |
 | IV §18 Gewinn | Einnahmen − Ausgaben | steuerfreie Einnahmen und Freibetrag getrennt; Kleinunternehmer-Ampel |
 | V Private Abzüge | je Gruppe | Wirkung nach Höchstbeträgen und zumutbarer Belastung |
+| V Kapitalerträge | je Person | Abgeltungsteuer, Hinweise, ob Angabe lohnt |
 
 Negative Ergebnisse in der Warnfarbe. Je Modul ein waagrechtes Balkendiagramm „nach Kategorie“ (nur Kategorien mit Betrag, absteigend). Dazu: Anzahl Buchungen ohne Beleg je Modul, antippbar als Filter; Anzahl Belege im Eingangskorb; nächste Frist (11).
 
@@ -377,17 +428,17 @@ Alles je Person; bei Zusammenveranlagung werden die Einkünfte danach zusammenge
 Bleibt deutlich als Schätzung beschriftet. Ablauf (jede Stufe ist eine eigene, getestete Funktion; alle Beträge, Grenzen und Formeln aus `jahreswerte.ts`):
 
 1. Summe der Einkünfte (6.2)
-2. − Entlastungsbetrag für Alleinerziehende, falls zutreffend **[Oli prüfen]** = Gesamtbetrag der Einkünfte
-3. − Sonderausgaben: Vorsorgeaufwendungen (aus Lohnsteuerbescheinigung und Modul V, mit Höchstbeträgen und Günstigerprüfung), übrige Sonderausgaben mit Höchstbeträgen, mindestens Sonderausgaben-Pauschbetrag
-4. − außergewöhnliche Belastungen nach Abzug der zumutbaren Belastung (gestufte Berechnung) und Pauschbeträge
+2. − Entlastungsbetrag für Alleinerziehende (§24b), falls zutreffend = Gesamtbetrag der Einkünfte
+3. − Sonderausgaben: Unterhalt an geschiedene/getrennt lebende Ehegatten (Realsplitting, mit Zustimmung des Empfängers), Vorsorgeaufwendungen (aus Lohnsteuerbescheinigung und Modul V, mit Höchstbeträgen und Günstigerprüfung), übrige Sonderausgaben mit Höchstbeträgen, mindestens Sonderausgaben-Pauschbetrag
+4. − außergewöhnliche Belastungen nach Abzug der zumutbaren Belastung (gestufte Berechnung), Unterhalt an bedürftige Personen (§33a), Behinderten-Pauschbetrag und Pflege-Pauschbetrag
 5. = Einkommen; − Kinderfreibeträge, wenn günstiger als Kindergeld (Günstigerprüfung) = zu versteuerndes Einkommen
-6. Tarif nach §32a: Grundtarif oder Splittingtarif; bei Lohnersatzleistungen Steuersatz mit Progressionsvorbehalt (§32b)
+6. Tarif nach §32a: Grundtarif oder Splittingtarif; Progressionsvorbehalt (§32b); Fünftelregelung (§34) für Abfindungen; Kapitalerträge mit Abgeltungsteuer (§32d) oder Günstigerprüfung
 7. − Steuerermäßigungen: §35a, §34g = festzusetzende Einkommensteuer
 8. Solidaritätszuschlag mit Freigrenze und Milderungszone; Kirchensteuer 8 % oder 9 % je Bundesland (Bemessungsgrundlage mit Kinderfreibeträgen)
 9. Anrechnung: Lohnsteuer, Soli, Kirchensteuer laut Bescheinigungen und Vorauszahlungen
 10. Ergebnis: „voraussichtliche Nachzahlung“ (Warnfarbe) oder „voraussichtliche Erstattung“ (grün), aufgeschlüsselt nach ESt, Soli, KiSt
 
-Zusätzlich: Vergleich Einzel- gegen Zusammenveranlagung, wenn zwei Personen angelegt sind. Ehepaare sehen so, was günstiger ist. **[Oli prüfen: gewünscht?]**
+**Gegenüberstellung der Veranlagungsformen** (Entscheidung Oli): Bei zwei Personen gibt es am Ende der Berechnung einen Schalter bzw. Knopf „Veranlagungsformen vergleichen“. Die App rechnet Zusammen- und Einzelveranlagung nebeneinander und zeigt die Differenz. Sinnvoll erst, wenn alles eingetragen ist; die App sagt das dazu.
 
 Jede Stufe ist in der App aufklappbar, damit man die Rechnung nachvollziehen kann. Die Tarifformeln übernimmt Claude Code wörtlich aus dem Gesetzestext je Jahr; Oli gibt sie frei. Tests mit konkreten Zahlen, abgeglichen mit dem amtlichen Rechner des BMF (Einkommensteuerrechner auf bmf-steuerrechner.de).
 
@@ -429,6 +480,9 @@ Alle steuerlichen Werte liegen in `src/domain/jahreswerte.ts`, je Jahr, jeder We
 | §35a Handwerker | 20 %, max. 1.200 € | wie 2023 | wie 2023 | wie 2023 | 15 %, max. 900 € [Entwurf] |
 | §35a haushaltsnahe Dienstleistungen | 20 %, max. 4.000 € | wie 2023 | wie 2023 | wie 2023 | offen |
 | Kinderbetreuung | 2/3, max. 4.000 € | 2/3, max. 4.000 € | 80 %, max. 4.800 € | wie 2025 | wie 2025 |
+| Sparer-Pauschbetrag | 1.000 / 2.000 € | wie 2023 | wie 2023 | wie 2023 | wie 2023 |
+| Altersvorsorgedepot: Zulage | – | – | – | – | 50 % auf erste 360 €, 25 % auf weitere 1.440 €, max. 540 €; Kinderzulage bis 300 € |
+| Altersvorsorge: Sonderausgaben-Höchstbetrag §10a | 2.100 € | 2.100 € | 2.100 € | 2.100 € | 2.340 € |
 
 Weitere Werte, die die Berechnung braucht und die Oli liefert bzw. prüft: Tarifformeln §32a je Jahr, Höchstbeträge Vorsorgeaufwendungen, zumutbare Belastung, Kinderfreibeträge und Kindergeld, Soli-Milderungszone, Behinderten-Pauschbeträge, Entlastungsbetrag Alleinerziehende, Zeilenliste der Lohnsteuerbescheinigung, ELSTER-Zeilen (9.3). Für 2027 gilt der Stand des Einkommensteuerreformgesetzes 2027 (Regierungsentwurf, 1. Lesung Bundestag 08.10.2026).
 
@@ -536,7 +590,7 @@ Abnahme: Excel öffnet sauber auf dem Mac, Beträge sind Zahlen; ein Foto lässt
 Abnahme: Oli prüft alle Werte und Texte und setzt den Status auf „geprueft“.
 
 **Phase 5: Private Abzüge und vollständige Steuerberechnung**
-Modul V mit Kindern, Steuerberechnung 6.3 (Tarif, Splitting, Progressionsvorbehalt, Soli, KiSt, Vorsorge, agB, §35a, Günstigerprüfung Kinder), Vergleich Einzel/Zusammen, Tests.
+Reiter V mit Abzügen, Kindern und Kapitalerträgen, besondere Lohnfälle, Steuerberechnung 6.3 (Tarif, Splitting, Progressionsvorbehalt, Fünftelregelung, Abgeltungsteuer und Günstigerprüfung, Soli, KiSt, Vorsorge inkl. Altersvorsorgedepot, Realsplitting, agB inkl. §33a und Behinderten-Pauschbetrag, Alleinerziehende, §35a, Günstigerprüfung Kinder), Gegenüberstellung der Veranlagungsformen, Tests.
 Abnahme: Für mindestens 5 erfundene Testfälle stimmt das Ergebnis mit dem BMF-Einkommensteuerrechner auf den Euro überein.
 
 **Phase 6: Beta**
@@ -547,7 +601,7 @@ Abnahme: mindestens 12 Tester haben die App 14 Tage installiert.
 Hochgeladene Bescheinigung (PDF oder Foto) wird automatisch in die Zeilen übernommen; Oli bestätigt jeden Wert. Vorher entscheidet Oli den Weg: Texterkennung auf dem Gerät (Daten bleiben lokal, braucht einen eigenen Development Build statt Expo Go) oder über einen Online-Dienst (bequemer, Daten verlassen das Gerät, Datenschutz anpassen).
 
 **Phase 8 (später, nur nach Olis Entscheidung): Sync und Erweiterungen**
-Login und Synchronisierung über Supabase, Region Frankfurt, Row Level Security, Kontolöschung in der App, Datenschutzerklärung anpassen. Weitere Kandidaten: DATEV-Export (9.4), BMF-Arbeitshilfe zur Kaufpreisaufteilung in der App nachbauen, Module KAP und Renten.
+Login und Synchronisierung über Supabase, Region Frankfurt, Row Level Security, Kontolöschung in der App, Datenschutzerklärung anpassen. Weitere Kandidaten: DATEV-Export (9.4), BMF-Arbeitshilfe zur Kaufpreisaufteilung in der App nachbauen, Modul Renten (Anlage R).
 
 ## 14. Leitfaden
 
@@ -654,20 +708,17 @@ Aufbau: oben ein **Schnellcheck** mit einer Karte je Modul und grünen „Ja“-
 
 ## 15. Offene Prüfpunkte für Oli
 
-Vor den jeweiligen Phasen zu klären; Claude Code entscheidet diese Punkte nicht.
+Entschieden am 19.12.2026: Arbeitslohn über Lohnsteuerbescheinigung plus Maske für Sonderfälle; möglichst viele Kategorien bei Arbeitnehmern; 10-Tage-Hinweis mit niedriger Priorität und einfachem Text; Ausgaben bei Übungsleiter/Ehrenamt nur über dem Freibetrag; Telefon-Rechner 20 %/20 €; Gegenüberstellung der Veranlagungsformen am Ende; Kapitalerträge als festes Modul, Renten später; Alleinerziehende, Behinderten-Pauschbetrag, §33a und Realsplitting in Phase 5.
+
+Noch offen (vor den jeweiligen Phasen; Claude Code entscheidet diese Punkte nicht):
 
 1. Alle Werte in 8.1 und 8.2, dazu die dort genannten weiteren Werte (vor Phase 4/5).
-2. Neue Kategorien in 5.1 bis 5.4 (vor Phase 1 bzw. 2 und 5).
-3. Wegfall der Einnahme-Kategorien Arbeitnehmer zugunsten der Lohnsteuerbescheinigung (vor Phase 2).
-4. Liste der Geräteklassen mit Nutzungsdauer (vor Phase 4).
-5. Kategorienliste und Text für den 10-Tage-Hinweis (vor Phase 2).
-6. Ausgaben bei steuerfreien Einnahmen (§3 Nr. 26/26a): Umsetzung wie in 5.3 (vor Phase 2).
-7. Vergleich Einzel- gegen Zusammenveranlagung gewünscht? (vor Phase 5)
-8. Kapitaleinkünfte und Renten: Feld „weitere Einkünfte“ genügt vorerst, oder eigene Module? (vor Phase 5)
-9. Alleinerziehende, Behinderten-Pauschbetrag, Unterhalt §33a: im ersten Wurf von Phase 5 oder später?
-10. Hinweistext „keine Steuerberatung“ und Abgrenzung zum StBerG (vor Phase 6).
-11. ELSTER-Zeilen je Kategorie und Jahr (vor Phase 4).
-12. Weg für das Auslesen der Lohnsteuerbescheinigung (vor Phase 7).
+2. Alle mit [Oli prüfen] markierten Kategorien in 5.1 bis 5.5, besonders die neuen Arbeitnehmer-Kategorien (vor Phase 1 bzw. 2 und 5).
+3. Liste der Geräteklassen mit Nutzungsdauer (vor Phase 4).
+4. Felder der Jahressteuerbescheinigung (5.5) und Zeilen der Lohnsteuerbescheinigung (vor Phase 2 bzw. 5).
+5. Hinweistext „keine Steuerberatung“ und Abgrenzung zum StBerG (vor Phase 6).
+6. ELSTER-Zeilen je Kategorie und Jahr (vor Phase 4).
+7. Weg für das Auslesen der Lohnsteuerbescheinigung (vor Phase 7).
 
 ## 16. Was gegenüber dem Prototyp anders werden muss
 

@@ -69,7 +69,7 @@ Danach Phase für Phase weiter, jeweils mit einem neuen kurzen Auftrag, zum Beis
 | 2 | Vermietung, §18, Wiederholungen, Lohnsteuerbescheinigung (Formular), Übersicht | Expo Go |
 | 3 | Belege mit Eingangskorb, Excel, PDF, Steuerberater-Paket | Expo Go |
 | 4 | Jahreswerte 2023–2027, Fristen, Rechner (Wochenmuster, AfA, 15 %, GWG), Leitfaden | Expo Go |
-| 5 | Private Abzüge, Kinder, vollständige Steuerberechnung | Expo Go |
+| 5 | Private Abzüge, Kinder, Kapitalerträge, vollständige Steuerberechnung | Expo Go |
 | 6 | Datensicherung, App-Sperre, Erinnerungen, App-Icon, Datenschutztext, Beta | TestFlight, Play-Test |
 | 7 (nach Entscheidung) | Lohnsteuerbescheinigung automatisch auslesen | je nach Weg |
 | 8 (später) | Login und Sync über Supabase Frankfurt, DATEV-Export | TestFlight, Play-Test |
