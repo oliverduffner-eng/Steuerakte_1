@@ -25,6 +25,7 @@ Grundlage sind der Web-Prototyp in `referenz/prototyp-steuerakte.jsx` und Olis E
 | Jahreswerte | 2023 bis 2027, immer aktuell halten, Status je Wert, Fristen | 8 |
 | Export | Steuerberater-Paket, Zuordnung zu ELSTER-Anlage und Zeile, Ausblick DATEV | 9 |
 | Sicherheit | App-Sperre mit Face ID oder Code | 10 |
+| Qualität | Jede Code-Änderung prüft ein separater KI-Prüfer, Oli bekommt eine Zusammenfassung | 13 |
 | Erinnerungen | Belege, Jahresende, Abgabefristen, Vorauszahlungen | 11 |
 | Leitfaden | Texte zu Homeoffice/Pendler, §147a AO, 10-Tage-Regel, GWG, Aufbewahrung angepasst | 14 |
 
@@ -571,7 +572,7 @@ Schriften (über `@expo-google-fonts`): Fraunces für Überschriften, IBM Plex S
 
 ## 13. Phasen
 
-Jede Phase endet mit einer App, die in Expo Go startet, Tests, die grün sind, und einem Git-Commit.
+Jede Phase endet mit einer App, die in Expo Go startet, Tests, die grün sind, einer **unabhängigen Prüfung durch einen separaten KI-Prüfer** (Regel in `CLAUDE.md`, Abschnitt „Unabhängige Prüfung“) mit kurzer Zusammenfassung für Oli, und einem Git-Commit. Die Prüfung gilt auch für jede kleinere Code-Änderung zwischen den Phasen.
 
 **Phase 1: Grundgerüst, Haushalt, Werbungskosten**
 Expo-Projekt (TypeScript, Expo Router), Tab-Leiste, Kopfzeile mit Jahres- und Personenwahl, SQLite mit Migration 1 (Datenmodell aus Abschnitt 4, soweit für Phase 1 nötig, aber Personen und Anteil von Anfang an), Kategorien, erster Start (Haushalt, Module), Modul Arbeitnehmer: Werbungskosten anlegen, bearbeiten, duplizieren, löschen (Papierkorb), Liste mit Suche, Summe. Jest mit ersten Tests.

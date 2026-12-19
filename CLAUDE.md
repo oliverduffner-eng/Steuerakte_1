@@ -32,6 +32,13 @@ Oli ist Steuerexperte (schriftliches Steuerberaterexamen bestanden), aber kein E
 - Datenbankänderungen nur über nummerierte Migrationen, damit vorhandene Testdaten erhalten bleiben.
 - Kein Datenverlust: Jeder Schreibvorgang wird geprüft. Schlägt er fehl, sieht der Nutzer eine klare Meldung. Fehler nie stillschweigend schlucken.
 
+## Unabhängige Prüfung (feste Regel, Olis Entscheidung vom 19.12.2026)
+- **Jede Code-Änderung** wird vor dem Übernehmen in `main` von einem **separaten KI-Prüfer** auf Fehler geprüft. Der Prüfer ist ein eigener Agent bzw. eine eigene Sitzung, die den Code **nicht** selbst geschrieben hat (z. B. Skill `/code-review` oder ein Subagent mit frischem Kontext).
+- Der Prüfer bekommt `CLAUDE.md`, `SPEC.md` und die Änderung und prüft: fachliche Richtigkeit der Berechnungen gegenüber `SPEC.md` und `jahreswerte.ts`, Fehler und Datenverlust-Risiken, Datenbank-Migrationen, fehlende oder schwache Tests, Verstöße gegen diese Regeln.
+- Gefundene Fehler werden behoben und erneut geprüft, bis der Prüfer keine schwerwiegenden Punkte mehr findet. Nie einen Test abschalten oder abschwächen, um die Prüfung zu bestehen.
+- Oli bekommt danach nur eine **kurze Zusammenfassung auf Deutsch**: was geprüft wurde, was gefunden und behoben wurde, was offen ist. Fachliche Zweifel (Steuerwerte, Rechenwege) gehen immer als Frage an Oli.
+- Alle Daten liegen in einer echten SQL-Datenbank (`expo-sqlite`) auf dem Gerät, nie in Notiz- oder „Second Brain“-Ablagen. Der Prüfer achtet auch darauf.
+
 ## Gestaltung
 Look eines privaten Aktenordners: Papiertöne, Reiter mit römischen Ziffern, Akzentfarbe je Einkunftsart, Stempel „erfasst“ bei Einträgen mit Beleg. Farben und Schriften stehen in `SPEC.md`, Abschnitt 12. Hell- und Dunkelmodus unterstützen, dynamische Schriftgröße und VoiceOver/TalkBack ebenfalls. Bedienbar mit einer Hand, große Tippflächen, Eingabe eines Belegs in unter 20 Sekunden.
 
