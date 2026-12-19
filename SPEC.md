@@ -461,7 +461,10 @@ Jede Stufe ist in der App aufklappbar, damit man die Rechnung nachvollziehen kan
 
 Alle steuerlichen Werte liegen in `src/domain/jahreswerte.ts`, je Jahr, jeder Wert mit `status: "ungeprueft" | "entwurf" | "geprueft"` und Quelle. Die App zeigt ungeprüfte Werte mit „Wert noch nicht geprüft“ und Entwurfswerte mit „Gesetzentwurf, noch nicht beschlossen“. **Oli prüft und gibt frei.** Jahreswerte werden laufend aktuell gehalten; sobald ein Gesetz verkündet ist, wird aus „entwurf“ „ungeprueft“ und nach Olis Prüfung „geprueft“. Werte für ein neues Jahr kommen per App-Update.
 
-### 8.1 Vorbelegung (Stand Recherche 12.–19.12.2026, **nicht freigegeben**)
+### 8.1 Vorbelegung (Stand Recherche 12.–19.12.2026, **von Oli bestätigt am 19.12.2026**)
+
+Die Werte dieser Tabelle hat Oli bestätigt; sie werden in `jahreswerte.ts` mit Status `geprueft` angelegt. Ausnahmen: Werte mit [Entwurf] bleiben `entwurf`, bis das Gesetz verkündet ist; die Soli-Freigrenze 2027 bleibt leer, bis sie feststeht.
+
 
 | Wert | 2023 | 2024 | 2025 | 2026 | 2027 |
 |---|---|---|---|---|---|
@@ -476,7 +479,7 @@ Alle steuerlichen Werte liegen in `src/domain/jahreswerte.ts`, je Jahr, jeder We
 | Kleinunternehmer Vorjahr / lfd. Jahr | 22.000 / 50.000 € | 22.000 / 50.000 € | 25.000 / 100.000 € | wie 2025 | wie 2025 |
 | Verpflegung über 8 h / 24 h | 14 / 28 € | 14 / 28 € | 14 / 28 € | 14 / 28 € | 14 / 28 € |
 | Grundfreibetrag | 10.908 € | 11.784 € | 12.096 € | 12.348 € | 12.564 € [Entwurf] |
-| Soli-Freigrenze (Einzel) | 17.543 € | 18.130 € | 19.950 € | 20.350 € | offen |
+| Soli-Freigrenze (Einzel) | 17.543 € | 18.130 € | 19.950 € | 20.350 € | offen, bis feststeht (Oli) |
 | Sonderausgaben-Pauschbetrag | 36 / 72 € | wie 2023 | wie 2023 | wie 2023 | wie 2023 |
 | §35a Handwerker | 20 %, max. 1.200 € | wie 2023 | wie 2023 | wie 2023 | 15 %, max. 900 € [Entwurf] |
 | §35a haushaltsnahe Dienstleistungen | 20 %, max. 4.000 € | wie 2023 | wie 2023 | wie 2023 | offen |
@@ -487,7 +490,7 @@ Alle steuerlichen Werte liegen in `src/domain/jahreswerte.ts`, je Jahr, jeder We
 
 Weitere Werte, die die Berechnung braucht und die Oli liefert bzw. prüft: Tarifformeln §32a je Jahr, Höchstbeträge Vorsorgeaufwendungen, zumutbare Belastung, Kinderfreibeträge und Kindergeld, Soli-Milderungszone, Behinderten-Pauschbeträge, Entlastungsbetrag Alleinerziehende, Zeilenliste der Lohnsteuerbescheinigung, ELSTER-Zeilen (9.3). Für 2027 gilt der Stand des Einkommensteuerreformgesetzes 2027 (Regierungsentwurf, 1. Lesung Bundestag 08.10.2026).
 
-### 8.2 Fristen (Vorbelegung, **[Oli prüfen]**)
+### 8.2 Fristen (von Oli bestätigt am 19.12.2026)
 
 | Frist | Regel |
 |---|---|
@@ -713,7 +716,7 @@ Entschieden am 19.12.2026: Arbeitslohn über Lohnsteuerbescheinigung plus Maske 
 
 Noch offen (vor den jeweiligen Phasen; Claude Code entscheidet diese Punkte nicht):
 
-1. Alle Werte in 8.1 und 8.2, dazu die dort genannten weiteren Werte (vor Phase 4/5).
+1. Die in 8.1 unter der Tabelle genannten weiteren Werte (Tarifformeln, Vorsorge-Höchstbeträge usw.) (vor Phase 4/5). Tabelle 8.1 und Fristen 8.2 sind bestätigt.
 2. Alle mit [Oli prüfen] markierten Kategorien in 5.1 bis 5.5, besonders die neuen Arbeitnehmer-Kategorien (vor Phase 1 bzw. 2 und 5).
 3. Liste der Geräteklassen mit Nutzungsdauer (vor Phase 4).
 4. Felder der Jahressteuerbescheinigung (5.5) und Zeilen der Lohnsteuerbescheinigung (vor Phase 2 bzw. 5).
