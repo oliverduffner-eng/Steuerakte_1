@@ -1,0 +1,408 @@
+/**
+ * Lesen und Schreiben in der Datenbank. Jeder Schreibvorgang wird geprüft
+ * (Anzahl geänderter Zeilen); schlägt er fehl, gibt es einen SpeicherFehler
+ * mit einer Meldung für den Nutzer. Fehler werden nie verschluckt.
+ */
+import { pruefeBuchung, hatFehler } from '../domain/buchungen';
+import { haushaltHatFehler, pruefeHaushalt } from '../domain/haushalt';
+import {
+  STANDARD_EINSTELLUNGEN,
+  type AppEinstellungen,
+  type Buchung,
+  type BuchungEingabe,
+  type Bundesland,
+  type Einkunftsart,
+  type Haushalt,
+  type Person,
+  type PersonId,
+  type Veranlagung,
+} from '../domain/typen';
+import { SpeicherFehler, type Db, type Parameter } from './schnittstelle';
+
+export interface Umgebung {
+  db: Db;
+  neueId: () => string;
+  /** ISO-Zeitstempel, z. B. new Date().toISOString() */
+  jetzt: () => string;
+}
+
+/* ---------- Hilfen ---------- */
+
+async function schreibe(db: Db, sql: string, params: Parameter[], erwartet: number, meldung: string) {
+  let ergebnis: { changes: number };
+  try {
+    ergebnis = await db.runAsync(sql, params);
+  } catch (e) {
+    throw new SpeicherFehler(meldung, e);
+  }
+  if (ergebnis.changes !== erwartet) {
+    throw new SpeicherFehler(`${meldung} (erwartet ${erwartet} Änderung(en), tatsächlich ${ergebnis.changes}).`);
+  }
+}
+
+async function lese<T>(f: () => Promise<T>, meldung: string): Promise<T> {
+  try {
+    return await f();
+  } catch (e) {
+    throw new SpeicherFehler(meldung, e);
+  }
+}
+
+/* ---------- Haushalt und Personen ---------- */
+
+interface HaushaltZeile {
+  veranlagung: Veranlagung;
+  bundesland: Bundesland;
+}
+interface PersonZeile {
+  id: PersonId;
+  name: string;
+  geburtsjahr: number | null;
+  kirchensteuerpflichtig: number;
+}
+
+export async function ladeHaushalt(db: Db): Promise<Haushalt | null> {
+  return lese(async () => {
+    const h = await db.getFirstAsync<HaushaltZeile>('SELECT veranlagung, bundesland FROM haushalt WHERE id = 1');
+    if (!h) return null;
+    const personen = await db.getAllAsync<PersonZeile>(
+      'SELECT id, name, geburtsjahr, kirchensteuerpflichtig FROM person ORDER BY id',
+    );
+    return {
+      veranlagung: h.veranlagung,
+      bundesland: h.bundesland,
+      personen: personen.map(
+        (p): Person => ({
+          id: p.id,
+          name: p.name,
+          geburtsjahr: p.geburtsjahr ?? undefined,
+          kirchensteuerpflichtig: p.kirchensteuerpflichtig === 1,
+        }),
+      ),
+    };
+  }, 'Der Haushalt konnte nicht geladen werden.');
+}
+
+/**
+ * Speichert Haushalt und Personen (anlegen oder ändern) in einer Transaktion.
+ * Person B lässt sich nur entfernen, wenn keine Buchungen (auch nicht im
+ * Papierkorb) an ihr hängen. So gehen keine Daten verloren.
+ */
+export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr: number): Promise<void> {
+  const fehler = pruefeHaushalt(h, aktuellesJahr);
+  if (haushaltHatFehler(fehler)) {
+    throw new SpeicherFehler(
+      fehler.allgemein ?? fehler.bundesland ?? 'Bitte die Angaben zu Haushalt und Personen prüfen.',
+    );
+  }
+  const { db } = u;
+  const jetzt = u.jetzt();
+
+  if (h.personen.length === 1) {
+    const anzahl = await lese(
+      () =>
+        db.getFirstAsync<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM buchung WHERE person IN ('B', 'gemeinsam')",
+        ),
+      'Die Buchungen konnten nicht geprüft werden.',
+    );
+    if ((anzahl?.n ?? 0) > 0) {
+      throw new SpeicherFehler(
+        'Die zweite Person hat noch Einträge (auch im Papierkorb) oder es gibt gemeinsame Einträge. Bitte diese zuerst löschen oder einer anderen Person zuordnen.',
+      );
+    }
+  }
+  if (h.veranlagung === 'einzel') {
+    const gemeinsam = await lese(
+      () => db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM buchung WHERE person = 'gemeinsam'"),
+      'Die Buchungen konnten nicht geprüft werden.',
+    );
+    if ((gemeinsam?.n ?? 0) > 0) {
+      throw new SpeicherFehler(
+        'Es gibt Einträge mit der Zuordnung „gemeinsam“. Bei Einzelveranlagung müssen sie zuerst einer Person zugeordnet werden.',
+      );
+    }
+  }
+
+  try {
+    await db.withTransactionAsync(async () => {
+      const vorhanden = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM haushalt');
+      if (vorhanden && vorhanden.n > 0) {
+        await schreibe(
+          db,
+          'UPDATE haushalt SET veranlagung = ?, bundesland = ?, geaendert_am = ? WHERE id = 1',
+          [h.veranlagung, h.bundesland, jetzt],
+          1,
+          'Der Haushalt konnte nicht gespeichert werden.',
+        );
+      } else {
+        await schreibe(
+          db,
+          'INSERT INTO haushalt (id, veranlagung, bundesland, erstellt_am, geaendert_am) VALUES (1, ?, ?, ?, ?)',
+          [h.veranlagung, h.bundesland, jetzt, jetzt],
+          1,
+          'Der Haushalt konnte nicht angelegt werden.',
+        );
+      }
+      for (const p of h.personen) {
+        const params: Parameter[] = [p.name.trim(), p.geburtsjahr ?? null, p.kirchensteuerpflichtig ? 1 : 0, jetzt, p.id];
+        const gibtEs = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM person WHERE id = ?', [p.id]);
+        if (gibtEs && gibtEs.n > 0) {
+          await schreibe(
+            db,
+            'UPDATE person SET name = ?, geburtsjahr = ?, kirchensteuerpflichtig = ?, geaendert_am = ? WHERE id = ?',
+            params,
+            1,
+            `Person ${p.name} konnte nicht gespeichert werden.`,
+          );
+        } else {
+          await schreibe(
+            db,
+            'INSERT INTO person (name, geburtsjahr, kirchensteuerpflichtig, erstellt_am, geaendert_am, id) VALUES (?, ?, ?, ?, ?, ?)',
+            [p.name.trim(), p.geburtsjahr ?? null, p.kirchensteuerpflichtig ? 1 : 0, jetzt, jetzt, p.id],
+            1,
+            `Person ${p.name} konnte nicht angelegt werden.`,
+          );
+        }
+      }
+      if (h.personen.length === 1) {
+        await db.runAsync("DELETE FROM person WHERE id = 'B'", []);
+      }
+    });
+  } catch (e) {
+    if (e instanceof SpeicherFehler) throw e;
+    throw new SpeicherFehler('Haushalt und Personen konnten nicht gespeichert werden.', e);
+  }
+}
+
+/* ---------- Einstellungen ---------- */
+
+export async function ladeEinstellungen(db: Db): Promise<AppEinstellungen> {
+  const zeilen = await lese(
+    () => db.getAllAsync<{ schluessel: string; wert: string }>('SELECT schluessel, wert FROM einstellung'),
+    'Die Einstellungen konnten nicht geladen werden.',
+  );
+  const e: AppEinstellungen = structuredCloneEinfach(STANDARD_EINSTELLUNGEN);
+  for (const z of zeilen) {
+    let wert: unknown;
+    try {
+      wert = JSON.parse(z.wert);
+    } catch (fehler) {
+      throw new SpeicherFehler(`Die Einstellung „${z.schluessel}“ ist beschädigt.`, fehler);
+    }
+    if (z.schluessel in e) (e as unknown as Record<string, unknown>)[z.schluessel] = wert;
+  }
+  return e;
+}
+
+export async function speichereEinstellung<K extends keyof AppEinstellungen>(
+  db: Db,
+  schluessel: K,
+  wert: AppEinstellungen[K],
+): Promise<void> {
+  await schreibe(
+    db,
+    'INSERT INTO einstellung (schluessel, wert) VALUES (?, ?) ON CONFLICT(schluessel) DO UPDATE SET wert = excluded.wert',
+    [schluessel, JSON.stringify(wert)],
+    1,
+    'Die Einstellung konnte nicht gespeichert werden.',
+  );
+}
+
+function structuredCloneEinfach<T>(x: T): T {
+  return JSON.parse(JSON.stringify(x)) as T;
+}
+
+/* ---------- Buchungen ---------- */
+
+interface BuchungZeile {
+  id: string;
+  einkunftsart: Einkunftsart;
+  person: Buchung['person'];
+  objekt_id: string | null;
+  typ: Buchung['typ'];
+  datum: string;
+  steuerjahr: number;
+  kategorie: string;
+  betrag_cent: number;
+  anteil_prozent: number;
+  steuerfrei: number;
+  arbeitskosten_cent: number | null;
+  kind_id: string | null;
+  wirtschaftsgut_id: string | null;
+  serie_id: string | null;
+  beschreibung: string;
+  beleg_verweis: string;
+  erstellt_am: string;
+  geaendert_am: string;
+  geloescht_am: string | null;
+}
+
+function zuBuchung(z: BuchungZeile): Buchung {
+  return {
+    id: z.id,
+    einkunftsart: z.einkunftsart,
+    person: z.person,
+    objektId: z.objekt_id ?? undefined,
+    typ: z.typ,
+    datum: z.datum,
+    steuerjahr: z.steuerjahr,
+    kategorie: z.kategorie,
+    betragCent: z.betrag_cent,
+    anteilProzent: z.anteil_prozent,
+    steuerfrei: z.steuerfrei === 1,
+    arbeitskostenCent: z.arbeitskosten_cent ?? undefined,
+    kindId: z.kind_id ?? undefined,
+    wirtschaftsgutId: z.wirtschaftsgut_id ?? undefined,
+    serieId: z.serie_id ?? undefined,
+    beschreibung: z.beschreibung,
+    belegVerweis: z.beleg_verweis,
+    erstelltAm: z.erstellt_am,
+    geaendertAm: z.geaendert_am,
+    geloeschtAm: z.geloescht_am ?? undefined,
+  };
+}
+
+/** Alle nicht gelöschten Buchungen eines Jahres und einer Einkunftsart. */
+export async function ladeBuchungen(db: Db, steuerjahr: number, einkunftsart: Einkunftsart): Promise<Buchung[]> {
+  const zeilen = await lese(
+    () =>
+      db.getAllAsync<BuchungZeile>(
+        'SELECT * FROM buchung WHERE steuerjahr = ? AND einkunftsart = ? AND geloescht_am IS NULL ORDER BY datum DESC, erstellt_am DESC',
+        [steuerjahr, einkunftsart],
+      ),
+    'Die Einträge konnten nicht geladen werden.',
+  );
+  return zeilen.map(zuBuchung);
+}
+
+export async function ladeBuchung(db: Db, id: string): Promise<Buchung | null> {
+  const z = await lese(
+    () => db.getFirstAsync<BuchungZeile>('SELECT * FROM buchung WHERE id = ?', [id]),
+    'Der Eintrag konnte nicht geladen werden.',
+  );
+  return z ? zuBuchung(z) : null;
+}
+
+export async function ladePapierkorb(db: Db): Promise<Buchung[]> {
+  const zeilen = await lese(
+    () => db.getAllAsync<BuchungZeile>('SELECT * FROM buchung WHERE geloescht_am IS NOT NULL ORDER BY geloescht_am DESC'),
+    'Der Papierkorb konnte nicht geladen werden.',
+  );
+  return zeilen.map(zuBuchung);
+}
+
+function pruefeOderWirf(e: BuchungEingabe, h: Haushalt) {
+  const f = pruefeBuchung(e, h);
+  if (hatFehler(f)) {
+    throw new SpeicherFehler(`Bitte die Eingaben prüfen: ${Object.values(f).join(' ')}`);
+  }
+}
+
+export async function legeBuchungAn(u: Umgebung, e: BuchungEingabe, h: Haushalt): Promise<string> {
+  pruefeOderWirf(e, h);
+  const id = u.neueId();
+  const jetzt = u.jetzt();
+  await schreibe(
+    u.db,
+    `INSERT INTO buchung (id, einkunftsart, person, typ, datum, steuerjahr, kategorie, betrag_cent, anteil_prozent,
+       steuerfrei, beschreibung, beleg_verweis, erstellt_am, geaendert_am)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      e.einkunftsart,
+      e.person,
+      e.typ,
+      e.datum,
+      e.steuerjahr,
+      e.kategorie,
+      e.betragCent,
+      e.anteilProzent,
+      e.steuerfrei ? 1 : 0,
+      e.beschreibung.trim(),
+      e.belegVerweis.trim(),
+      jetzt,
+      jetzt,
+    ],
+    1,
+    'Der Eintrag konnte nicht gespeichert werden.',
+  );
+  return id;
+}
+
+/** Ändert eine vorhandene, nicht gelöschte Buchung. */
+export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe, h: Haushalt): Promise<void> {
+  pruefeOderWirf(e, h);
+  await schreibe(
+    u.db,
+    `UPDATE buchung SET einkunftsart = ?, person = ?, typ = ?, datum = ?, steuerjahr = ?, kategorie = ?,
+       betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?
+     WHERE id = ? AND geloescht_am IS NULL`,
+    [
+      e.einkunftsart,
+      e.person,
+      e.typ,
+      e.datum,
+      e.steuerjahr,
+      e.kategorie,
+      e.betragCent,
+      e.anteilProzent,
+      e.steuerfrei ? 1 : 0,
+      e.beschreibung.trim(),
+      e.belegVerweis.trim(),
+      u.jetzt(),
+      id,
+    ],
+    1,
+    'Die Änderung konnte nicht gespeichert werden. Wurde der Eintrag inzwischen gelöscht?',
+  );
+}
+
+/** Verschiebt in den Papierkorb (nichts wird endgültig gelöscht). */
+export async function inPapierkorb(u: Umgebung, id: string): Promise<void> {
+  await schreibe(
+    u.db,
+    'UPDATE buchung SET geloescht_am = ?, geaendert_am = ? WHERE id = ? AND geloescht_am IS NULL',
+    [u.jetzt(), u.jetzt(), id],
+    1,
+    'Der Eintrag konnte nicht in den Papierkorb gelegt werden.',
+  );
+}
+
+export async function ausPapierkorbHolen(u: Umgebung, id: string): Promise<void> {
+  await schreibe(
+    u.db,
+    'UPDATE buchung SET geloescht_am = NULL, geaendert_am = ? WHERE id = ? AND geloescht_am IS NOT NULL',
+    [u.jetzt(), id],
+    1,
+    'Der Eintrag konnte nicht wiederhergestellt werden.',
+  );
+}
+
+/** Endgültig löschen: nur für Einträge, die schon im Papierkorb liegen. */
+export async function endgueltigLoeschen(db: Db, id: string): Promise<void> {
+  await schreibe(
+    db,
+    'DELETE FROM buchung WHERE id = ? AND geloescht_am IS NOT NULL',
+    [id],
+    1,
+    'Der Eintrag konnte nicht endgültig gelöscht werden.',
+  );
+}
+
+/** Vorlage für „Duplizieren“: alle Felder des Originals, wird erst beim Speichern angelegt. */
+export function duplikatVorlage(b: Buchung): BuchungEingabe {
+  return {
+    einkunftsart: b.einkunftsart,
+    person: b.person,
+    typ: b.typ,
+    datum: b.datum,
+    steuerjahr: b.steuerjahr,
+    kategorie: b.kategorie,
+    betragCent: b.betragCent,
+    anteilProzent: b.anteilProzent,
+    steuerfrei: b.steuerfrei,
+    beschreibung: b.beschreibung,
+    belegVerweis: b.belegVerweis,
+  };
+}
