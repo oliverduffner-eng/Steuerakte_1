@@ -1,6 +1,6 @@
 /** Einen Beleg einem (weiteren) Eintrag des gewählten Jahres zuordnen. */
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { sortiereBuchungen, wirksamerBetragCent } from '../domain/buchungen';
 import { formatDeutschesDatum } from '../domain/datum';
@@ -43,7 +43,10 @@ export default function BelegZuordnen() {
     );
   }, [liste, schon, suche]);
 
+  const laeuft = useRef(false);
   const waehlen = async (b: Buchung) => {
+    if (laeuft.current) return; // doppeltes Tippen
+    laeuft.current = true;
     setFehler(null);
     try {
       await ordneBelegZu(umgebung, belegId, b.id);
@@ -51,6 +54,7 @@ export default function BelegZuordnen() {
       router.back();
     } catch (e) {
       setFehler(fehlerText(e));
+      laeuft.current = false;
     }
   };
 

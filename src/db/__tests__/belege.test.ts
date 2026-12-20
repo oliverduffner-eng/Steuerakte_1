@@ -13,9 +13,10 @@ import {
   ordneBelegZu,
   zaehleEingangskorb,
 } from '../belege';
-import { aendereBuchung, endgueltigLoeschen, inPapierkorb, ladeBuchung, ladeBuchungen, legeBuchungAn, speichereHaushalt, duplikatVorlage } from '../repository';
+import { aendereBuchung, ausPapierkorbHolen, endgueltigLoeschen, inPapierkorb, ladeBuchung, ladeBuchungen, legeBuchungAn, speichereHaushalt, duplikatVorlage } from '../repository';
 import { SpeicherFehler } from '../schnittstelle';
 import { neueTestDb, testUmgebung } from './testDb';
+import { legeSerieAn } from '../serien';
 import type { BuchungEingabe, Haushalt } from '../../domain/typen';
 
 const allein: Haushalt = { veranlagung: 'einzel', bundesland: 'BY', personen: [{ id: 'A', name: 'Beispiel', kirchensteuerpflichtig: false }] };
@@ -59,19 +60,87 @@ describe('Belege', () => {
     expect((await ladeBelegeFuerJahre(u.db, [2026])).map((x) => x.id)).toEqual([beleg]);
   });
 
-  it('Buchung ändern setzt die Belege genau auf die Liste', async () => {
+  it('Buchung ändern überträgt nur die Änderung der Belege', async () => {
     const u = await bereit();
     const x = await legeBelegAn(u, [{ name: 'x.jpg', art: 'bild' }]);
     const y = await legeBelegAn(u, [{ name: 'y.pdf', art: 'pdf' }]);
     const b = await legeBuchungAn(u, e(), allein, [x]);
     const v = duplikatVorlage((await ladeBuchung(u.db, b))!);
-    await aendereBuchung(u, b, v, allein, [y]);
+    await aendereBuchung(u, b, v, allein, { dazu: [y], weg: [x] });
     expect((await ladeBelegeZuBuchung(u.db, b)).map((z) => z.id)).toEqual([y]);
     expect((await ladeBelege(u.db, 'eingangskorb')).map((z) => z.id)).toEqual([x]);
-    await aendereBuchung(u, b, v, allein); // ohne Liste: Belege bleiben
+    await aendereBuchung(u, b, v, allein); // ohne Änderung: Belege bleiben
     expect((await ladeBelegeZuBuchung(u.db, b)).map((z) => z.id)).toEqual([y]);
-    await aendereBuchung(u, b, v, allein, []);
+    await aendereBuchung(u, b, v, allein, { dazu: [], weg: [y] });
     expect(await ladeBelegeZuBuchung(u.db, b)).toEqual([]);
+  });
+
+  it('Bearbeiten erhält die Verknüpfung zu einem Beleg im Papierkorb und zu anderswo zugeordneten Belegen', async () => {
+    const u = await bereit();
+    const imKorb = await legeBelegAn(u, [{ name: 'k.jpg', art: 'bild' }]);
+    const neu = await legeBelegAn(u, [{ name: 'n.jpg', art: 'bild' }]);
+    const b = await legeBuchungAn(u, e(), allein, [imKorb]);
+    await belegInPapierkorb(u, imKorb);
+    // Das Formular kennt den gelöschten Beleg nicht; anderswo wurde inzwischen „neu“ zugeordnet.
+    await ordneBelegZu(u, neu, b);
+    await aendereBuchung(u, b, duplikatVorlage((await ladeBuchung(u.db, b))!), allein, { dazu: [], weg: [] });
+    await belegZurueckholen(u, imKorb);
+    expect((await ladeBelegeZuBuchung(u.db, b)).map((z) => z.id).sort()).toEqual([imKorb, neu].sort());
+  });
+
+  it('Belege im Papierkorb lassen sich nicht verknüpfen', async () => {
+    const u = await bereit();
+    const x = await legeBelegAn(u, [{ name: 'g.jpg', art: 'bild' }]);
+    await belegInPapierkorb(u, x);
+    await expect(legeBuchungAn(u, e(), allein, [x])).rejects.toThrow(/Papierkorb/);
+    expect(await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).toEqual([]);
+  });
+
+  it('Rückgängig nach „mit Belegen löschen“ holt die Belege mit zurück, früher gelöschte nicht', async () => {
+    const u = await bereit();
+    const mit = await legeBelegAn(u, [{ name: 'm.jpg', art: 'bild' }]);
+    const frueher = await legeBelegAn(u, [{ name: 'f.jpg', art: 'bild' }]);
+    const b = await legeBuchungAn(u, e(), allein, [mit, frueher]);
+    await belegInPapierkorb(u, frueher);
+    await inPapierkorb(u, b, true);
+    expect((await ladeBelege(u.db, 'papierkorb')).map((z) => z.id).sort()).toEqual([mit, frueher].sort());
+    await ausPapierkorbHolen(u, b);
+    expect((await ladeBelegeZuBuchung(u.db, b)).map((z) => z.id)).toEqual([mit]);
+    expect((await ladeBuchung(u.db, b))?.belegAnzahl).toBe(1);
+    expect((await ladeBelege(u.db, 'papierkorb')).map((z) => z.id)).toEqual([frueher]);
+  });
+
+  it('endgültiges Löschen eines §18-Eintrags vermerkt die Frist am Beleg (auch im Papierkorb)', async () => {
+    const u = await bereit();
+    const x = await legeBelegAn(u, [{ name: 'h.jpg', art: 'bild' }]);
+    const y = await legeBelegAn(u, [{ name: 'i.jpg', art: 'bild' }]);
+    const b = await legeBuchungAn(u, e({ einkunftsart: 'par18', kategorie: 'arbeitsmittel', datum: '2026-05-02' }), allein, [x, y]);
+    await inPapierkorb(u, b, true);
+    await belegZurueckholen(u, x);
+    await endgueltigLoeschen(u.db, b);
+    expect((await ladeBeleg(u.db, x))?.aufbewahrenBis).toBe('2034-12-31');
+    expect((await ladeBeleg(u.db, y))?.aufbewahrenBis).toBe('2034-12-31');
+    // Arbeitnehmer-Einträge haben keine Pflicht: nichts wird vermerkt
+    const z = await legeBelegAn(u, [{ name: 'j.jpg', art: 'bild' }]);
+    const c = await legeBuchungAn(u, e(), allein, [z]);
+    await inPapierkorb(u, c);
+    await endgueltigLoeschen(u.db, c);
+    expect((await ladeBeleg(u.db, z))?.aufbewahrenBis).toBeUndefined();
+  });
+
+  it('Serie mit Beleg: Beleg hängt am ersten Eintrag; ohne Eintrag bleibt er im Eingangskorb', async () => {
+    const u = await bereit();
+    const x = await legeBelegAn(u, [{ name: 's.jpg', art: 'bild' }]);
+    const { id: _a, ...vorlage } = { id: '', ...e({ kategorie: 'telefon', betragCent: 2000 }) };
+    const { datum: _d, steuerjahr: _s, ...v } = vorlage;
+    const r = await legeSerieAn(u, { vorlage: v, rhythmus: 'monatlich', tagImMonat: 5, beginn: '2026-01-05' }, allein, '2026-03-10', [x]);
+    expect(r.erzeugt).toBe(3);
+    const ersterEintrag = (await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).find((b) => b.datum === '2026-01-05');
+    expect((await ladeBeleg(u.db, x))?.buchungIds).toEqual([ersterEintrag!.id]);
+    const y = await legeBelegAn(u, [{ name: 's2.jpg', art: 'bild' }]);
+    const r2 = await legeSerieAn(u, { vorlage: v, rhythmus: 'monatlich', tagImMonat: 5, beginn: '2026-06-05' }, allein, '2026-03-10', [y]);
+    expect(r2.erzeugt).toBe(0);
+    expect((await ladeBelege(u.db, 'eingangskorb')).map((z) => z.id)).toEqual([y]);
   });
 
   it('unbekannter Beleg beim Anlegen: nichts wird gespeichert', async () => {

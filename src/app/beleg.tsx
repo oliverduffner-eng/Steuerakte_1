@@ -4,7 +4,7 @@
  */
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { aufbewahrung, type Beleg } from '../domain/belege';
 import { wirksamerBetragCent } from '../domain/buchungen';
@@ -56,7 +56,14 @@ export default function BelegSeite() {
     }, [laden]),
   );
 
-  const tun = async (aktion: () => Promise<unknown>, erfolg?: string) => {
+  const laeuftRef = useRef(false);
+  const [laeuft, setLaeuft] = useState(false);
+  const tun = async (aktion: () => Promise<unknown>, erfolg?: string, sperre = true) => {
+    if (sperre && laeuftRef.current) return; // doppeltes Tippen: nichts zweimal ausführen
+    if (sperre) {
+      laeuftRef.current = true;
+      setLaeuft(true);
+    }
     setMeldung(null);
     try {
       await aktion();
@@ -65,12 +72,18 @@ export default function BelegSeite() {
       if (erfolg) setMeldung({ text: erfolg, art: 'info' });
     } catch (e) {
       setMeldung({ text: fehlerText(e), art: 'fehler' });
+    } finally {
+      if (sperre) {
+        laeuftRef.current = false;
+        setLaeuft(false);
+      }
     }
   };
 
   if (!beleg) return <View style={{ flex: 1, padding: 16, backgroundColor: f.paper }}>{meldung ? <Meldung text={meldung.text} /> : null}</View>;
   const aktiveBuchungen = buchungen.filter((b) => !b.geloeschtAm);
   const fristen = [...new Set(aktiveBuchungen.map((b) => aufbewahrung(b).text))];
+  if (beleg.aufbewahrenBis) fristen.push(`Ein gelöschter Eintrag zu diesem Beleg verlangt die Aufbewahrung bis ${formatDeutschesDatum(beleg.aufbewahrenBis)}.`);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: f.paper }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }}>
@@ -116,10 +129,10 @@ export default function BelegSeite() {
       {!beleg.geloeschtAm ? (
         <>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Knopf titel="Seite: Foto" art="sekundaer" symbol="camera" style={{ flex: 1 }} onPress={() => tun(() => seiteHinzufuegen(umgebung, beleg.id, 'kamera'))} />
-            <Knopf titel="Seite: PDF" art="sekundaer" symbol="file-plus" style={{ flex: 1 }} onPress={() => tun(() => seiteHinzufuegen(umgebung, beleg.id, 'pdf'))} />
+            <Knopf titel="Seite: Foto" art="sekundaer" symbol="camera" style={{ flex: 1 }} deaktiviert={laeuft} onPress={() => tun(() => seiteHinzufuegen(umgebung, beleg.id, 'kamera'))} />
+            <Knopf titel="Seite: PDF" art="sekundaer" symbol="file-plus" style={{ flex: 1 }} deaktiviert={laeuft} onPress={() => tun(() => seiteHinzufuegen(umgebung, beleg.id, 'pdf'))} />
           </View>
-          <Feld label="Notiz" value={notiz} onChangeText={setNotiz} placeholder="z. B. Baumarkt, teils privat" maxLength={500} onEndEditing={() => notiz !== beleg.notiz && tun(() => aendereBelegNotiz(umgebung, beleg.id, notiz))} />
+          <Feld label="Notiz" value={notiz} onChangeText={setNotiz} placeholder="z. B. Baumarkt, teils privat" maxLength={500} onEndEditing={() => notiz !== beleg.notiz && tun(() => aendereBelegNotiz(umgebung, beleg.id, notiz), undefined, false)} />
 
           <Karte>
             <T art="ueberschrift">Gehört zu</T>
@@ -160,6 +173,7 @@ export default function BelegSeite() {
             art="sekundaer"
             farbe={f.seal}
             symbol="trash-2"
+            deaktiviert={laeuft}
             onPress={() =>
               tun(async () => {
                 await belegInPapierkorb(umgebung, beleg.id);

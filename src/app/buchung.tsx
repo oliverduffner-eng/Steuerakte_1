@@ -310,7 +310,14 @@ export default function BuchungSeite() {
     setSpeichert(true);
     try {
       const belegIds = belege.map((b) => b.id);
-      if (bearbeitenId) await aendereBuchung(umgebung, bearbeitenId, e, haushalt, belegIds);
+      if (bearbeitenId) {
+        // Nur die Änderung übertragen: Verknüpfungen, die das Formular nicht kennt (z. B. Belege im Papierkorb), bleiben.
+        const vorher = anfangBelege.current ? anfangBelege.current.split(',') : [];
+        await aendereBuchung(umgebung, bearbeitenId, e, haushalt, {
+          dazu: belegIds.filter((id) => !vorher.includes(id)),
+          weg: vorher.filter((id) => !belegIds.includes(id)),
+        });
+      }
       else if (form.wiederholen) {
         const { datum, steuerjahr: _sj, ...vorlage } = e;
         const r = await legeSerieAn(
@@ -323,7 +330,7 @@ export default function BuchungSeite() {
         if (r.erzeugt === 0 && Platform.OS !== 'web') {
           Alert.alert(
             'Wiederkehrender Eintrag angelegt',
-            `Der erste Eintrag entsteht automatisch am ersten Termin.${belegIds.length ? ' Die Belege liegen bis dahin im Eingangskorb.' : ''}`,
+            `Der erste Eintrag entsteht automatisch am ersten Termin.${belegIds.length ? ' Die Belege liegen im Eingangskorb. Ordne sie dem ersten Eintrag zu, sobald er da ist.' : ''}`,
           );
         }
       } else await legeBuchungAn(umgebung, e, haushalt, belegIds);

@@ -30,6 +30,10 @@ describe('Excel (Abnahme: Beträge sind Zahlen)', () => {
     expect(ws.J2).toMatchObject({ t: 'n', v: 617.25 });
     expect(ws.H2.z).toContain('€');
   });
+  it('Datum als glatter Excel-Tageswert ohne Uhrzeit', () => {
+    const roh = XLSX.read(excelBytes(erstelleExcel(d, paar, 2026, [])), { type: 'array' });
+    expect(roh.Sheets.Arbeitnehmer.A2).toMatchObject({ t: 'n', v: 46127 });
+  });
   it('gelöschte Einträge und andere Jahre fehlen', () => {
     const zeilen = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets.Arbeitnehmer, { header: 1 });
     expect(zeilen).toHaveLength(2);
@@ -97,6 +101,16 @@ describe('Steuerberater-Paket (Abnahme: ZIP enthält alle Belege)', () => {
   it('ein Foto zu zwei Buchungen liegt in beiden Ordnern', () => {
     expect(inhalt.belegPfade.filter((p) => p.datei === 'f1-0.jpg')).toHaveLength(2);
     expect(strFromU8(zip['Vermietung/2026-01-03_Vermietung_Miete-kalt_750,00.jpg'])).toBe('Inhalt f1-0.jpg');
+  });
+  it('gemischte Seiten mehrerer Belege an derselben Buchung überschreiben sich nicht', () => {
+    const gemischt: Beleg = { ...beleg('g1', ['x1'], 2), dateien: [
+      { id: 'a', name: 'g1-0.pdf', art: 'pdf', reihenfolge: 0 },
+      { id: 'b', name: 'g1-1.jpg', art: 'bild', reihenfolge: 1 },
+    ] };
+    const r = paketInhalt(2026, new Uint8Array(), null, [gemischt, beleg('g2', ['x1'], 2)], d.buchungen, lies);
+    expect(r.belegPfade).toHaveLength(4);
+    expect(Object.keys(r.dateien)).toHaveLength(5);
+    expect(new Set(r.belegPfade.map((p) => p.pfad)).size).toBe(4);
   });
   it('fehlende Dateien werden gemeldet', () => {
     const r = paketInhalt(2026, new Uint8Array(), null, belege, d.buchungen, (n) => (n === 'f3-0.pdf' ? null : lies(n)));

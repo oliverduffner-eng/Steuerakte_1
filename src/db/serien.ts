@@ -12,7 +12,7 @@ import type { BuchungEingabe, Haushalt, Objekt, Serie } from '../domain/typen';
 import { lese, schreibe } from './hilfen';
 import { exklusiv } from './hilfen';
 import { ladeObjekte } from './objekte';
-import { fuegeBuchungEin, type Umgebung } from './repository';
+import { fuegeBuchungEin, verknuepfeBelege, type Umgebung } from './repository';
 import { SpeicherFehler, type Db } from './schnittstelle';
 
 export interface GespeicherteSerie extends Serie {
@@ -145,13 +145,9 @@ export async function legeSerieAn(
           'Die Serie konnte nicht angelegt werden.',
         );
         const ids = await erzeugeFuerSerie(u, { ...s, id }, h, objekte, heute);
-      erzeugt = ids.length;
-      // Belege gehören zum ersten Eintrag der Serie; ohne Eintrag bleiben sie im Eingangskorb.
-      if (ids.length > 0) {
-        for (const b of belegIds) {
-          await schreibe(u.db, 'INSERT INTO buchung_beleg (buchung_id, beleg_id) SELECT ?, id FROM beleg WHERE id = ?', [ids[0], b], 1, 'Ein Beleg wurde nicht gefunden.');
-        }
-      }
+        erzeugt = ids.length;
+        // Belege gehören zum ersten Eintrag der Serie; ohne Eintrag bleiben sie im Eingangskorb.
+        if (ids.length > 0) await verknuepfeBelege(u.db, ids[0], belegIds);
       });
     } catch (e) {
       if (e instanceof SpeicherFehler) throw e;

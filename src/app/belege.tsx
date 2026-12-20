@@ -5,7 +5,7 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { Alert, FlatList, Platform, View } from 'react-native';
-import { aufbewahrungBis, fristLaeuft, type Beleg } from '../domain/belege';
+import { belegFristBis, fristLaeuft, type Beleg } from '../domain/belege';
 import { formatDeutschesDatum, heuteIso } from '../domain/datum';
 import type { Buchung } from '../domain/typen';
 import { belegEndgueltigLoeschen, belegZurueckholen, ladeBelege, type BelegAuswahl } from '../db/belege';
@@ -47,7 +47,7 @@ export default function BelegeSeite() {
       setMeldung({ text: fehlerText(e), art: 'fehler' });
       return;
     }
-    const bis = aufbewahrungBis(buchungen);
+    const bis = belegFristBis(b, buchungen);
     const warnung = fristLaeuft(bis, heuteIso()) ? ` Achtung: Die Aufbewahrungsfrist läuft noch bis ${formatDeutschesDatum(bis!)}.` : '';
     const frage = `Beleg endgültig löschen?${warnung} Das lässt sich nicht rückgängig machen.`;
     const los = async () => {

@@ -3,6 +3,7 @@
  * (Anzahl geänderter Zeilen); schlägt er fehl, gibt es einen SpeicherFehler
  * mit einer Meldung für den Nutzer. Fehler werden nie verschluckt.
  */
+import { aufbewahrung } from '../domain/belege';
 import { pruefeBuchung, hatFehler } from '../domain/buchungen';
 import { haushaltHatFehler, pruefeHaushalt } from '../domain/haushalt';
 import {
@@ -336,7 +337,7 @@ export async function legeBuchungAn(u: Umgebung, e: BuchungEingabe, h: Haushalt,
     try {
       await u.db.withTransactionAsync(async () => {
         id = await fuegeBuchungEin(u, e);
-        await setzeBelege(u.db, id, belegIds);
+        await verknuepfeBelege(u.db, id, belegIds);
       });
     } catch (err) {
       if (err instanceof SpeicherFehler) throw err;
@@ -346,19 +347,32 @@ export async function legeBuchungAn(u: Umgebung, e: BuchungEingabe, h: Haushalt,
   });
 }
 
-/** Setzt die Belege einer Buchung genau auf die Liste (innerhalb einer Transaktion aufrufen). */
-async function setzeBelege(db: Db, buchungId: string, belegIds: readonly string[]): Promise<void> {
-  await db.runAsync(
-    `DELETE FROM buchung_beleg WHERE buchung_id = ? AND beleg_id NOT IN (${belegIds.map(() => '?').join(', ') || "''"})`,
-    [buchungId, ...belegIds],
-  );
+/** Änderung der Beleg-Verknüpfungen: nur die Differenz, damit fremde Verknüpfungen unberührt bleiben. */
+export interface BelegAenderung {
+  dazu: readonly string[];
+  weg: readonly string[];
+}
+
+/**
+ * Verknüpft Belege mit einer Buchung (innerhalb einer Transaktion aufrufen). Nur Belege, die nicht
+ * im Papierkorb liegen; schon vorhandene Verknüpfungen bleiben, wie sie sind.
+ */
+export async function verknuepfeBelege(db: Db, buchungId: string, belegIds: readonly string[]): Promise<void> {
   for (const b of belegIds) {
-    const r = await db.runAsync('INSERT OR IGNORE INTO buchung_beleg (buchung_id, beleg_id) SELECT ?, id FROM beleg WHERE id = ?', [buchungId, b]);
+    const r = await db.runAsync(
+      'INSERT OR IGNORE INTO buchung_beleg (buchung_id, beleg_id) SELECT ?, id FROM beleg WHERE id = ? AND geloescht_am IS NULL',
+      [buchungId, b],
+    );
     if (r.changes === 0) {
       const da = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM buchung_beleg WHERE buchung_id = ? AND beleg_id = ?', [buchungId, b]);
-      if (!da || da.n === 0) throw new SpeicherFehler('Ein Beleg wurde nicht gefunden. Bitte erneut auswählen.');
+      if (!da || da.n === 0) throw new SpeicherFehler('Ein Beleg wurde nicht gefunden oder liegt im Papierkorb. Bitte erneut auswählen.');
     }
   }
+}
+
+async function aendereBelege(db: Db, buchungId: string, a: BelegAenderung): Promise<void> {
+  for (const b of a.weg) await db.runAsync('DELETE FROM buchung_beleg WHERE buchung_id = ? AND beleg_id = ?', [buchungId, b]);
+  await verknuepfeBelege(db, buchungId, a.dazu.filter((b) => !a.weg.includes(b)));
 }
 
 /** Schreibt eine bereits geprüfte Eingabe. `serieId` nur für Buchungen aus einer Serie. */
@@ -397,7 +411,7 @@ export async function fuegeBuchungEin(u: Umgebung, e: BuchungEingabe, serieId?: 
 
 /** Ändert eine vorhandene, nicht gelöschte Buchung. */
 /** Ändert eine Buchung. `belegIds` (falls angegeben) ersetzt die Beleg-Verknüpfungen. */
-export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe, h: Haushalt, belegIds?: readonly string[]): Promise<void> {
+export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe, h: Haushalt, belege?: BelegAenderung): Promise<void> {
   return exklusiv(u.db, async () => {
     await pruefeOderWirf(u.db, e, h);
     const konflikt = await lese(
@@ -439,7 +453,7 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
           1,
           'Die Änderung konnte nicht gespeichert werden. Wurde der Eintrag inzwischen gelöscht?',
         );
-        if (belegIds) await setzeBelege(u.db, id, belegIds);
+        if (belege) await aendereBelege(u.db, id, belege);
       });
     } catch (err) {
       if (err instanceof SpeicherFehler) throw err;
@@ -482,28 +496,65 @@ export async function inPapierkorb(u: Umgebung, id: string, mitBelegen = false):
   });
 }
 
+/**
+ * Holt eine Buchung aus dem Papierkorb. Belege, die mit ihr zusammen gelöscht wurden
+ * (gleicher Zeitpunkt, „mit Belegen“), kommen mit zurück.
+ */
 export async function ausPapierkorbHolen(u: Umgebung, id: string): Promise<void> {
   return exklusiv(u.db, async () => {
-    await schreibe(
-      u.db,
-      'UPDATE buchung SET geloescht_am = NULL, geaendert_am = ? WHERE id = ? AND geloescht_am IS NOT NULL',
-      [u.jetzt(), id],
-      1,
-      'Der Eintrag konnte nicht wiederhergestellt werden.',
-    );
+    try {
+      await u.db.withTransactionAsync(async () => {
+        const b = await u.db.getFirstAsync<{ geloescht_am: string | null }>('SELECT geloescht_am FROM buchung WHERE id = ?', [id]);
+        const jetzt = u.jetzt();
+        await schreibe(
+          u.db,
+          'UPDATE buchung SET geloescht_am = NULL, geaendert_am = ? WHERE id = ? AND geloescht_am IS NOT NULL',
+          [jetzt, id],
+          1,
+          'Der Eintrag konnte nicht wiederhergestellt werden.',
+        );
+        if (b?.geloescht_am) {
+          await u.db.runAsync(
+            `UPDATE beleg SET geloescht_am = NULL, geaendert_am = ?
+             WHERE geloescht_am = ? AND id IN (SELECT beleg_id FROM buchung_beleg WHERE buchung_id = ?)`,
+            [jetzt, b.geloescht_am, id],
+          );
+        }
+      });
+    } catch (err) {
+      if (err instanceof SpeicherFehler) throw err;
+      throw new SpeicherFehler('Der Eintrag konnte nicht wiederhergestellt werden.', err);
+    }
   });
 }
 
-/** Endgültig löschen: nur für Einträge, die schon im Papierkorb liegen. */
+/**
+ * Endgültig löschen: nur für Einträge, die schon im Papierkorb liegen. Die Aufbewahrungsfrist
+ * des Eintrags wird vorher an seinen Belegen vermerkt (auch an Belegen im Papierkorb),
+ * damit beim späteren Löschen eines Belegs weiter gewarnt wird.
+ */
 export async function endgueltigLoeschen(db: Db, id: string): Promise<void> {
   return exklusiv(db, async () => {
-    await schreibe(
-      db,
-      'DELETE FROM buchung WHERE id = ? AND geloescht_am IS NOT NULL',
-      [id],
-      1,
-      'Der Eintrag konnte nicht endgültig gelöscht werden.',
-    );
+    try {
+      await db.withTransactionAsync(async () => {
+        const b = await db.getFirstAsync<{ einkunftsart: Einkunftsart; datum: string }>(
+          'SELECT einkunftsart, datum FROM buchung WHERE id = ? AND geloescht_am IS NOT NULL',
+          [id],
+        );
+        const bis = b ? aufbewahrung(b).bis : undefined;
+        if (bis) {
+          await db.runAsync(
+            `UPDATE beleg SET aufbewahren_bis = ? WHERE id IN (SELECT beleg_id FROM buchung_beleg WHERE buchung_id = ?)
+               AND (aufbewahren_bis IS NULL OR aufbewahren_bis < ?)`,
+            [bis, id, bis],
+          );
+        }
+        await schreibe(db, 'DELETE FROM buchung WHERE id = ? AND geloescht_am IS NOT NULL', [id], 1, 'Der Eintrag konnte nicht endgültig gelöscht werden.');
+      });
+    } catch (err) {
+      if (err instanceof SpeicherFehler) throw err;
+      throw new SpeicherFehler('Der Eintrag konnte nicht endgültig gelöscht werden.', err);
+    }
   });
 }
 

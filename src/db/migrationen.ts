@@ -162,6 +162,8 @@ CREATE TABLE beleg (
   aufgenommen_am TEXT NOT NULL,
   notiz TEXT NOT NULL DEFAULT '',
   geloescht_am TEXT,
+  -- Aufbewahrungsfrist endgültig gelöschter Einträge (YYYY-MM-DD), damit die Warnung erhalten bleibt
+  aufbewahren_bis TEXT,
   erstellt_am TEXT NOT NULL,
   geaendert_am TEXT NOT NULL
 );

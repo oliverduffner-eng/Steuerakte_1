@@ -14,6 +14,7 @@ interface BelegZeile {
   aufgenommen_am: string;
   notiz: string;
   geloescht_am: string | null;
+  aufbewahren_bis: string | null;
 }
 
 async function zuBelegen(db: Db, zeilen: BelegZeile[]): Promise<Beleg[]> {
@@ -33,6 +34,7 @@ async function zuBelegen(db: Db, zeilen: BelegZeile[]): Promise<Beleg[]> {
     aufgenommenAm: z.aufgenommen_am,
     notiz: z.notiz,
     geloeschtAm: z.geloescht_am ?? undefined,
+    aufbewahrenBis: z.aufbewahren_bis ?? undefined,
     dateien: dateien.filter((d) => d.beleg_id === z.id).map((d) => ({ id: d.id, name: d.name, art: d.art, reihenfolge: d.reihenfolge })),
     buchungIds: links.filter((l) => l.beleg_id === z.id).map((l) => l.buchung_id),
   }));
@@ -53,14 +55,14 @@ export async function ladeBelege(db: Db, auswahl: BelegAuswahl): Promise<Beleg[]
         : `geloescht_am IS NULL AND NOT EXISTS (SELECT 1 FROM buchung_beleg bb JOIN buchung b ON b.id = bb.buchung_id
              WHERE bb.beleg_id = beleg.id AND b.geloescht_am IS NULL)`;
   return lese(async () => {
-    const zeilen = await db.getAllAsync<BelegZeile>(`SELECT id, aufgenommen_am, notiz, geloescht_am FROM beleg WHERE ${wo} ORDER BY aufgenommen_am DESC`, []);
+    const zeilen = await db.getAllAsync<BelegZeile>(`SELECT id, aufgenommen_am, notiz, geloescht_am, aufbewahren_bis FROM beleg WHERE ${wo} ORDER BY aufgenommen_am DESC`, []);
     return zuBelegen(db, zeilen);
   }, 'Die Belege konnten nicht geladen werden.');
 }
 
 export async function ladeBeleg(db: Db, id: string): Promise<Beleg | null> {
   return lese(async () => {
-    const z = await db.getFirstAsync<BelegZeile>('SELECT id, aufgenommen_am, notiz, geloescht_am FROM beleg WHERE id = ?', [id]);
+    const z = await db.getFirstAsync<BelegZeile>('SELECT id, aufgenommen_am, notiz, geloescht_am, aufbewahren_bis FROM beleg WHERE id = ?', [id]);
     return z ? (await zuBelegen(db, [z]))[0] : null;
   }, 'Der Beleg konnte nicht geladen werden.');
 }
@@ -69,7 +71,7 @@ export async function ladeBeleg(db: Db, id: string): Promise<Beleg | null> {
 export async function ladeBelegeZuBuchung(db: Db, buchungId: string): Promise<Beleg[]> {
   return lese(async () => {
     const zeilen = await db.getAllAsync<BelegZeile>(
-      `SELECT beleg.id, aufgenommen_am, notiz, geloescht_am FROM beleg JOIN buchung_beleg bb ON bb.beleg_id = beleg.id
+      `SELECT beleg.id, aufgenommen_am, notiz, geloescht_am, aufbewahren_bis FROM beleg JOIN buchung_beleg bb ON bb.beleg_id = beleg.id
        WHERE bb.buchung_id = ? AND beleg.geloescht_am IS NULL ORDER BY aufgenommen_am`,
       [buchungId],
     );
@@ -82,7 +84,7 @@ export async function ladeBelegeFuerJahre(db: Db, jahre: readonly number[]): Pro
   if (jahre.length === 0) return [];
   return lese(async () => {
     const zeilen = await db.getAllAsync<BelegZeile>(
-      `SELECT DISTINCT beleg.id, aufgenommen_am, notiz, beleg.geloescht_am FROM beleg
+      `SELECT DISTINCT beleg.id, aufgenommen_am, notiz, beleg.geloescht_am, beleg.aufbewahren_bis FROM beleg
        JOIN buchung_beleg bb ON bb.beleg_id = beleg.id JOIN buchung b ON b.id = bb.buchung_id
        WHERE beleg.geloescht_am IS NULL AND b.geloescht_am IS NULL AND b.steuerjahr IN (${jahre.map(() => '?').join(', ')})
        ORDER BY aufgenommen_am`,

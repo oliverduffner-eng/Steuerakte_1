@@ -22,6 +22,8 @@ export interface Beleg {
   /** IDs der verknüpften Buchungen (auch solche im Papierkorb) */
   buchungIds: string[];
   geloeschtAm?: string;
+  /** Frist aus endgültig gelöschten Einträgen (YYYY-MM-DD) */
+  aufbewahrenBis?: string;
 }
 
 export const MODUL_NAME: Record<Einkunftsart, string> = {
@@ -53,7 +55,7 @@ export function aufbewahrung(b: Pick<Buchung, 'einkunftsart' | 'datum'>): Aufbew
     return {
       pflicht: true,
       bis: `${jahr + 8}-12-31`,
-      text: `Aufbewahren bis 31.12.${jahr + 8} (Buchungsbeleg, 8 Jahre ab Ende ${jahr}, § 147 AO). Die Einnahmen-Überschuss-Rechnung selbst 10 Jahre.`,
+      text: `Aufbewahren bis 31.12.${jahr + 8} (Buchungsbeleg, 8 Jahre ab Ende ${jahr}, § 147 AO). Die Einnahmen-Überschuss-Rechnung selbst 10 Jahre. Die Frist endet nicht, solange für das Jahr die Festsetzungsfrist noch läuft (§ 147 Abs. 3 Satz 5 AO).`,
     };
   }
   return {
@@ -71,6 +73,15 @@ export function aufbewahrungBis(buchungen: readonly Pick<Buchung, 'einkunftsart'
     if (a.bis && (!bis || a.bis > bis)) bis = a.bis;
   }
   return bis;
+}
+
+/** Späteste Frist eines Belegs: aus den verknüpften Einträgen und aus gelöschten Einträgen. */
+export function belegFristBis(beleg: Pick<Beleg, 'aufbewahrenBis'>, buchungen: readonly Pick<Buchung, 'einkunftsart' | 'datum'>[]): string | undefined {
+  const aus = aufbewahrungBis(buchungen);
+  const g = beleg.aufbewahrenBis;
+  if (!aus) return g;
+  if (!g) return aus;
+  return aus > g ? aus : g;
 }
 
 /** Läuft die Frist am Stichtag noch? */

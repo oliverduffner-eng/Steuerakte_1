@@ -37,10 +37,13 @@ export function euro(cent: number): number {
   return Math.round(cent) / 100;
 }
 
-/** Datum YYYY-MM-DD → Date (UTC Mitternacht, damit Excel den Tag nicht verschiebt). */
+/**
+ * Datum YYYY-MM-DD → Date um Mitternacht Ortszeit. SheetJS rechnet in Ortszeit um,
+ * so ergibt sich in jeder Zeitzone ein glatter Excel-Tageswert ohne Uhrzeit.
+ */
 export function alsDatum(iso: string): Date {
   const [j, m, t] = iso.split('-').map(Number);
-  return new Date(Date.UTC(j, m - 1, t));
+  return new Date(j, m - 1, t);
 }
 
 export function zeilenFuer(

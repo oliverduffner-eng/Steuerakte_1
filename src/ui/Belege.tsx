@@ -12,7 +12,7 @@ import { fehlerText } from './daten';
 import { Knopf, Meldung, T } from './komponenten';
 import { TIPPFLAECHE, useFarben } from './theme';
 
-export function BelegVorschau({ beleg, groesse = 72, onPress, entfernen }: { beleg: Beleg; groesse?: number; onPress?: () => void; entfernen?: () => void }) {
+export function BelegVorschau({ beleg, groesse = 72, onPress, entfernen }: { beleg: Beleg; groesse?: number; onPress?: (() => void) | null; entfernen?: () => void }) {
   const f = useFarben();
   const erste = beleg.dateien[0];
   const beschriftung = `Beleg vom ${formatDeutschesDatum(heuteIso(new Date(beleg.aufgenommenAm)))}${beleg.notiz ? `, ${beleg.notiz}` : ''}${
@@ -21,10 +21,11 @@ export function BelegVorschau({ beleg, groesse = 72, onPress, entfernen }: { bel
   return (
     <View>
       <Pressable
-        onPress={onPress ?? (() => router.push({ pathname: '/beleg', params: { id: beleg.id } }))}
-        accessibilityRole="button"
+        onPress={onPress === null ? undefined : (onPress ?? (() => router.push({ pathname: '/beleg', params: { id: beleg.id } })))}
+        disabled={onPress === null}
+        accessibilityRole={onPress === null ? 'image' : 'button'}
         accessibilityLabel={beschriftung}
-        accessibilityHint="Öffnet den Beleg groß"
+        accessibilityHint={onPress === null ? undefined : 'Öffnet den Beleg groß'}
         style={{ width: groesse, height: groesse, borderRadius: 4, overflow: 'hidden', borderWidth: 1, borderColor: f.hairline, backgroundColor: f.paperRaised, alignItems: 'center', justifyContent: 'center' }}
       >
         {erste?.art === 'bild' && Platform.OS !== 'web' ? (
@@ -124,7 +125,7 @@ export function BelegLeiste({
       {belege.length > 0 ? (
         <ScrollView horizontal contentContainerStyle={{ gap: 12, paddingTop: 8, paddingRight: 8 }}>
           {belege.map((b) => (
-            <BelegVorschau key={b.id} beleg={b} entfernen={() => setBelege(belege.filter((x) => x.id !== b.id))} />
+            <BelegVorschau key={b.id} beleg={b} onPress={null} entfernen={() => setBelege(belege.filter((x) => x.id !== b.id))} />
           ))}
         </ScrollView>
       ) : (

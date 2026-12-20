@@ -45,8 +45,9 @@ export function paketInhalt(
       const basis = paketPfad(b, seiten[0].art === 'pdf' ? 'pdf' : 'jpg', vergeben).replace(/\.(jpg|pdf)$/, '');
       seiten.forEach((s, i) => {
         const endung = s.art === 'pdf' ? 'pdf' : 'jpg';
-        const pfad = seiten.length > 1 ? `${basis}_S${i + 1}.${endung}` : `${basis}.${endung}`;
-        vergeben.add(pfad);
+        let pfad = seiten.length > 1 ? `${basis}_S${i + 1}.${endung}` : `${basis}.${endung}`;
+        // Nie eine vorhandene Datei überschreiben (z. B. gemischte Seiten mehrerer Belege)
+        for (let n = 2; pfad in dateien; n++) pfad = `${basis}${seiten.length > 1 ? `_S${i + 1}` : ''}_${n}.${endung}`;
         const inhalt = lies(s.name);
         if (!inhalt) {
           if (!fehlend.includes(s.name)) fehlend.push(s.name);
