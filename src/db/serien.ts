@@ -84,6 +84,7 @@ function stichtag(heute: string): string {
 /** Erzeugt die fälligen Buchungen einer Serie. Muss innerhalb einer Transaktion laufen. */
 async function erzeugeFuerSerie(u: Umgebung, s: GespeicherteSerie, h: Haushalt, objekte: readonly Objekt[], heute: string) {
   const daten = termine(s, stichtag(heute), s.erzeugtBis);
+  const neueIds: string[] = [];
   // Termine, die schon belegt sind (z. B. ein Serien-Eintrag wurde auf dieses Datum verschoben), überspringen.
   const belegt = new Set(
     (await u.db.getAllAsync<{ datum: string }>('SELECT datum FROM buchung WHERE serie_id = ?', [s.id])).map((z) => z.datum),
@@ -93,7 +94,7 @@ async function erzeugeFuerSerie(u: Umgebung, s: GespeicherteSerie, h: Haushalt, 
     const e = eingabeFuer(s, datum);
     const f = pruefeBuchung(e, h, objekte);
     if (hatFehler(f)) throw new SpeicherFehler(`Serie „${s.vorlage.beschreibung || s.vorlage.kategorie}“: ${Object.values(f).join(' ')}`);
-    await fuegeBuchungEin(u, e, s.id);
+    neueIds.push(await fuegeBuchungEin(u, e, s.id));
   }
   if (daten.length > 0) {
     await schreibe(
@@ -104,14 +105,20 @@ async function erzeugeFuerSerie(u: Umgebung, s: GespeicherteSerie, h: Haushalt, 
       'Die Serie konnte nicht aktualisiert werden.',
     );
   }
-  return daten.filter((d) => !belegt.has(d)).length;
+  return neueIds;
 }
 
 /**
  * Legt eine Serie an und erzeugt sofort alle Buchungen von `beginn` bis heute.
  * Alles oder nichts: Schlägt eine Buchung fehl, entsteht auch die Serie nicht.
  */
-export async function legeSerieAn(u: Umgebung, s: Omit<Serie, 'id'>, h: Haushalt, heute: string): Promise<{ id: string; erzeugt: number }> {
+export async function legeSerieAn(
+  u: Umgebung,
+  s: Omit<Serie, 'id'>,
+  h: Haushalt,
+  heute: string,
+  belegIds: readonly string[] = [],
+): Promise<{ id: string; erzeugt: number; belegeVerknuepft: boolean }> {
   return exklusiv(u.db, async () => {
     const fehler = pruefeSerie(s);
     if (fehler) throw new SpeicherFehler(fehler);
@@ -137,13 +144,20 @@ export async function legeSerieAn(u: Umgebung, s: Omit<Serie, 'id'>, h: Haushalt
           1,
           'Die Serie konnte nicht angelegt werden.',
         );
-        erzeugt = await erzeugeFuerSerie(u, { ...s, id }, h, objekte, heute);
+        const ids = await erzeugeFuerSerie(u, { ...s, id }, h, objekte, heute);
+      erzeugt = ids.length;
+      // Belege gehören zum ersten Eintrag der Serie; ohne Eintrag bleiben sie im Eingangskorb.
+      if (ids.length > 0) {
+        for (const b of belegIds) {
+          await schreibe(u.db, 'INSERT INTO buchung_beleg (buchung_id, beleg_id) SELECT ?, id FROM beleg WHERE id = ?', [ids[0], b], 1, 'Ein Beleg wurde nicht gefunden.');
+        }
+      }
       });
     } catch (e) {
       if (e instanceof SpeicherFehler) throw e;
       throw new SpeicherFehler('Die Serie konnte nicht angelegt werden.', e);
     }
-    return { id, erzeugt };
+    return { id, erzeugt, belegeVerknuepft: erzeugt > 0 || belegIds.length === 0 };
   });
 }
 
@@ -161,7 +175,7 @@ export function erzeugeFaelligeBuchungen(u: Umgebung, h: Haushalt, heute: string
     for (const s of serien) {
       try {
         await u.db.withTransactionAsync(async () => {
-          anzahl += await erzeugeFuerSerie(u, s, h, objekte, heute);
+          anzahl += (await erzeugeFuerSerie(u, s, h, objekte, heute)).length;
         });
       } catch (e) {
         fehler.push(e instanceof SpeicherFehler ? e.message : `Serie „${s.vorlage.beschreibung || s.vorlage.kategorie}“ konnte nicht fortgeschrieben werden.`);

@@ -7,12 +7,13 @@ import { router } from 'expo-router';
 import React from 'react';
 import { ScrollView, View } from 'react-native';
 import { einkuenfteHaushalt } from '../../domain/berechnung/einkuenfte';
-import { summenJeKategorie } from '../../domain/buchungen';
+import { hatBeleg, summenJeKategorie } from '../../domain/buchungen';
 import { formatEuro } from '../../domain/geld';
 import { kategorieAnzeige } from '../../domain/kategorien';
 import type { Buchung, Einkunftsart, PersonenFilter } from '../../domain/typen';
 import { useApp } from '../../ui/AppZustand';
-import { useJahresdaten } from '../../ui/daten';
+import { useEingangskorb, useJahresdaten } from '../../ui/daten';
+import { BelegAufnahme } from '../../ui/Belege';
 import { Karte, KeineBeratung, Knopf, Meldung, T, Trennlinie } from '../../ui/komponenten';
 import { Kopfzeile } from '../../ui/Kopfzeile';
 import { akzent, useFarben } from '../../ui/theme';
@@ -21,6 +22,7 @@ export default function Uebersicht() {
   const f = useFarben();
   const { einstellungen, personFilter, haushalt, jahr, serienFehler } = useApp();
   const { daten, fehler } = useJahresdaten();
+  const eingangskorb = useEingangskorb();
   if (!haushalt) return null;
   const aktiv = (m: Einkunftsart) => einstellungen.aktiveModule.includes(m);
   const e = einkuenfteHaushalt(daten, haushalt, jahr);
@@ -38,6 +40,21 @@ export default function Uebersicht() {
         {serienFehler.map((t) => (
           <Meldung key={t} text={`Wiederkehrender Eintrag: ${t}`} />
         ))}
+
+        <Karte>
+          <T art="ueberschrift" accessibilityRole="header">
+            Belege
+          </T>
+          <T art="klein">
+            {eingangskorb === null
+              ? 'Erst der Beleg, später der Eintrag: Foto machen, die App legt es in den Eingangskorb.'
+              : eingangskorb === 0
+                ? 'Der Eingangskorb ist leer.'
+                : `${eingangskorb} ${eingangskorb === 1 ? 'Beleg wartet' : 'Belege warten'} im Eingangskorb auf einen Eintrag.`}
+          </T>
+          <BelegAufnahme fertig={() => router.push('/belege')} />
+          <Knopf titel="Eingangskorb und alle Belege" art="leise" symbol="inbox" onPress={() => router.push('/belege')} />
+        </Karte>
 
         <Karte>
           <T art="ueberschrift" accessibilityRole="header">
@@ -77,6 +94,7 @@ export default function Uebersicht() {
           <ModulKarte modul="par18" titel="IV §18 nach Kategorie" buchungen={jahrBuchungen} personFilter={personFilter} pfad="/paragraf18" />
         ) : null}
 
+        <Knopf titel={`Export ${jahr}: Excel, PDF, Steuerberater-Paket`} art="sekundaer" symbol="share" onPress={() => router.push('/export')} />
         <Knopf titel="Wiederkehrende Einträge" art="sekundaer" symbol="repeat" onPress={() => router.push('/serien')} />
         <Knopf titel="Papierkorb" art="leise" symbol="trash-2" onPress={() => router.push('/papierkorb')} />
       </ScrollView>
@@ -102,7 +120,7 @@ function ModulKarte({
   const eigene = buchungen.filter(
     (b) => b.einkunftsart === modul && (personFilter === 'beide' || b.person === personFilter || b.person === 'gemeinsam'),
   );
-  const ohneBeleg = eigene.filter((b) => !b.belegVerweis.trim()).length;
+  const ohneBeleg = eigene.filter((b) => !hatBeleg(b)).length;
   const einnahmen = summenJeKategorie(eigene.filter((b) => b.typ === 'einnahme'));
   const ausgaben = summenJeKategorie(eigene.filter((b) => b.typ === 'ausgabe'));
   const max = Math.max(1, ...[...einnahmen, ...ausgaben].map((k) => Math.abs(k.summeCent)));
@@ -124,9 +142,12 @@ function ModulKarte({
         <T art="klein">Bei Miteigentum zeigen die Balken die Beträge des ganzen Objekts.</T>
       ) : null}
       {ohneBeleg > 0 ? (
-        <T art="klein">
-          {ohneBeleg} {ohneBeleg === 1 ? 'Eintrag' : 'Einträge'} ohne Angabe zum Beleg.
-        </T>
+        <Knopf
+          titel={`${ohneBeleg} ${ohneBeleg === 1 ? 'Eintrag' : 'Einträge'} ohne Beleg zeigen`}
+          art="leise"
+          symbol="alert-circle"
+          onPress={() => router.push({ pathname: pfad, params: { filter: 'ohneBeleg', t: String(Date.now()) } })}
+        />
       ) : null}
       <Knopf titel="Zu den Einträgen" art="leise" symbol="arrow-right" onPress={() => router.push(pfad)} />
     </Karte>

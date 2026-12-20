@@ -88,6 +88,11 @@ export function vuvZuordnung(o: Pick<Objekt, 'eigentum'>): Buchung['person'] {
   return o.eigentum.length === 1 ? o.eigentum[0].person : 'gemeinsam';
 }
 
+/** Beleg vorhanden: verknüpftes Foto/PDF oder Angabe, wo das Original liegt. */
+export function hatBeleg(b: Pick<Buchung, 'belegAnzahl' | 'belegVerweis'>): boolean {
+  return (b.belegAnzahl ?? 0) > 0 || b.belegVerweis.trim() !== '';
+}
+
 export function hatFehler(f: Fehlerliste): boolean {
   return Object.keys(f).length > 0;
 }

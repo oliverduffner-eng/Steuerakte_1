@@ -26,6 +26,10 @@ import type { BuchungEingabe, Einkunftsart, Objekt, PersonId, Rhythmus, Typ, Zuo
 import { zehnTageHinweis } from '../domain/zehnTage';
 import { ladeObjekte } from '../db/objekte';
 import { legeSerieAn } from '../db/serien';
+import { ladeBeleg, ladeBelegeZuBuchung } from '../db/belege';
+import type { Beleg } from '../domain/belege';
+import { BelegLeiste } from '../ui/Belege';
+import { frageBelegeMitLoeschen } from '../ui/loeschFrage';
 import {
   aendereBuchung,
   duplikatVorlage,
@@ -66,7 +70,7 @@ interface Formular {
 export default function BuchungSeite() {
   const f = useFarben();
   const navigation = useNavigation();
-  const params = useLocalSearchParams<{ einkunftsart?: string; id?: string; vorlage?: string; typ?: string; objekt?: string }>();
+  const params = useLocalSearchParams<{ einkunftsart?: string; id?: string; vorlage?: string; typ?: string; objekt?: string; beleg?: string }>();
   const einkunftsart: Einkunftsart = EINKUNFTSARTEN.includes(params.einkunftsart as Einkunftsart)
     ? (params.einkunftsart as Einkunftsart)
     : 'arbeitnehmer';
@@ -76,6 +80,8 @@ export default function BuchungSeite() {
   const farbe = akzent(f, einkunftsart).flaeche;
   const mitTyp = einkunftsart === 'vuv' || einkunftsart === 'par18';
   const [objekte, setObjekte] = useState<Objekt[]>([]);
+  const [belege, setBelege] = useState<Beleg[]>([]);
+  const anfangBelege = useRef<string>('');
 
   const [form, setForm] = useState<Formular | null>(null);
   const [ladeFehler, setLadeFehler] = useState<string | null>(null);
@@ -99,6 +105,16 @@ export default function BuchungSeite() {
         const alleObjekte = einkunftsart === 'vuv' ? await ladeObjekte(umgebung.db, true) : [];
         if (!ab) setObjekte(alleObjekte);
         const quelleId = bearbeitenId ?? vorlageId;
+        // Belege: beim Bearbeiten die verknüpften, aus dem Eingangskorb („als Eintrag erfassen“) den gewählten.
+        const startBelege = bearbeitenId
+          ? await ladeBelegeZuBuchung(umgebung.db, bearbeitenId)
+          : typeof params.beleg === 'string'
+            ? [await ladeBeleg(umgebung.db, params.beleg)].filter((b): b is Beleg => b !== null && !b.geloeschtAm)
+            : [];
+        if (!ab) {
+          anfangBelege.current = startBelege.map((b) => b.id).join(',');
+          setBelege(startBelege);
+        }
         if (quelleId) {
           const b = await ladeBuchung(umgebung.db, quelleId);
           if (!b) throw new Error('Der Eintrag wurde nicht gefunden.');
@@ -195,7 +211,8 @@ export default function BuchungSeite() {
     });
   }, [navigation, bearbeitenId, vorlageId, f.ink, speichert]);
 
-  const geaendert = form !== null && JSON.stringify(form) !== anfang.current;
+  const geaendert =
+    form !== null && (JSON.stringify(form) !== anfang.current || belege.map((b) => b.id).join(',') !== anfangBelege.current);
   // „repeat“ hebt die Sperre auf und führt die Navigation dann aus (sonst käme der Dialog immer wieder).
   const sperreAufheben = usePreventRemove(geaendert && abschluss === null, ({ repeat }) => {
     if (Platform.OS === 'web') {
@@ -292,7 +309,8 @@ export default function BuchungSeite() {
     if (!e) return;
     setSpeichert(true);
     try {
-      if (bearbeitenId) await aendereBuchung(umgebung, bearbeitenId, e, haushalt);
+      const belegIds = belege.map((b) => b.id);
+      if (bearbeitenId) await aendereBuchung(umgebung, bearbeitenId, e, haushalt, belegIds);
       else if (form.wiederholen) {
         const { datum, steuerjahr: _sj, ...vorlage } = e;
         const r = await legeSerieAn(
@@ -300,11 +318,15 @@ export default function BuchungSeite() {
           { vorlage, rhythmus: form.rhythmus, tagImMonat: Number(datum.slice(8, 10)), beginn: datum, ende: endeIso ?? undefined },
           haushalt,
           heuteIso(),
+          belegIds,
         );
         if (r.erzeugt === 0 && Platform.OS !== 'web') {
-          Alert.alert('Wiederkehrender Eintrag angelegt', 'Der erste Eintrag entsteht automatisch am ersten Termin.');
+          Alert.alert(
+            'Wiederkehrender Eintrag angelegt',
+            `Der erste Eintrag entsteht automatisch am ersten Termin.${belegIds.length ? ' Die Belege liegen bis dahin im Eingangskorb.' : ''}`,
+          );
         }
-      } else await legeBuchungAn(umgebung, e, haushalt);
+      } else await legeBuchungAn(umgebung, e, haushalt, belegIds);
     } catch (err) {
       setFehler({ formular: err instanceof Error ? err.message : String(err) });
       setSpeichert(false);
@@ -335,9 +357,11 @@ export default function BuchungSeite() {
 
   const loeschen = async () => {
     if (!bearbeitenId) return;
+    const antwort = await frageBelegeMitLoeschen(belege.length);
+    if (antwort === 'abbrechen') return;
     setSpeichert(true);
     try {
-      await inPapierkorb(umgebung, bearbeitenId);
+      await inPapierkorb(umgebung, bearbeitenId, antwort === 'mitBelegen');
     } catch (err) {
       setFehler({ formular: err instanceof Error ? err.message : String(err) });
       setSpeichert(false);
@@ -658,14 +682,14 @@ export default function BuchungSeite() {
           maxLength={500}
           fehler={fehler.beschreibung}
         />
+        <BelegLeiste belege={belege} setBelege={setBelege} farbe={farbe} />
         <Feld
-          label="Wo liegt der Beleg?"
+          label="Wo liegt das Original? (optional)"
           value={form.belegVerweis}
           onChangeText={(t) => setze({ belegVerweis: t })}
           placeholder="z. B. Ordner Steuer 2026, Mail vom 3. März"
           maxLength={500}
           fehler={fehler.belegVerweis}
-          hinweis="Fotos und PDF-Belege kommen in Phase 3."
         />
 
         <Knopf titel="Speichern" symbol="check" onPress={speichern} beschaeftigt={speichert} farbe={farbe} />

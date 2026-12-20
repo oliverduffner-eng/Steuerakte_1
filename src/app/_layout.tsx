@@ -75,6 +75,10 @@ export default function RootLayout() {
             <Stack.Screen name="objekt" options={{ title: 'Objekt' }} />
             <Stack.Screen name="lohnsteuer" options={{ title: 'Lohnsteuerbescheinigung' }} />
             <Stack.Screen name="serien" options={{ title: 'Wiederkehrende Einträge' }} />
+            <Stack.Screen name="belege" options={{ title: 'Belege' }} />
+            <Stack.Screen name="beleg" options={{ title: 'Beleg' }} />
+            <Stack.Screen name="beleg-zuordnen" options={{ title: 'Beleg zuordnen' }} />
+            <Stack.Screen name="export" options={{ title: 'Export' }} />
           </Stack>
         </AppZustandProvider>
       </SafeAreaProvider>
