@@ -7,7 +7,7 @@ import { formatEuro } from './geld';
 import { jahreswerte } from './jahreswerte';
 
 export const MAX_TAGE = 366;
-export const MAX_KM = 1000;
+export const MAX_KM = 1000; // Plausibilitätsgrenze gegen Tippfehler, keine gesetzliche Grenze
 
 export interface EntfernungsErgebnis {
   betragCent: number;

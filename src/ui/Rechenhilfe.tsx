@@ -1,6 +1,7 @@
 /**
  * Rechenhilfe im Formular für Pendlerpauschale und Homeoffice-Pauschale.
  * Rechnet mit Gesamtzahlen für das Jahr; das Wochenmuster mit Kalender folgt in Phase 4.
+ * TODO Oli prüfen: Hinweistexte (Faustregel Tage, Urlaub/Krankheit, Straßenverbindung, Kfz, Ticketkosten).
  */
 import React, { useState } from 'react';
 import { View } from 'react-native';
@@ -57,8 +58,8 @@ export function Rechenhilfe({
       {art === 'fahrt' ? (
         <>
           <T art="klein">
-            Je Arbeitstag zählt die einfache Entfernung zur ersten Tätigkeitsstätte (kürzeste Straßenverbindung, volle
-            km), egal mit welchem Verkehrsmittel. {ep
+            Je Arbeitstag zählt die einfache Entfernung zur ersten Tätigkeitsstätte (kürzeste Straßenverbindung oder eine
+            offensichtlich verkehrsgünstigere, volle km), egal mit welchem Verkehrsmittel. {ep
               ? ep.bis20KmCent === ep.ab21KmCent
                 ? `${jahr}: ${formatEuro(ep.bis20KmCent)} ab dem ersten km.`
                 : `${jahr}: ${formatEuro(ep.bis20KmCent)} für die ersten 20 km, ${formatEuro(ep.ab21KmCent)} ab dem 21. km.`
@@ -76,17 +77,17 @@ export function Rechenhilfe({
             hinweis="Faustregel: 5-Tage-Woche ohne Homeoffice etwa 220 Tage, 3 Bürotage je Woche etwa 132."
           />
           <Schalter
-            titel="Mit eigenem oder Dienstwagen gefahren"
+            titel="Mit eigenem oder überlassenem Auto gefahren"
             wert={mitPkw}
             onChange={setMitPkw}
-            hinweis={`Sonst (Bus, Bahn, Fahrrad, Mitfahrer) höchstens ${ep ? formatEuro(ep.hoechstbetragOhnePkwCent) : '–'} im Jahr. Höhere Ticketkosten für Bus und Bahn kannst du stattdessen mit Beleg ansetzen.`}
+            hinweis={`Auch Dienst- oder Partnerauto zählt. Sonst (Bus, Bahn, Fahrrad, Motorrad, Mitfahrer) höchstens ${ep ? formatEuro(ep.hoechstbetragOhnePkwCent) : '–'} im Jahr; höhere Ticketkosten für Bus und Bahn kannst du stattdessen mit Beleg ansetzen. Gemischte Nutzung (mal Auto, mal Bahn) kommt mit dem Wochenmuster.`}
           />
         </>
       ) : (
         <>
           <T art="klein">
             {ho
-              ? `${formatEuro(ho.jeTagCent)} für jeden Tag, an dem du überwiegend zu Hause gearbeitet hast, höchstens ${formatEuro(ho.hoechstbetragCent)} im Jahr. An einem Tag gibt es entweder Pendler- oder Homeoffice-Pauschale.`
+              ? `${formatEuro(ho.jeTagCent)} für jeden Tag, an dem du überwiegend zu Hause gearbeitet hast, höchstens ${formatEuro(ho.hoechstbetragCent)} im Jahr. An einem Tag gibt es entweder Pendler- oder Homeoffice-Pauschale; ausgenommen, du hast dauerhaft keinen anderen Arbeitsplatz.`
               : ''}
           </T>
           <Feld label="Homeoffice-Tage" value={tage} onChangeText={setTage} keyboardType="number-pad" maxLength={3} placeholder="z. B. 88" />

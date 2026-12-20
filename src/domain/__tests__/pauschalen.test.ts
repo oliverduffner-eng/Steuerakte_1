@@ -30,6 +30,23 @@ describe('Entfernungspauschale', () => {
     expect(mit.betragCent).toBe(668800);
     expect(mit.gekappt).toBe(false);
   });
+  it('genau 4.500,00 € ohne Pkw ist nicht gekappt', () => {
+    // 2023: 70 km = 20 × 0,30 + 50 × 0,38 = 25,00 € je Tag × 180 Tage = 4.500,00 €
+    expect(entfernungspauschale(2023, 70, 180, false)).toMatchObject({ betragCent: 450000, gekappt: false });
+    expect(entfernungspauschale(2023, 70, 181, false)).toMatchObject({ betragCent: 450000, gekappt: true });
+  });
+  it('Rechenweg bei Deckelung', () => {
+    expect(entfernungspauschale(2026, 80, 220, false).rechenweg).toBe(
+      '220 Tage × 80 km × 0,38 € = 6.688,00 €, begrenzt auf 4.500,00 € (ohne eigenen Pkw)',
+    );
+  });
+  it('2026 über 20 km: einheitlicher Rechenweg ohne Staffel', () => {
+    expect(entfernungspauschale(2026, 45, 10, true).rechenweg).toBe('10 Tage × 45 km × 0,38 € = 171,00 €');
+  });
+  it('Grenzwerte 366 Tage und 1000 km', () => {
+    expect(entfernungspauschale(2026, 1000, 366, true).betragCent).toBe(1000 * 38 * 366);
+    expect(() => entfernungspauschale(2026, 1001, 1, true)).toThrow();
+  });
   it('2027 wie 2026', () => {
     expect(entfernungspauschale(2027, 10, 10, true).betragCent).toBe(3800);
   });

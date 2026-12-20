@@ -67,6 +67,9 @@ export default function BuchungSeite() {
   const [katOffen, setKatOffen] = useState(false);
   const [jahrOffen, setJahrOffen] = useState(false);
   const anfang = useRef<string>('');
+  const letzteHilfeBeschreibung = useRef<string>('');
+  /** Zurück zur Liste; ohne Verlauf (z. B. Web-Vorschau nach Neuladen) zur Startseite. */
+  const schliessen = () => (router.canGoBack() ? router.back() : router.replace('/'));
   // Nach Speichern/Löschen erst neu rendern (Sperre gegen Verwerfen aufheben), dann navigieren.
   const [abschluss, setAbschluss] = useState<null | 'zurueck' | 'kopie'>(null);
 
@@ -133,7 +136,9 @@ export default function BuchungSeite() {
       // Als Modal hat iOS keinen Zurück-Pfeil; daher immer ein sichtbares „Abbrechen“.
       headerLeft: () => (
         <Pressable
-          onPress={() => router.back()}
+          onPress={schliessen}
+          disabled={speichert}
+          accessibilityState={{ disabled: speichert }}
           accessibilityRole="button"
           accessibilityLabel="Abbrechen"
           hitSlop={8}
@@ -145,7 +150,7 @@ export default function BuchungSeite() {
         </Pressable>
       ),
     });
-  }, [navigation, bearbeitenId, vorlageId, f.ink]);
+  }, [navigation, bearbeitenId, vorlageId, f.ink, speichert]);
 
   const geaendert = form !== null && JSON.stringify(form) !== anfang.current;
   // „repeat“ hebt die Sperre auf und führt die Navigation dann aus (sonst käme der Dialog immer wieder).
@@ -165,7 +170,10 @@ export default function BuchungSeite() {
     if (abschluss === null) return;
     // Nach Speichern/Löschen: Sperre ausdrücklich aufheben, dann navigieren.
     sperreAufheben();
-    if (abschluss === 'zurueck') router.back();
+    if (abschluss === 'zurueck') {
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
+    }
     if (abschluss === 'kopie' && bearbeitenId) {
       router.replace({ pathname: '/buchung', params: { einkunftsart, vorlage: bearbeitenId } });
     }
@@ -372,11 +380,17 @@ export default function BuchungSeite() {
 
         {form.kategorie === 'fahrt' || form.kategorie === 'homeoffice' ? (
           <Rechenhilfe
+            key={form.kategorie}
             art={form.kategorie}
             jahr={steuerjahr ?? jahr}
             farbe={farbe}
             uebernehmen={(betrag, beschreibung) =>
-              setze({ betrag: centZuEingabe(betrag), beschreibung: form.beschreibung || beschreibung, anteil: '100' })
+              {
+                // Beschreibung nur ersetzen, wenn sie leer ist oder noch von der Rechenhilfe stammt.
+                const ersetzen = form.beschreibung.trim() === '' || form.beschreibung === letzteHilfeBeschreibung.current;
+                letzteHilfeBeschreibung.current = beschreibung;
+                setze({ betrag: centZuEingabe(betrag), anteil: '100', ...(ersetzen ? { beschreibung } : {}) });
+              }
             }
           />
         ) : null}
@@ -458,7 +472,7 @@ export default function BuchungSeite() {
         />
 
         <Knopf titel="Speichern" symbol="check" onPress={speichern} beschaeftigt={speichert} farbe={farbe} />
-        <Knopf titel="Abbrechen" art="leise" onPress={() => router.back()} deaktiviert={speichert} />
+        <Knopf titel="Abbrechen" art="leise" onPress={schliessen} deaktiviert={speichert} />
         {bearbeitenId ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Knopf titel="Duplizieren" art="sekundaer" symbol="copy" onPress={duplizieren} style={{ flex: 1 }} deaktiviert={speichert} />
