@@ -52,6 +52,7 @@ interface Formular {
   wiederholen: boolean;
   rhythmus: Rhythmus;
   ende: string; // TT.MM.JJJJ oder leer
+  steuerfrei: boolean; // in Phase 2 ohne Eingabefeld, bleibt beim Bearbeiten erhalten
   person: Zuordnung;
   kategorie: string;
   betrag: string;
@@ -82,6 +83,7 @@ export default function BuchungSeite() {
   const [speichert, setSpeichert] = useState(false);
   const [katOffen, setKatOffen] = useState(false);
   const [jahrOffen, setJahrOffen] = useState(false);
+  const [endeFehler, setEndeFehler] = useState<string | undefined>(undefined);
   const anfang = useRef<string>('');
   const letzteHilfeBeschreibung = useRef<string>('');
   /** Zurück zur Liste; ohne Verlauf (z. B. Web-Vorschau nach Neuladen) zur Startseite. */
@@ -108,6 +110,7 @@ export default function BuchungSeite() {
             wiederholen: false,
             rhythmus: 'monatlich',
             ende: '',
+            steuerfrei: v.steuerfrei,
             person: v.person,
             kategorie: v.kategorie,
             betrag: centZuEingabe(v.betragCent),
@@ -141,6 +144,7 @@ export default function BuchungSeite() {
             wiederholen: false,
             rhythmus: 'monatlich',
             ende: '',
+            steuerfrei: false,
             person,
             kategorie: katGueltig,
             betrag: '',
@@ -250,7 +254,10 @@ export default function BuchungSeite() {
     if (form.wiederholen && form.steuerjahr !== null) {
       lokal.steuerjahr = 'Bei wiederkehrenden Einträgen folgt das Steuerjahr immer dem Datum.';
     }
-    if (form.wiederholen && endeIso === null) lokal.datum = 'Das Ende der Wiederholung ist kein gültiges Datum (TT.MM.JJJJ).';
+    if (form.wiederholen && endeIso === null) setEndeFehler('Bitte ein gültiges Datum eingeben (TT.MM.JJJJ).');
+    else if (form.wiederholen && endeIso && isoDatum && endeIso < isoDatum) setEndeFehler('Das Ende muss nach dem ersten Termin liegen.');
+    else setEndeFehler(undefined);
+    if (form.wiederholen && (endeIso === null || (endeIso && isoDatum && endeIso < isoDatum))) lokal.formular = 'Bitte das Ende der Wiederholung prüfen.';
     if (hatFehler(lokal)) {
       setFehler(lokal);
       return null;
@@ -267,7 +274,7 @@ export default function BuchungSeite() {
       kategorie: form.kategorie,
       betragCent: betragCent!,
       anteilProzent: typ === 'einnahme' ? VOLLER_ANTEIL : anteilWert!,
-      steuerfrei: false,
+      steuerfrei: form.steuerfrei,
       beschreibung: form.beschreibung,
       belegVerweis: form.belegVerweis,
     };
@@ -418,7 +425,7 @@ export default function BuchungSeite() {
           <Segment
             label="Person"
             optionen={personOptionen}
-            wert={form.person === 'gemeinsam' ? 'A' : form.person}
+            wert={form.person}
             onChange={(p) => setze({ person: p })}
             farbe={farbe}
             fehler={fehler.person}
@@ -631,6 +638,7 @@ export default function BuchungSeite() {
                   onChangeText={(t) => setze({ ende: t })}
                   placeholder="TT.MM.JJJJ"
                   keyboardType="numbers-and-punctuation"
+                  fehler={endeFehler}
                 />
                 <T art="klein">
                   {isoDatum

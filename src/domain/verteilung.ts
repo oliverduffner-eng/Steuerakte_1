@@ -9,6 +9,7 @@ export function verteileCent<K>(betragCent: number, anteile: readonly { schluess
   if (summe !== 10000) throw new Error('Anteile müssen zusammen 100 % ergeben');
   const vorzeichen = betragCent < 0 ? -1 : 1;
   const abs = Math.abs(betragCent);
+  if (!Number.isSafeInteger(abs * 10000)) throw new Error('Betrag zu groß für die Verteilung');
   const teile = anteile.map((a, i) => {
     const exakt = abs * a.anteil;
     return { a, i, ganz: Math.floor(exakt / 10000), rest: exakt % 10000 };

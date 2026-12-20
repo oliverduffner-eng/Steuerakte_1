@@ -20,3 +20,18 @@ export async function lese<T>(f: () => Promise<T>, meldung: string): Promise<T> 
     throw new SpeicherFehler(meldung, e);
   }
 }
+
+/**
+ * Schreibsperre je Datenbank: Alle schreibenden Funktionen laufen nacheinander.
+ * expo-sqlite-Transaktionen sind nicht exklusiv; ohne Sperre könnte ein
+ * gleichzeitiger Schreibvorgang in eine fremde Transaktion geraten und mit ihr
+ * zurückgerollt werden. Gesperrte Funktionen dürfen einander nicht aufrufen.
+ */
+const sperren = new WeakMap<object, Promise<unknown>>();
+
+export function exklusiv<T>(db: object, aufgabe: () => Promise<T>): Promise<T> {
+  const vorher = sperren.get(db) ?? Promise.resolve();
+  const lauf = vorher.catch(() => undefined).then(aufgabe);
+  sperren.set(db, lauf.catch(() => undefined));
+  return lauf;
+}

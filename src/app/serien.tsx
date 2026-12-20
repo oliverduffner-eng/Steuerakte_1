@@ -88,14 +88,14 @@ export default function SerienSeite() {
               {beendet ? ' · beendet' : ''}
             </T>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              {!beendet ? (
+              {!beendet && s.beginn <= heute ? (
                 <Knopf
                   titel="Beenden"
                   art="sekundaer"
                   style={{ flex: 1 }}
                   onPress={() =>
                     fragen('Serie beenden?', 'Ab morgen entstehen keine neuen Einträge mehr. Vorhandene bleiben.', () =>
-                      ausfuehren(() => beendeSerie(umgebung, s.id, heute < s.beginn ? s.beginn : heute), 'Serie beendet.'),
+                      ausfuehren(() => beendeSerie(umgebung, s.id, heute), 'Serie beendet.'),
                     )
                   }
                 />

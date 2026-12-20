@@ -71,6 +71,11 @@ describe('Objekte und Vermietung', () => {
     expect([...m.keys()]).toEqual(['A']);
   });
 
+  it('Herstellungsaufwand zählt 0 €', () => {
+    const b = [buchung({ einkunftsart: 'vuv', objektId: 'o1', person: 'gemeinsam', typ: 'ausgabe', kategorie: 'herstellung', betragCent: 500000 })];
+    expect(objektErgebnis(o, b, 2026).ausgabenCent).toBe(0);
+  });
+
   it('Verlust wird je Person ausgewiesen', () => {
     const o2 = objekt({ id: 'o2', eigentum: [{ person: 'B', anteilProzent: 10000 }] });
     const b = [buchung({ einkunftsart: 'vuv', objektId: 'o2', person: 'B', typ: 'ausgabe', kategorie: 'erhaltung', betragCent: 300000 })];
@@ -213,6 +218,14 @@ describe('Kleinunternehmer-Ampel', () => {
     expect(s.ampel).toBe('rot');
     expect(s.vorjahrUmsatzCent).toBe(2500001);
   });
+  it('2024 alte Grenzen: 22.000 € / 50.000 €', () => {
+    expect(kleinunternehmerStatus([h(1760000, 2024)], 2024, 'A').ampel).toBe('gelb');
+    expect(kleinunternehmerStatus([h(1759999, 2024)], 2024, 'A').ampel).toBe('gruen');
+    expect(kleinunternehmerStatus([h(5000001, 2024)], 2024, 'A').ampel).toBe('rot');
+  });
+  it('Übergang 2024 → 2025: Vorjahr 23.000 € liegt unter der neuen Grenze 25.000 €', () => {
+    expect(kleinunternehmerStatus([h(2300000, 2024), h(100, 2025)], 2025, 'A').ampel).toBe('gruen');
+  });
   it('Übungsleiter- und Ehrenamtseinnahmen zählen nicht zum Umsatz (E-24)', () => {
     expect(kleinunternehmerStatus([h(2400000, 2026, 'uebungsleiter'), h(100)], 2026, 'A').umsatzCent).toBe(100);
   });
@@ -254,6 +267,10 @@ describe('10-Tage-Regel', () => {
   });
   it('schon umgestellt → kein Hinweis', () => {
     expect(zehnTageHinweis('2026-01-05', 'miete', 2025)).toBeNull();
+  });
+  it('Grenzen genau: 10.01. und 22.12. mit Hinweis', () => {
+    expect(zehnTageHinweis('2026-01-10', 'miete', 2026)?.vorschlagJahr).toBe(2025);
+    expect(zehnTageHinweis('2026-12-22', 'miete', 2026)?.vorschlagJahr).toBe(2027);
   });
   it('Ende Dezember → Vorschlag Folgejahr; 21.12. noch nicht', () => {
     expect(zehnTageHinweis('2026-12-22', 'versicherung', 2026)?.vorschlagJahr).toBe(2027);

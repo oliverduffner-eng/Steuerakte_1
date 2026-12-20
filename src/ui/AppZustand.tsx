@@ -5,6 +5,7 @@
  */
 import { randomUUID } from 'expo-crypto';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+import { AppState } from 'react-native';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { naechstesUnterstuetztesJahr } from '../domain/jahreswerte';
 import { gueltigerPersonenFilter } from '../domain/haushalt';
@@ -124,9 +125,13 @@ export function AppZustandProvider({
     }
   }, [umgebung, haushaltJetzt]);
 
-  // Beim Start (und nach Änderungen am Haushalt) fällige Serienbuchungen erzeugen.
+  // Beim Start, nach Änderungen am Haushalt und bei Rückkehr in die App fällige Serienbuchungen erzeugen.
   useEffect(() => {
     serienFortschreiben();
+    const abo = AppState.addEventListener('change', (z) => {
+      if (z === 'active') serienFortschreiben();
+    });
+    return () => abo.remove();
   }, [serienFortschreiben]);
 
   const wert = useMemo<AppZustandWert | null>(() => {

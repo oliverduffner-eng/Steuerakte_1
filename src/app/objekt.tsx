@@ -43,6 +43,7 @@ export default function ObjektSeite() {
   const [fehler, setFehler] = useState<ObjektFehler & { formular?: string }>({});
   const [speichert, setSpeichert] = useState(false);
   const [kaufOffen, setKaufOffen] = useState(false);
+  const [altesEigentum, setAltesEigentum] = useState<string>('');
 
   useEffect(() => {
     navigation.setOptions({ title: id ? 'Objekt bearbeiten' : 'Neues Objekt' });
@@ -61,6 +62,7 @@ export default function ObjektSeite() {
         }
         const o = (await ladeObjekte(umgebung.db, true)).find((x) => x.id === id);
         if (!o) throw new Error('Das Objekt wurde nicht gefunden.');
+        setAltesEigentum(JSON.stringify(o.eigentum));
         const anteile: Entwurf['anteile'] = {};
         for (const x of o.eigentum) anteile[x.person] = prozent(x.anteilProzent);
         setE({
@@ -142,10 +144,28 @@ export default function ObjektSeite() {
     return o;
   };
 
-  const speichern = async () => {
+  const speichern = () => {
     setFehler({});
     const o = objektAus();
     if (!o) return;
+    if (id && JSON.stringify(o.eigentum) !== altesEigentum) {
+      // Eigentum hat (noch) kein Gültigkeitsdatum: Die neue Verteilung gilt für alle Jahre (E-21).
+      const frage = 'Eigentumsanteile ändern?';
+      const text = 'Die neuen Anteile gelten für alle Jahre dieses Objekts, auch für frühere. Hat sich das Eigentum erst jetzt geändert (z. B. Schenkung), lege besser ein neues Objekt an und archiviere das alte.';
+      if (Platform.OS === 'web') {
+        if (globalThis.confirm?.(`${frage}\n${text}`)) speichernWirklich(o);
+        return;
+      }
+      Alert.alert(frage, text, [
+        { text: 'Abbrechen', style: 'cancel' },
+        { text: 'Für alle Jahre ändern', onPress: () => speichernWirklich(o) },
+      ]);
+      return;
+    }
+    speichernWirklich(o);
+  };
+
+  const speichernWirklich = async (o: Omit<Objekt, 'id'>) => {
     setSpeichert(true);
     try {
       await speichereObjekt(umgebung, o, haushalt, aktuellesJahr, id);

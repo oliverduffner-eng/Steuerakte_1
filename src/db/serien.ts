@@ -10,6 +10,7 @@ import { UNTERSTUETZTE_JAHRE } from '../domain/jahreswerte';
 import { pruefeSerie, termine } from '../domain/serien';
 import type { BuchungEingabe, Haushalt, Objekt, Serie } from '../domain/typen';
 import { lese, schreibe } from './hilfen';
+import { exklusiv } from './hilfen';
 import { ladeObjekte } from './objekte';
 import { fuegeBuchungEin, type Umgebung } from './repository';
 import { SpeicherFehler, type Db } from './schnittstelle';
@@ -83,7 +84,12 @@ function stichtag(heute: string): string {
 /** Erzeugt die fälligen Buchungen einer Serie. Muss innerhalb einer Transaktion laufen. */
 async function erzeugeFuerSerie(u: Umgebung, s: GespeicherteSerie, h: Haushalt, objekte: readonly Objekt[], heute: string) {
   const daten = termine(s, stichtag(heute), s.erzeugtBis);
+  // Termine, die schon belegt sind (z. B. ein Serien-Eintrag wurde auf dieses Datum verschoben), überspringen.
+  const belegt = new Set(
+    (await u.db.getAllAsync<{ datum: string }>('SELECT datum FROM buchung WHERE serie_id = ?', [s.id])).map((z) => z.datum),
+  );
   for (const datum of daten) {
+    if (belegt.has(datum)) continue;
     const e = eingabeFuer(s, datum);
     const f = pruefeBuchung(e, h, objekte);
     if (hatFehler(f)) throw new SpeicherFehler(`Serie „${s.vorlage.beschreibung || s.vorlage.kategorie}“: ${Object.values(f).join(' ')}`);
@@ -98,7 +104,7 @@ async function erzeugeFuerSerie(u: Umgebung, s: GespeicherteSerie, h: Haushalt, 
       'Die Serie konnte nicht aktualisiert werden.',
     );
   }
-  return daten.length;
+  return daten.filter((d) => !belegt.has(d)).length;
 }
 
 /**
@@ -106,40 +112,40 @@ async function erzeugeFuerSerie(u: Umgebung, s: GespeicherteSerie, h: Haushalt, 
  * Alles oder nichts: Schlägt eine Buchung fehl, entsteht auch die Serie nicht.
  */
 export async function legeSerieAn(u: Umgebung, s: Omit<Serie, 'id'>, h: Haushalt, heute: string): Promise<{ id: string; erzeugt: number }> {
-  const fehler = pruefeSerie(s);
-  if (fehler) throw new SpeicherFehler(fehler);
-  const objekte = s.vorlage.einkunftsart === 'vuv' ? await ladeObjekte(u.db, true) : [];
-  const f = pruefeBuchung(eingabeFuer({ ...s, id: '' }, s.beginn), h, objekte);
-  if (hatFehler(f)) throw new SpeicherFehler(`Bitte die Eingaben prüfen: ${Object.values(f).join(' ')}`);
-  const id = u.neueId();
-  const jetzt = u.jetzt();
-  const v = s.vorlage;
-  let erzeugt = 0;
-  try {
-    await u.db.withTransactionAsync(async () => {
-      await schreibe(
-        u.db,
-        `INSERT INTO serie (id, einkunftsart, person, objekt_id, typ, kategorie, betrag_cent, anteil_prozent, steuerfrei,
-           zu_freibetrag, beschreibung, beleg_verweis, rhythmus, tag_im_monat, beginn, ende, erstellt_am, geaendert_am)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          id, v.einkunftsart, v.person, v.objektId ?? null, v.typ, v.kategorie, v.betragCent, v.anteilProzent,
-          v.steuerfrei ? 1 : 0, v.zuFreibetrag ?? null, v.beschreibung.trim(), v.belegVerweis.trim(),
-          s.rhythmus, s.tagImMonat, s.beginn, s.ende ?? null, jetzt, jetzt,
-        ],
-        1,
-        'Die Serie konnte nicht angelegt werden.',
-      );
-      erzeugt = await erzeugeFuerSerie(u, { ...s, id }, h, objekte, heute);
-    });
-  } catch (e) {
-    if (e instanceof SpeicherFehler) throw e;
-    throw new SpeicherFehler('Die Serie konnte nicht angelegt werden.', e);
-  }
-  return { id, erzeugt };
+  return exklusiv(u.db, async () => {
+    const fehler = pruefeSerie(s);
+    if (fehler) throw new SpeicherFehler(fehler);
+    const objekte = s.vorlage.einkunftsart === 'vuv' ? await ladeObjekte(u.db, true) : [];
+    const f = pruefeBuchung(eingabeFuer({ ...s, id: '' }, s.beginn), h, objekte);
+    if (hatFehler(f)) throw new SpeicherFehler(`Bitte die Eingaben prüfen: ${Object.values(f).join(' ')}`);
+    const id = u.neueId();
+    const jetzt = u.jetzt();
+    const v = s.vorlage;
+    let erzeugt = 0;
+    try {
+      await u.db.withTransactionAsync(async () => {
+        await schreibe(
+          u.db,
+          `INSERT INTO serie (id, einkunftsart, person, objekt_id, typ, kategorie, betrag_cent, anteil_prozent, steuerfrei,
+             zu_freibetrag, beschreibung, beleg_verweis, rhythmus, tag_im_monat, beginn, ende, erstellt_am, geaendert_am)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            id, v.einkunftsart, v.person, v.objektId ?? null, v.typ, v.kategorie, v.betragCent, v.anteilProzent,
+            v.steuerfrei ? 1 : 0, v.zuFreibetrag ?? null, v.beschreibung.trim(), v.belegVerweis.trim(),
+            s.rhythmus, s.tagImMonat, s.beginn, s.ende ?? null, jetzt, jetzt,
+          ],
+          1,
+          'Die Serie konnte nicht angelegt werden.',
+        );
+        erzeugt = await erzeugeFuerSerie(u, { ...s, id }, h, objekte, heute);
+      });
+    } catch (e) {
+      if (e instanceof SpeicherFehler) throw e;
+      throw new SpeicherFehler('Die Serie konnte nicht angelegt werden.', e);
+    }
+    return { id, erzeugt };
+  });
 }
-
-let laufendeErzeugung: Promise<unknown> = Promise.resolve();
 
 /**
  * Erzeugt für alle Serien die seit dem letzten Mal fälligen Buchungen (beim App-Start).
@@ -147,7 +153,7 @@ let laufendeErzeugung: Promise<unknown> = Promise.resolve();
  * die übrigen Serien laufen weiter. Aufrufe laufen nacheinander, nie gleichzeitig.
  */
 export function erzeugeFaelligeBuchungen(u: Umgebung, h: Haushalt, heute: string): Promise<{ anzahl: number; fehler: string[] }> {
-  const auftrag = laufendeErzeugung.catch(() => undefined).then(async () => {
+  return exklusiv(u.db, async () => {
     const serien = await ladeSerien(u.db);
     const objekte = await ladeObjekte(u.db, true);
     let anzahl = 0;
@@ -163,28 +169,30 @@ export function erzeugeFaelligeBuchungen(u: Umgebung, h: Haushalt, heute: string
     }
     return { anzahl, fehler };
   });
-  laufendeErzeugung = auftrag;
-  return auftrag;
 }
 
 /** Beendet eine Serie: ab dem Tag nach `ende` entstehen keine Buchungen mehr. Vorhandene bleiben. */
 export async function beendeSerie(u: Umgebung, id: string, ende: string): Promise<void> {
-  const s = (await ladeSerien(u.db)).find((x) => x.id === id);
-  if (!s) throw new SpeicherFehler('Die Serie gibt es nicht mehr.');
-  const fehler = pruefeSerie({ ...s, ende });
-  if (fehler) throw new SpeicherFehler(fehler);
-  await schreibe(u.db, 'UPDATE serie SET ende = ?, geaendert_am = ? WHERE id = ?', [ende, u.jetzt(), id], 1, 'Die Serie konnte nicht beendet werden.');
+  return exklusiv(u.db, async () => {
+    const s = (await ladeSerien(u.db)).find((x) => x.id === id);
+    if (!s) throw new SpeicherFehler('Die Serie gibt es nicht mehr.');
+    const fehler = pruefeSerie({ ...s, ende });
+    if (fehler) throw new SpeicherFehler(fehler);
+    await schreibe(u.db, 'UPDATE serie SET ende = ?, geaendert_am = ? WHERE id = ?', [ende, u.jetzt(), id], 1, 'Die Serie konnte nicht beendet werden.');
+  });
 }
 
 /** Löscht die Serie. Die bereits erzeugten Buchungen bleiben als normale Einträge erhalten. */
 export async function loescheSerie(u: Umgebung, id: string): Promise<void> {
-  try {
-    await u.db.withTransactionAsync(async () => {
-      await u.db.runAsync('UPDATE buchung SET serie_id = NULL, geaendert_am = ? WHERE serie_id = ?', [u.jetzt(), id]);
-      await schreibe(u.db, 'DELETE FROM serie WHERE id = ?', [id], 1, 'Die Serie konnte nicht gelöscht werden.');
-    });
-  } catch (e) {
-    if (e instanceof SpeicherFehler) throw e;
-    throw new SpeicherFehler('Die Serie konnte nicht gelöscht werden.', e);
-  }
+  return exklusiv(u.db, async () => {
+    try {
+      await u.db.withTransactionAsync(async () => {
+        await u.db.runAsync('UPDATE buchung SET serie_id = NULL, geaendert_am = ? WHERE serie_id = ?', [u.jetzt(), id]);
+        await schreibe(u.db, 'DELETE FROM serie WHERE id = ?', [id], 1, 'Die Serie konnte nicht gelöscht werden.');
+      });
+    } catch (e) {
+      if (e instanceof SpeicherFehler) throw e;
+      throw new SpeicherFehler('Die Serie konnte nicht gelöscht werden.', e);
+    }
+  });
 }

@@ -265,6 +265,66 @@ describe('Serien', () => {
   });
 });
 
+describe('Prüfer-Befunde S1/S2', () => {
+  it('S1: verschobener Serien-Eintrag blockiert die Serie nicht', async () => {
+    const u = await bereit();
+    const o = await speichereObjekt(u, wohnung(), paar, 2026);
+    const { datum: _d, steuerjahr: _s, ...vorlage } = miete(o);
+    await legeSerieAn(u, { vorlage, rhythmus: 'monatlich', tagImMonat: 1, beginn: '2026-01-01' }, paar, '2026-03-15');
+    const maerz = (await ladeBuchungen(u.db, 2026, 'vuv')).find((b) => b.datum === '2026-03-01')!;
+    await aendereBuchung(u, maerz.id, { ...duplikatVorlage(maerz), datum: '2026-04-01' }, paar);
+    const r = await erzeugeFaelligeBuchungen(u, paar, '2026-06-30');
+    expect(r.fehler).toEqual([]);
+    expect(r.anzahl).toBe(2); // 01.05. und 01.06.; 01.04. ist schon belegt
+    const daten = (await ladeBuchungen(u.db, 2026, 'vuv')).map((b) => b.datum).sort();
+    expect(daten).toEqual(['2026-01-01', '2026-02-01', '2026-04-01', '2026-05-01', '2026-06-01']);
+    expect((await erzeugeFaelligeBuchungen(u, paar, '2026-07-31')).anzahl).toBe(1);
+  });
+
+  it('S2: scheiternde Serie rollt einen gleichzeitig gespeicherten Eintrag nicht mit zurück', async () => {
+    const u = await bereit();
+    // Serie für Person B; beim Fortschreiben fehlt B im übergebenen Haushalt → Prüffehler, Rollback
+    await legeSerieAn(
+      u,
+      {
+        vorlage: { einkunftsart: 'arbeitnehmer', person: 'B', typ: 'ausgabe', kategorie: 'konto', betragCent: 300, anteilProzent: 10000, steuerfrei: false, beschreibung: 'Beispiel Konto', belegVerweis: '' },
+        rhythmus: 'monatlich', tagImMonat: 1, beginn: '2026-01-01',
+      },
+      paar,
+      '2026-01-01',
+    );
+    const nurA = { ...paar, personen: [paar.personen[0]] };
+    const eingabe: BuchungEingabe = {
+      einkunftsart: 'arbeitnehmer', person: 'A', typ: 'ausgabe', datum: '2026-05-05', steuerjahr: 2026, kategorie: 'fachliteratur',
+      betragCent: 2500, anteilProzent: 10000, steuerfrei: false, beschreibung: 'Beispiel Buch', belegVerweis: '',
+    };
+    const [serie, id] = await Promise.all([erzeugeFaelligeBuchungen(u, nurA, '2026-06-30'), legeBuchungAn(u, eingabe, paar)]);
+    expect(serie.fehler).toHaveLength(1);
+    expect(await ladeBuchung(u.db, id)).not.toBeNull();
+  });
+
+  it('gleichzeitige Transaktionen (Objekt speichern und Serie anlegen) laufen nacheinander', async () => {
+    const u = await bereit();
+    const o = await speichereObjekt(u, wohnung(), paar, 2026);
+    const { datum: _d, steuerjahr: _s, ...vorlage } = miete(o);
+    await Promise.all([
+      speichereObjekt(u, wohnung({ name: 'Zweite' }), paar, 2026),
+      legeSerieAn(u, { vorlage, rhythmus: 'monatlich', tagImMonat: 1, beginn: '2026-01-01' }, paar, '2026-03-01'),
+      speichereLohnsteuerbescheinigung(u, { person: 'A', jahr: 2026, arbeitgeber: 'Beispiel', zeilen: { '3': 100 } }, paar),
+    ]);
+    expect(await ladeObjekte(u.db)).toHaveLength(2);
+    expect(await ladeBuchungen(u.db, 2026, 'vuv')).toHaveLength(3);
+  });
+
+  it('Serie am 29. im Nicht-Schaltjahr: 28.02.', async () => {
+    const u = await bereit();
+    const o = await speichereObjekt(u, wohnung(), paar, 2026);
+    const { datum: _d, steuerjahr: _s, ...vorlage } = miete(o);
+    await legeSerieAn(u, { vorlage, rhythmus: 'monatlich', tagImMonat: 29, beginn: '2026-01-29' }, paar, '2026-03-31');
+    expect((await ladeBuchungen(u.db, 2026, 'vuv')).map((b) => b.datum).sort()).toEqual(['2026-01-29', '2026-02-28', '2026-03-29']);
+  });
+});
+
 describe('Abnahme Phase 2 (SPEC 13): Miteigentum und Serie', () => {
   it('Wohnung 50/50 mit Mietserie, Zinsen, Lohn A und B → Einkünfte je Person', async () => {
     const u = await bereit();

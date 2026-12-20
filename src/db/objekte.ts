@@ -6,6 +6,7 @@ import { vuvZuordnung } from '../domain/buchungen';
 import type { Haushalt, Objekt, PersonId } from '../domain/typen';
 import { objektHatFehler, pruefeObjekt } from '../domain/vuv';
 import { lese, schreibe } from './hilfen';
+import { exklusiv } from './hilfen';
 import { SpeicherFehler, type Db } from './schnittstelle';
 import type { Umgebung } from './repository';
 
@@ -65,95 +66,99 @@ export async function speichereObjekt(
   aktuellesJahr: number,
   id?: string,
 ): Promise<string> {
-  const f = pruefeObjekt(o, h, aktuellesJahr);
-  if (objektHatFehler(f)) throw new SpeicherFehler(`Bitte die Angaben prüfen: ${Object.values(f).join(' ')}`);
-  const { db } = u;
-  const jetzt = u.jetzt();
-  const objektId = id ?? u.neueId();
-  const werte = [
-    o.name.trim(),
-    o.art,
-    o.vermieteterAnteilProzent,
-    o.kaufdatum ?? null,
-    o.fertigstellungsjahr ?? null,
-    o.kaufpreisCent ?? null,
-    o.anschaffungsnebenkostenCent ?? null,
-    o.gebaeudeanteilProzent ?? null,
-    o.gebaeudeanteilQuelle ?? null,
-    o.notiz.trim(),
-    o.archiviert ? 1 : 0,
-  ];
-  try {
-    await db.withTransactionAsync(async () => {
-      if (id) {
-        await schreibe(
-          db,
-          `UPDATE objekt SET name = ?, art = ?, vermieteter_anteil_prozent = ?, kaufdatum = ?, fertigstellungsjahr = ?,
-             kaufpreis_cent = ?, anschaffungsnebenkosten_cent = ?, gebaeudeanteil_prozent = ?, gebaeudeanteil_quelle = ?,
-             notiz = ?, archiviert = ?, geaendert_am = ? WHERE id = ?`,
-          [...werte, jetzt, id],
-          1,
-          'Das Objekt konnte nicht gespeichert werden. Wurde es inzwischen gelöscht?',
-        );
-        await db.runAsync('DELETE FROM objekt_eigentum WHERE objekt_id = ?', [id]);
-      } else {
-        await schreibe(
-          db,
-          `INSERT INTO objekt (name, art, vermieteter_anteil_prozent, kaufdatum, fertigstellungsjahr, kaufpreis_cent,
-             anschaffungsnebenkosten_cent, gebaeudeanteil_prozent, gebaeudeanteil_quelle, notiz, archiviert,
-             erstellt_am, geaendert_am, id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          [...werte, jetzt, jetzt, objektId],
-          1,
-          'Das Objekt konnte nicht angelegt werden.',
-        );
-      }
-      for (const e of o.eigentum) {
-        await schreibe(
-          db,
-          'INSERT INTO objekt_eigentum (objekt_id, person, anteil_prozent) VALUES (?, ?, ?)',
-          [objektId, e.person, e.anteilProzent],
-          1,
-          'Die Eigentumsanteile konnten nicht gespeichert werden.',
-        );
-      }
-      if (id) {
-        const zuordnung = vuvZuordnung(o);
-        await db.runAsync("UPDATE buchung SET person = ?, geaendert_am = ? WHERE objekt_id = ? AND einkunftsart = 'vuv' AND person <> ?", [
-          zuordnung,
-          jetzt,
-          objektId,
-          zuordnung,
-        ]);
-        await db.runAsync("UPDATE serie SET person = ?, geaendert_am = ? WHERE objekt_id = ? AND einkunftsart = 'vuv' AND person <> ?", [
-          zuordnung,
-          jetzt,
-          objektId,
-          zuordnung,
-        ]);
-      }
-    });
-  } catch (e) {
-    if (e instanceof SpeicherFehler) throw e;
-    throw new SpeicherFehler('Das Objekt konnte nicht gespeichert werden.', e);
-  }
-  return objektId;
+  return exklusiv(u.db, async () => {
+    const f = pruefeObjekt(o, h, aktuellesJahr);
+    if (objektHatFehler(f)) throw new SpeicherFehler(`Bitte die Angaben prüfen: ${Object.values(f).join(' ')}`);
+    const { db } = u;
+    const jetzt = u.jetzt();
+    const objektId = id ?? u.neueId();
+    const werte = [
+      o.name.trim(),
+      o.art,
+      o.vermieteterAnteilProzent,
+      o.kaufdatum ?? null,
+      o.fertigstellungsjahr ?? null,
+      o.kaufpreisCent ?? null,
+      o.anschaffungsnebenkostenCent ?? null,
+      o.gebaeudeanteilProzent ?? null,
+      o.gebaeudeanteilQuelle ?? null,
+      o.notiz.trim(),
+      o.archiviert ? 1 : 0,
+    ];
+    try {
+      await db.withTransactionAsync(async () => {
+        if (id) {
+          await schreibe(
+            db,
+            `UPDATE objekt SET name = ?, art = ?, vermieteter_anteil_prozent = ?, kaufdatum = ?, fertigstellungsjahr = ?,
+               kaufpreis_cent = ?, anschaffungsnebenkosten_cent = ?, gebaeudeanteil_prozent = ?, gebaeudeanteil_quelle = ?,
+               notiz = ?, archiviert = ?, geaendert_am = ? WHERE id = ?`,
+            [...werte, jetzt, id],
+            1,
+            'Das Objekt konnte nicht gespeichert werden. Wurde es inzwischen gelöscht?',
+          );
+          await db.runAsync('DELETE FROM objekt_eigentum WHERE objekt_id = ?', [id]);
+        } else {
+          await schreibe(
+            db,
+            `INSERT INTO objekt (name, art, vermieteter_anteil_prozent, kaufdatum, fertigstellungsjahr, kaufpreis_cent,
+               anschaffungsnebenkosten_cent, gebaeudeanteil_prozent, gebaeudeanteil_quelle, notiz, archiviert,
+               erstellt_am, geaendert_am, id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [...werte, jetzt, jetzt, objektId],
+            1,
+            'Das Objekt konnte nicht angelegt werden.',
+          );
+        }
+        for (const e of o.eigentum) {
+          await schreibe(
+            db,
+            'INSERT INTO objekt_eigentum (objekt_id, person, anteil_prozent) VALUES (?, ?, ?)',
+            [objektId, e.person, e.anteilProzent],
+            1,
+            'Die Eigentumsanteile konnten nicht gespeichert werden.',
+          );
+        }
+        if (id) {
+          const zuordnung = vuvZuordnung(o);
+          await db.runAsync("UPDATE buchung SET person = ?, geaendert_am = ? WHERE objekt_id = ? AND einkunftsart = 'vuv' AND person <> ?", [
+            zuordnung,
+            jetzt,
+            objektId,
+            zuordnung,
+          ]);
+          await db.runAsync("UPDATE serie SET person = ?, geaendert_am = ? WHERE objekt_id = ? AND einkunftsart = 'vuv' AND person <> ?", [
+            zuordnung,
+            jetzt,
+            objektId,
+            zuordnung,
+          ]);
+        }
+      });
+    } catch (e) {
+      if (e instanceof SpeicherFehler) throw e;
+      throw new SpeicherFehler('Das Objekt konnte nicht gespeichert werden.', e);
+    }
+    return objektId;
+  });
 }
 
 /** Löschen nur, wenn keine Einträge (auch nicht im Papierkorb) und keine Serien daran hängen. */
 export async function loescheObjekt(db: Db, id: string): Promise<void> {
-  const n = await lese(
-    () =>
-      db.getFirstAsync<{ n: number }>(
-        'SELECT (SELECT COUNT(*) FROM buchung WHERE objekt_id = ?) + (SELECT COUNT(*) FROM serie WHERE objekt_id = ?) AS n',
-        [id, id],
-      ),
-    'Das Objekt konnte nicht geprüft werden.',
-  );
-  if ((n?.n ?? 0) > 0) {
-    throw new SpeicherFehler(
-      'An diesem Objekt hängen noch Einträge (auch im Papierkorb) oder Serien. Statt zu löschen, kannst du es archivieren (z. B. nach dem Verkauf).',
+  return exklusiv(db, async () => {
+    const n = await lese(
+      () =>
+        db.getFirstAsync<{ n: number }>(
+          'SELECT (SELECT COUNT(*) FROM buchung WHERE objekt_id = ?) + (SELECT COUNT(*) FROM serie WHERE objekt_id = ?) AS n',
+          [id, id],
+        ),
+      'Das Objekt konnte nicht geprüft werden.',
     );
-  }
-  await schreibe(db, 'DELETE FROM objekt WHERE id = ?', [id], 1, 'Das Objekt konnte nicht gelöscht werden.');
+    if ((n?.n ?? 0) > 0) {
+      throw new SpeicherFehler(
+        'An diesem Objekt hängen noch Einträge (auch im Papierkorb) oder Serien. Statt zu löschen, kannst du es archivieren (z. B. nach dem Verkauf).',
+      );
+    }
+    await schreibe(db, 'DELETE FROM objekt WHERE id = ?', [id], 1, 'Das Objekt konnte nicht gelöscht werden.');
+  });
 }

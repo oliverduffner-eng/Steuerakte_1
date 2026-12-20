@@ -72,6 +72,20 @@ export function WerbungskostenKarte({ daten, akzentFarbe }: { daten: Jahresdaten
                   21) mindern die passenden Werbungskosten.
                 </T>
               ) : null}
+              {r.anrechnung.fahrtCent > 0 &&
+              daten.buchungen.some((b) => !b.geloeschtAm && b.steuerjahr === jahr && b.person === p.id && b.kategorie === 'arbeitgeber_erstattung') ? (
+                <T art="klein" farbe={f.seal}>
+                  Achtung: Es gibt Einträge „Steuerfreie Erstattung durch Arbeitgeber“. Fahrtkostenzuschüsse aus Zeile 17/18
+                  werden schon automatisch abgezogen; bitte nicht doppelt erfassen.
+                </T>
+              ) : null}
+              {daten.lstb.some((l) => l.person === p.id && l.jahr === jahr && (l.zeilen['8'] ?? 0) > 0) ? (
+                <T art="klein">
+                  In Zeile 3 sind Versorgungsbezüge (Zeile 8) enthalten. Für sie gelten ein eigener Pauschbetrag und der
+                  Versorgungsfreibetrag; das berücksichtigt die App erst mit der Steuerberechnung (Phase 5). Bis dahin zählen sie
+                  hier wie Arbeitslohn.
+                </T>
+              ) : null}
               {ohneLohn ? <T art="klein">Noch keine Lohnsteuerbescheinigung erfasst. Der Pauschbetrag gilt höchstens bis zur Höhe des Arbeitslohns.</T> : null}
               {status ? <T art="klein">* {status}</T> : null}
             </View>
