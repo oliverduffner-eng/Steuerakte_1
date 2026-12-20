@@ -48,6 +48,9 @@
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/referenz/"
+    ],
+    "testMatch": [
+      "**/__tests__/**/*.test.[jt]s?(x)"
     ]
   }
 }

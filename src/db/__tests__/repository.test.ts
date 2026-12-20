@@ -53,7 +53,7 @@ async function bereit(db: Db = neueTestDb()) {
 }
 
 describe('Migrationen', () => {
-  it('neue Datenbank → Version 1 mit allen Tabellen', async () => {
+  it('neue Datenbank → neueste Version mit allen Tabellen', async () => {
     const db = neueTestDb();
     expect(await aktuelleVersion(db)).toBe(0);
     expect(await migriere(db)).toBe(MIGRATIONEN.length);
@@ -61,7 +61,9 @@ describe('Migrationen', () => {
       "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
       [],
     );
-    expect(tabellen.map((t) => t.name)).toEqual(['buchung', 'einstellung', 'haushalt', 'person']);
+    expect(tabellen.map((t) => t.name)).toEqual([
+      'buchung', 'einstellung', 'haushalt', 'kleinunternehmer', 'lohnsteuerbescheinigung', 'lstb_zeile', 'objekt', 'objekt_eigentum', 'person', 'serie',
+    ]);
   });
 
   it('zweimal migrieren ändert nichts und behält Daten', async () => {

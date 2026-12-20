@@ -5,7 +5,7 @@ import { angesetzterBetragCent, MAX_BETRAG_CENT, VOLLER_ANTEIL } from './geld';
 import { istGueltigesIsoDatum } from './datum';
 import { istUnterstuetztesJahr, UNTERSTUETZTE_JAHRE } from './jahreswerte';
 import { kategorieAnzeige, kategorieFinden } from './kategorien';
-import type { Buchung, BuchungEingabe, Haushalt, PersonenFilter } from './typen';
+import type { Buchung, BuchungEingabe, Haushalt, Objekt, PersonenFilter } from './typen';
 
 export const MAX_TEXTLAENGE = 500;
 
@@ -16,19 +16,38 @@ export type Fehlerliste = Partial<Record<Feld, string>>;
  * Prüft eine Eingabe vor dem Speichern. Leere Liste = in Ordnung.
  * Die Meldungen sind für den Nutzer formuliert.
  */
-export function pruefeBuchung(e: BuchungEingabe, haushalt: Haushalt): Fehlerliste {
+export function pruefeBuchung(e: BuchungEingabe, haushalt: Haushalt, objekte: readonly Objekt[] = []): Fehlerliste {
   const f: Fehlerliste = {};
   const personIds = haushalt.personen.map((p) => p.id);
 
-  if (e.person === 'gemeinsam') {
-    if (haushalt.veranlagung !== 'zusammen') {
-      f.person = '„Gemeinsam“ gibt es nur bei Zusammenveranlagung.';
-    } else if (e.einkunftsart === 'arbeitnehmer') {
-      // Werbungskosten gehören immer zu dem Ehegatten, der die Einkünfte erzielt (ENTSCHEIDUNGEN.md, E-04).
-      f.person = 'Werbungskosten gehören immer zu einer Person.';
+  if (e.einkunftsart === 'vuv') {
+    // V+V: Beträge gelten immer für das ganze Objekt; die Person ergibt sich aus dem Eigentum (E-21).
+    const objekt = e.objektId ? objekte.find((o) => o.id === e.objektId) : undefined;
+    if (!objekt) {
+      f.objektId = 'Bitte ein Objekt wählen.';
+    } else if (e.person !== vuvZuordnung(objekt)) {
+      f.person = 'Die Zuordnung ergibt sich aus den Eigentumsanteilen des Objekts.';
     }
-  } else if (!personIds.includes(e.person)) {
-    f.person = 'Bitte eine Person wählen.';
+  } else {
+    if (e.objektId !== undefined) f.objektId = 'Ein Objekt gibt es nur bei Vermietung.';
+    if (e.person === 'gemeinsam') {
+      if (haushalt.veranlagung !== 'zusammen') {
+        f.person = '„Gemeinsam“ gibt es nur bei Zusammenveranlagung.';
+      } else if (e.einkunftsart === 'arbeitnehmer') {
+        // Werbungskosten gehören immer zu dem Ehegatten, der die Einkünfte erzielt (ENTSCHEIDUNGEN.md, E-04).
+        f.person = 'Werbungskosten gehören immer zu einer Person.';
+      } else if (e.einkunftsart === 'par18') {
+        f.person = 'Eine selbständige Tätigkeit gehört immer zu einer Person.';
+      }
+    } else if (!personIds.includes(e.person)) {
+      f.person = 'Bitte eine Person wählen.';
+    }
+  }
+
+  if (e.zuFreibetrag !== undefined && (e.einkunftsart !== 'par18' || e.typ !== 'ausgabe')) {
+    f.zuFreibetrag = 'Nur Ausgaben der selbständigen Tätigkeit können zu einem Freibetrag gehören.';
+  } else if (e.zuFreibetrag !== undefined && e.zuFreibetrag !== 'uebungsleiter' && e.zuFreibetrag !== 'ehrenamt') {
+    f.zuFreibetrag = 'Ungültige Auswahl.';
   }
 
   if (!istGueltigesIsoDatum(e.datum)) {
@@ -64,6 +83,11 @@ export function pruefeBuchung(e: BuchungEingabe, haushalt: Haushalt): Fehlerlist
   return f;
 }
 
+/** Zuordnung einer V+V-Buchung: alleiniger Eigentümer oder „gemeinsam“ (ENTSCHEIDUNGEN.md, E-21). */
+export function vuvZuordnung(o: Pick<Objekt, 'eigentum'>): Buchung['person'] {
+  return o.eigentum.length === 1 ? o.eigentum[0].person : 'gemeinsam';
+}
+
 export function hatFehler(f: Fehlerliste): boolean {
   return Object.keys(f).length > 0;
 }
@@ -72,6 +96,7 @@ export function hatFehler(f: Fehlerliste): boolean {
 export function wirksamerBetragCent(b: Pick<Buchung, 'einkunftsart' | 'kategorie' | 'betragCent' | 'anteilProzent'>): number {
   const angesetzt = angesetzterBetragCent(b.betragCent, b.anteilProzent);
   const kat = kategorieFinden(b.einkunftsart, b.kategorie);
+  if (kat?.wirkung === 'neutral') return 0;
   return kat?.wirkung === 'minderung' ? -angesetzt : angesetzt;
 }
 

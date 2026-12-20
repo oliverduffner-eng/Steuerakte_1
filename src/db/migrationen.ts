@@ -70,6 +70,89 @@ CREATE TABLE einstellung (
 );
 `,
   },
+  {
+    nummer: 2,
+    beschreibung: 'Objekte mit Eigentum, Serien, Lohnsteuerbescheinigungen, Kleinunternehmer, Freibetrag-Zuordnung',
+    sql: `
+ALTER TABLE buchung ADD COLUMN zu_freibetrag TEXT
+  CHECK (zu_freibetrag IS NULL OR zu_freibetrag IN ('uebungsleiter', 'ehrenamt'));
+
+CREATE TABLE objekt (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  art TEXT NOT NULL CHECK (art IN ('wohnung', 'haus', 'sonstiges')),
+  vermieteter_anteil_prozent INTEGER NOT NULL CHECK (vermieteter_anteil_prozent BETWEEN 1 AND 10000),
+  kaufdatum TEXT,
+  fertigstellungsjahr INTEGER,
+  kaufpreis_cent INTEGER CHECK (kaufpreis_cent IS NULL OR kaufpreis_cent >= 0),
+  anschaffungsnebenkosten_cent INTEGER CHECK (anschaffungsnebenkosten_cent IS NULL OR anschaffungsnebenkosten_cent >= 0),
+  gebaeudeanteil_prozent INTEGER CHECK (gebaeudeanteil_prozent IS NULL OR gebaeudeanteil_prozent BETWEEN 1 AND 10000),
+  gebaeudeanteil_quelle TEXT CHECK (gebaeudeanteil_quelle IS NULL OR gebaeudeanteil_quelle IN ('kaufvertrag', 'bmf_arbeitshilfe', 'gutachten')),
+  notiz TEXT NOT NULL DEFAULT '',
+  archiviert INTEGER NOT NULL DEFAULT 0 CHECK (archiviert IN (0, 1)),
+  erstellt_am TEXT NOT NULL,
+  geaendert_am TEXT NOT NULL
+);
+
+CREATE TABLE objekt_eigentum (
+  objekt_id TEXT NOT NULL REFERENCES objekt (id) ON DELETE CASCADE,
+  person TEXT NOT NULL REFERENCES person (id),
+  anteil_prozent INTEGER NOT NULL CHECK (anteil_prozent BETWEEN 1 AND 10000),
+  PRIMARY KEY (objekt_id, person)
+);
+
+CREATE INDEX buchung_objekt ON buchung (objekt_id);
+
+CREATE TABLE serie (
+  id TEXT PRIMARY KEY,
+  einkunftsart TEXT NOT NULL CHECK (einkunftsart IN ('arbeitnehmer', 'vuv', 'par18', 'privat')),
+  person TEXT NOT NULL CHECK (person IN ('A', 'B', 'gemeinsam')),
+  objekt_id TEXT REFERENCES objekt (id),
+  typ TEXT NOT NULL CHECK (typ IN ('einnahme', 'ausgabe')),
+  kategorie TEXT NOT NULL,
+  betrag_cent INTEGER NOT NULL CHECK (betrag_cent > 0),
+  anteil_prozent INTEGER NOT NULL CHECK (anteil_prozent BETWEEN 1 AND 10000),
+  steuerfrei INTEGER NOT NULL DEFAULT 0 CHECK (steuerfrei IN (0, 1)),
+  zu_freibetrag TEXT CHECK (zu_freibetrag IS NULL OR zu_freibetrag IN ('uebungsleiter', 'ehrenamt')),
+  beschreibung TEXT NOT NULL DEFAULT '',
+  beleg_verweis TEXT NOT NULL DEFAULT '',
+  rhythmus TEXT NOT NULL CHECK (rhythmus IN ('monatlich', 'vierteljaehrlich', 'halbjaehrlich', 'jaehrlich')),
+  tag_im_monat INTEGER NOT NULL CHECK (tag_im_monat BETWEEN 1 AND 31),
+  beginn TEXT NOT NULL,
+  ende TEXT,
+  erzeugt_bis TEXT,
+  erstellt_am TEXT NOT NULL,
+  geaendert_am TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX buchung_serie_datum ON buchung (serie_id, datum) WHERE serie_id IS NOT NULL;
+
+CREATE TABLE lohnsteuerbescheinigung (
+  id TEXT PRIMARY KEY,
+  person TEXT NOT NULL REFERENCES person (id),
+  jahr INTEGER NOT NULL,
+  arbeitgeber TEXT NOT NULL,
+  erstellt_am TEXT NOT NULL,
+  geaendert_am TEXT NOT NULL
+);
+
+CREATE TABLE lstb_zeile (
+  lstb_id TEXT NOT NULL REFERENCES lohnsteuerbescheinigung (id) ON DELETE CASCADE,
+  zeile TEXT NOT NULL,
+  betrag_cent INTEGER NOT NULL CHECK (betrag_cent >= 0),
+  PRIMARY KEY (lstb_id, zeile)
+);
+
+CREATE INDEX lstb_jahr_person ON lohnsteuerbescheinigung (jahr, person);
+
+CREATE TABLE kleinunternehmer (
+  person TEXT NOT NULL REFERENCES person (id),
+  jahr INTEGER NOT NULL,
+  aktiv INTEGER NOT NULL CHECK (aktiv IN (0, 1)),
+  PRIMARY KEY (person, jahr)
+);
+`,
+  },
 ];
 
 export async function aktuelleVersion(db: Db): Promise<number> {

@@ -49,8 +49,18 @@ export interface HomeofficePauschale {
   hoechstbetragCent: number;
 }
 
+export interface Kleinunternehmergrenzen {
+  /** Gesamtumsatz im Vorjahr höchstens */
+  vorjahrCent: number;
+  /** Gesamtumsatz im laufenden Jahr höchstens (bis 2024: voraussichtlich; ab 2025: tatsächlich) */
+  laufendCent: number;
+}
+
 interface WerteJeJahr {
   arbeitnehmerPauschbetragCent: Jahreswert<number>;
+  uebungsleiterFreibetragCent: Jahreswert<number>;
+  ehrenamtspauschaleCent: Jahreswert<number>;
+  kleinunternehmer: Jahreswert<Kleinunternehmergrenzen>;
   entfernungspauschale: Jahreswert<Entfernungspauschale>;
   homeofficePauschale: Jahreswert<HomeofficePauschale>;
 }
@@ -75,26 +85,45 @@ const HO: Jahreswert<HomeofficePauschale> = {
   quelle: HO_QUELLE,
 };
 
+const UL_QUELLE = '§ 3 Nr. 26 EStG; SPEC 8.1 (von Oli bestätigt)';
+const EA_QUELLE = '§ 3 Nr. 26a EStG; SPEC 8.1 (von Oli bestätigt)';
+const KU_QUELLE = '§ 19 Abs. 1 UStG; SPEC 8.1 (von Oli bestätigt)';
+const g = <T>(wert: T, quelle: string): Jahreswert<T> => ({ wert, status: 'geprueft', quelle });
+const KU_ALT = g({ vorjahrCent: 2200000, laufendCent: 5000000 }, KU_QUELLE);
+const KU_NEU = g({ vorjahrCent: 2500000, laufendCent: 10000000 }, KU_QUELLE);
+
 const WERTE: Record<Steuerjahr, WerteJeJahr> = {
   2023: {
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: `${ANPB_QUELLE} i. d. F. JStG 2022` },
     entfernungspauschale: EP_STAFFEL,
     homeofficePauschale: HO,
+    uebungsleiterFreibetragCent: g(300000, UL_QUELLE),
+    ehrenamtspauschaleCent: g(84000, EA_QUELLE),
+    kleinunternehmer: KU_ALT,
   },
   2024: {
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: ANPB_QUELLE },
     entfernungspauschale: EP_STAFFEL,
     homeofficePauschale: HO,
+    uebungsleiterFreibetragCent: g(300000, UL_QUELLE),
+    ehrenamtspauschaleCent: g(84000, EA_QUELLE),
+    kleinunternehmer: KU_ALT,
   },
   2025: {
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: ANPB_QUELLE },
     entfernungspauschale: EP_STAFFEL,
     homeofficePauschale: HO,
+    uebungsleiterFreibetragCent: g(300000, UL_QUELLE),
+    ehrenamtspauschaleCent: g(84000, EA_QUELLE),
+    kleinunternehmer: KU_NEU,
   },
   2026: {
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: ANPB_QUELLE },
     entfernungspauschale: EP_EINHEITLICH,
     homeofficePauschale: HO,
+    uebungsleiterFreibetragCent: g(330000, UL_QUELLE),
+    ehrenamtspauschaleCent: g(96000, EA_QUELLE),
+    kleinunternehmer: KU_NEU,
   },
   2027: {
     arbeitnehmerPauschbetragCent: {
@@ -104,6 +133,9 @@ const WERTE: Record<Steuerjahr, WerteJeJahr> = {
     },
     entfernungspauschale: EP_EINHEITLICH,
     homeofficePauschale: HO,
+    uebungsleiterFreibetragCent: g(330000, UL_QUELLE),
+    ehrenamtspauschaleCent: g(96000, EA_QUELLE),
+    kleinunternehmer: KU_NEU,
   },
 };
 

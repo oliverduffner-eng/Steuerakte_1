@@ -52,11 +52,20 @@ export function BuchungsListe({
   akzentFarbe,
   kopf,
   leerText,
+  objektId,
+  plusParams,
+  plusDeaktiviert,
 }: {
   einkunftsart: Einkunftsart;
   akzentFarbe: string;
   kopf?: React.ReactNode;
   leerText: string;
+  /** Nur Einträge dieses Objekts (Vermietung) */
+  objektId?: string;
+  /** Zusätzliche Parameter für „Neuer Eintrag“ (z. B. Objekt) */
+  plusParams?: Record<string, string>;
+  /** Plus-Knopf mit Hinweis statt Formular (z. B. noch kein Objekt angelegt) */
+  plusDeaktiviert?: string;
 }) {
   const f = useFarben();
   const { umgebung, haushalt, personFilter, jahr, datenGeaendert } = useApp();
@@ -74,13 +83,17 @@ export function BuchungsListe({
   const sichtbar = useMemo(
     () =>
       sortiereBuchungen(
-        filtereBuchungen(liste, { steuerjahr: jahr, einkunftsart, person: personFilter, text: suche, kategorie }),
+        filtereBuchungen(liste, { steuerjahr: jahr, einkunftsart, person: personFilter, text: suche, kategorie }).filter(
+          (b) => !objektId || b.objektId === objektId,
+        ),
       ),
-    [liste, jahr, einkunftsart, personFilter, suche, kategorie],
+    [liste, jahr, einkunftsart, personFilter, suche, kategorie, objektId],
   );
   const genutzteKategorien = useMemo(() => {
     const ids = new Set(liste.map((b) => b.kategorie));
-    return waehlbareKategorien(einkunftsart, 'ausgabe').filter((k) => ids.has(k.id));
+    return [...waehlbareKategorien(einkunftsart, 'einnahme'), ...waehlbareKategorien(einkunftsart, 'ausgabe')].filter((k) =>
+      ids.has(k.id),
+    );
   }, [liste, einkunftsart]);
 
   const loeschen = async (b: Buchung) => {
@@ -199,7 +212,13 @@ export function BuchungsListe({
       ) : null}
 
       <Pressable
-        onPress={() => router.push({ pathname: '/buchung', params: { einkunftsart } })}
+        onPress={() => {
+          if (plusDeaktiviert) {
+            setAktionsFehler(plusDeaktiviert);
+            return;
+          }
+          router.push({ pathname: '/buchung', params: { einkunftsart, ...plusParams } });
+        }}
         accessibilityRole="button"
         accessibilityLabel="Neuen Eintrag anlegen"
         style={({ pressed }) => [stile.plus, { backgroundColor: akzentFarbe, opacity: pressed ? 0.8 : 1 }]}
@@ -246,12 +265,13 @@ function Zeile({
   const f = useFarben();
   const ref = useRef<SwipeableMethods>(null);
   const betrag = wirksamerBetragCent(b);
+  const einnahme = b.typ === 'einnahme';
   const kat = kategorieAnzeige(b.einkunftsart, b.kategorie);
   const anteilText = b.anteilProzent !== VOLLER_ANTEIL ? ` · ${formatProzent(b.anteilProzent)} von ${formatEuro(b.betragCent)}` : '';
   const jahrAbweichend = Number(b.datum.slice(0, 4)) !== b.steuerjahr;
-  const beschriftung = `${kat}, ${b.beschreibung || 'ohne Beschreibung'}, ${formatEuro(betrag)}, ${formatDeutschesDatum(b.datum)}${
+  const beschriftung = `${einnahme ? 'Einnahme' : 'Ausgabe'}, ${kat}, ${b.beschreibung || 'ohne Beschreibung'}, ${formatEuro(betrag)}, ${formatDeutschesDatum(b.datum)}${
     personText ? `, ${personText}` : ''
-  }`;
+  }${b.serieId ? ', wiederkehrend' : ''}`;
 
   return (
     <ReanimatedSwipeable
@@ -306,12 +326,15 @@ function Zeile({
             {personText ? ` · ${personText}` : ''}
             {anteilText}
             {jahrAbweichend ? ` · zählt für ${b.steuerjahr}` : ''}
+            {b.zuFreibetrag ? ` · zu ${b.zuFreibetrag === 'uebungsleiter' ? 'Übungsleiter' : 'Ehrenamt'}` : ''}
           </T>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 4 }}>
-          <T art="zahl" farbe={betrag < 0 ? f.forest : f.ink} style={{ fontFamily: SCHRIFT.zahl }}>
+          <T art="zahl" farbe={einnahme || betrag < 0 ? f.forest : f.ink} style={{ fontFamily: SCHRIFT.zahl }}>
+            {einnahme ? '+ ' : ''}
             {formatEuro(betrag)}
           </T>
+          {b.serieId ? <Feather name="repeat" size={14} color={f.inkSoft} accessibilityElementsHidden importantForAccessibility="no" /> : null}
           {b.belegVerweis ? <Stempel /> : null}
         </View>
       </Pressable>

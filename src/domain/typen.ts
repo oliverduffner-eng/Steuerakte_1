@@ -61,6 +61,8 @@ export interface Buchung {
   kindId?: string;
   wirtschaftsgutId?: string;
   serieId?: string;
+  /** Nur §18-Ausgaben: gehört zu steuerfreien Einnahmen nach § 3 Nr. 26 / 26a */
+  zuFreibetrag?: 'uebungsleiter' | 'ehrenamt';
   beschreibung: string;
   belegVerweis: string;
   erstelltAm: string;
@@ -77,6 +79,8 @@ export type BuchungEingabe = Pick<
   | 'datum'
   | 'steuerjahr'
   | 'kategorie'
+  | 'objektId'
+  | 'zuFreibetrag'
   | 'betragCent'
   | 'anteilProzent'
   | 'steuerfrei'
@@ -97,6 +101,50 @@ export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
   zuletztGewaehlteKategorie: {},
   zuletztGewaehlterAnteil: {},
 };
+
+export interface Eigentumsanteil {
+  person: PersonId;
+  /** Hundertstel-Prozent, Summe aller Anteile = 10000 */
+  anteilProzent: number;
+}
+
+export interface Objekt {
+  id: string;
+  name: string;
+  art: 'wohnung' | 'haus' | 'sonstiges';
+  eigentum: Eigentumsanteil[];
+  /** Hundertstel-Prozent; < 10000 bei teilweiser Eigennutzung */
+  vermieteterAnteilProzent: number;
+  kaufdatum?: string;
+  fertigstellungsjahr?: number;
+  kaufpreisCent?: number;
+  anschaffungsnebenkostenCent?: number;
+  gebaeudeanteilProzent?: number;
+  gebaeudeanteilQuelle?: 'kaufvertrag' | 'bmf_arbeitshilfe' | 'gutachten';
+  notiz: string;
+  archiviert: boolean;
+}
+
+export type Rhythmus = 'monatlich' | 'vierteljaehrlich' | 'halbjaehrlich' | 'jaehrlich';
+
+export interface Serie {
+  id: string;
+  vorlage: Omit<BuchungEingabe, 'datum' | 'steuerjahr'>;
+  rhythmus: Rhythmus;
+  /** 1–31; in kürzeren Monaten der letzte Tag */
+  tagImMonat: number;
+  beginn: string;
+  ende?: string;
+}
+
+export interface Lohnsteuerbescheinigung {
+  id: string;
+  person: PersonId;
+  jahr: number;
+  arbeitgeber: string;
+  /** Cent-Werte je Zeile, z. B. { "3": 4500000, "4": 650000 } */
+  zeilen: Record<string, number>;
+}
 
 /** Personenauswahl in der Kopfzeile. */
 export type PersonenFilter = PersonId | 'beide';

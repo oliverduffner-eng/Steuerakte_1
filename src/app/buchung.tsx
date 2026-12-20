@@ -1,11 +1,13 @@
 /**
  * Formular: Eintrag anlegen, bearbeiten oder als Kopie anlegen (Duplizieren).
- * Parameter: einkunftsart, id (bearbeiten) oder vorlage (duplizieren).
+ * Parameter: einkunftsart, id (bearbeiten) oder vorlage (duplizieren),
+ * optional typ und objekt (Vermietung) für neue Einträge.
+ * Neue Einträge können als Serie (wiederkehrend) angelegt werden.
  */
 import { router, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
-import { hatFehler, pruefeBuchung, type Fehlerliste } from '../domain/buchungen';
+import { hatFehler, pruefeBuchung, vuvZuordnung, type Fehlerliste } from '../domain/buchungen';
 import { formatDeutschesDatum, heuteIso, parseDeutschesDatum, steuerjahrAusDatum, vortag } from '../domain/datum';
 import {
   angesetzterBetragCent,
@@ -19,7 +21,11 @@ import {
 import { personName } from '../domain/haushalt';
 import { UNTERSTUETZTE_JAHRE } from '../domain/jahreswerte';
 import { kategorieFinden, waehlbareKategorien } from '../domain/kategorien';
-import type { BuchungEingabe, Einkunftsart, PersonId, Zuordnung } from '../domain/typen';
+import { RHYTHMUS_TEXT } from '../domain/serien';
+import type { BuchungEingabe, Einkunftsart, Objekt, PersonId, Rhythmus, Typ, Zuordnung } from '../domain/typen';
+import { zehnTageHinweis } from '../domain/zehnTage';
+import { ladeObjekte } from '../db/objekte';
+import { legeSerieAn } from '../db/serien';
 import {
   aendereBuchung,
   duplikatVorlage,
@@ -30,12 +36,23 @@ import {
 } from '../db/repository';
 import { useApp } from '../ui/AppZustand';
 import { Rechenhilfe } from '../ui/Rechenhilfe';
-import { Feld, Karte, Knopf, Meldung, Segment, T } from '../ui/komponenten';
+import { Feld, Karte, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { akzent, TIPPFLAECHE, useFarben } from '../ui/theme';
 
 const EINKUNFTSARTEN: Einkunftsart[] = ['arbeitnehmer', 'vuv', 'par18', 'privat'];
 
+/** Schlüssel für den gemerkten Anteil je Kategorie (Arbeitnehmer ohne Präfix, wie in Phase 1). */
+const anteilSchluessel = (ea: Einkunftsart, kat: string) => (ea === 'arbeitnehmer' ? kat : `${ea}:${kat}`);
+const prozentEingabe = (hundertstel: number) => formatProzent(hundertstel).replace(' %', '');
+
 interface Formular {
+  typ: Typ;
+  objektId: string;
+  zuFreibetrag: '' | 'uebungsleiter' | 'ehrenamt';
+  wiederholen: boolean;
+  rhythmus: Rhythmus;
+  ende: string; // TT.MM.JJJJ oder leer
+  steuerfrei: boolean; // in Phase 2 ohne Eingabefeld, bleibt beim Bearbeiten erhalten
   person: Zuordnung;
   kategorie: string;
   betrag: string;
@@ -49,7 +66,7 @@ interface Formular {
 export default function BuchungSeite() {
   const f = useFarben();
   const navigation = useNavigation();
-  const params = useLocalSearchParams<{ einkunftsart?: string; id?: string; vorlage?: string }>();
+  const params = useLocalSearchParams<{ einkunftsart?: string; id?: string; vorlage?: string; typ?: string; objekt?: string }>();
   const einkunftsart: Einkunftsart = EINKUNFTSARTEN.includes(params.einkunftsart as Einkunftsart)
     ? (params.einkunftsart as Einkunftsart)
     : 'arbeitnehmer';
@@ -57,8 +74,8 @@ export default function BuchungSeite() {
   const vorlageId = typeof params.vorlage === 'string' ? params.vorlage : undefined;
   const { umgebung, haushalt, einstellungen, jahr, personFilter, datenGeaendert, neuLaden } = useApp();
   const farbe = akzent(f, einkunftsart).flaeche;
-  const typ = 'ausgabe' as const; // Phase 1: nur Werbungskosten
-  const kategorien = useMemo(() => waehlbareKategorien(einkunftsart, typ), [einkunftsart]);
+  const mitTyp = einkunftsart === 'vuv' || einkunftsart === 'par18';
+  const [objekte, setObjekte] = useState<Objekt[]>([]);
 
   const [form, setForm] = useState<Formular | null>(null);
   const [ladeFehler, setLadeFehler] = useState<string | null>(null);
@@ -66,6 +83,7 @@ export default function BuchungSeite() {
   const [speichert, setSpeichert] = useState(false);
   const [katOffen, setKatOffen] = useState(false);
   const [jahrOffen, setJahrOffen] = useState(false);
+  const [endeFehler, setEndeFehler] = useState<string | undefined>(undefined);
   const anfang = useRef<string>('');
   const letzteHilfeBeschreibung = useRef<string>('');
   /** Zurück zur Liste; ohne Verlauf (z. B. Web-Vorschau nach Neuladen) zur Startseite. */
@@ -78,18 +96,27 @@ export default function BuchungSeite() {
     let ab = false;
     (async () => {
       try {
+        const alleObjekte = einkunftsart === 'vuv' ? await ladeObjekte(umgebung.db, true) : [];
+        if (!ab) setObjekte(alleObjekte);
         const quelleId = bearbeitenId ?? vorlageId;
         if (quelleId) {
           const b = await ladeBuchung(umgebung.db, quelleId);
           if (!b) throw new Error('Der Eintrag wurde nicht gefunden.');
           const v = duplikatVorlage(b);
           const start: Formular = {
+            typ: v.typ,
+            objektId: v.objektId ?? '',
+            zuFreibetrag: v.zuFreibetrag ?? '',
+            wiederholen: false,
+            rhythmus: 'monatlich',
+            ende: '',
+            steuerfrei: v.steuerfrei,
             person: v.person,
             kategorie: v.kategorie,
             betrag: centZuEingabe(v.betragCent),
             datum: formatDeutschesDatum(v.datum),
             steuerjahr: v.steuerjahr !== steuerjahrAusDatum(v.datum) ? v.steuerjahr : null,
-            anteil: formatProzent(v.anteilProzent).replace(' %', ''),
+            anteil: prozentEingabe(v.anteilProzent),
             beschreibung: v.beschreibung,
             belegVerweis: v.belegVerweis,
           };
@@ -99,18 +126,34 @@ export default function BuchungSeite() {
           }
         } else {
           const heute = heuteIso();
+          const typ: Typ = einkunftsart === 'arbeitnehmer' ? 'ausgabe' : params.typ === 'einnahme' ? 'einnahme' : 'ausgabe';
           const kat = einstellungen.zuletztGewaehlteKategorie[einkunftsart];
-          const katGueltig = kat && kategorien.some((k) => k.id === kat) ? kat : '';
-          const anteil = katGueltig ? einstellungen.zuletztGewaehlterAnteil[katGueltig] : undefined;
+          const katGueltig = kat && waehlbareKategorien(einkunftsart, typ).some((k) => k.id === kat) ? kat : '';
+          const aktive = alleObjekte.filter((o) => !o.archiviert);
+          const objektId =
+            typeof params.objekt === 'string' && alleObjekte.some((o) => o.id === params.objekt)
+              ? params.objekt
+              : aktive.length === 1
+                ? aktive[0].id
+                : '';
           const person: PersonId = personFilter === 'B' ? 'B' : 'A';
           const start: Formular = {
+            typ,
+            objektId,
+            zuFreibetrag: '',
+            wiederholen: false,
+            rhythmus: 'monatlich',
+            ende: '',
+            steuerfrei: false,
             person,
             kategorie: katGueltig,
             betrag: '',
             // Im laufenden Jahr: heute. In einem anderen Jahr: Datum bewusst eingeben lassen.
             datum: Number(heute.slice(0, 4)) === jahr ? formatDeutschesDatum(heute) : '',
             steuerjahr: null,
-            anteil: anteil ? formatProzent(anteil).replace(' %', '') : '100',
+            anteil: prozentEingabe(
+              standardAnteil(einkunftsart, typ, katGueltig, alleObjekte.find((o) => o.id === objektId), einstellungen.zuletztGewaehlterAnteil),
+            ),
             beschreibung: '',
             belegVerweis: '',
           };
@@ -196,30 +239,46 @@ export default function BuchungSeite() {
   const betragCent = parseEuroEingabe(form.betrag);
   const anteilWert = parseProzentEingabe(form.anteil);
   const kategorie = kategorieFinden(einkunftsart, form.kategorie);
+  const typ = form.typ;
+  const kategorien = waehlbareKategorien(einkunftsart, typ);
+  const objekt = objekte.find((o) => o.id === form.objektId);
+  const neu = !bearbeitenId && !vorlageId;
+  const endeIso = form.ende.trim() ? parseDeutschesDatum(form.ende) : undefined;
+  const zehnTage = isoDatum && !form.wiederholen ? zehnTageHinweis(isoDatum, form.kategorie, form.steuerjahr) : null;
 
   const eingabe = (): BuchungEingabe | null => {
     const lokal: typeof fehler = {};
     if (!isoDatum) lokal.datum = 'Bitte ein gültiges Datum eingeben (TT.MM.JJJJ).';
     if (betragCent === null) lokal.betragCent = 'Bitte einen Betrag eingeben, z. B. 49,90.';
     if (anteilWert === null) lokal.anteilProzent = 'Bitte einen Anteil zwischen 0,01 und 100 eingeben.';
+    if (form.wiederholen && form.steuerjahr !== null) {
+      lokal.steuerjahr = 'Bei wiederkehrenden Einträgen folgt das Steuerjahr immer dem Datum.';
+    }
+    if (form.wiederholen && endeIso === null) setEndeFehler('Bitte ein gültiges Datum eingeben (TT.MM.JJJJ).');
+    else if (form.wiederholen && endeIso && isoDatum && endeIso < isoDatum) setEndeFehler('Das Ende muss nach dem ersten Termin liegen.');
+    else setEndeFehler(undefined);
+    if (form.wiederholen && (endeIso === null || (endeIso && isoDatum && endeIso < isoDatum))) lokal.formular = 'Bitte das Ende der Wiederholung prüfen.';
     if (hatFehler(lokal)) {
       setFehler(lokal);
       return null;
     }
+    const person: Zuordnung = einkunftsart === 'vuv' ? (objekt ? vuvZuordnung(objekt) : 'A') : form.person;
     const e: BuchungEingabe = {
       einkunftsart,
-      person: form.person,
+      person,
+      objektId: einkunftsart === 'vuv' ? form.objektId || undefined : undefined,
+      zuFreibetrag: einkunftsart === 'par18' && typ === 'ausgabe' && form.zuFreibetrag ? form.zuFreibetrag : undefined,
       typ,
       datum: isoDatum!,
       steuerjahr: steuerjahr!,
       kategorie: form.kategorie,
       betragCent: betragCent!,
-      anteilProzent: anteilWert!,
-      steuerfrei: false,
+      anteilProzent: typ === 'einnahme' ? VOLLER_ANTEIL : anteilWert!,
+      steuerfrei: form.steuerfrei,
       beschreibung: form.beschreibung,
       belegVerweis: form.belegVerweis,
     };
-    const p = pruefeBuchung(e, haushalt);
+    const p = pruefeBuchung(e, haushalt, objekte);
     if (hatFehler(p)) {
       setFehler(p);
       return null;
@@ -234,7 +293,18 @@ export default function BuchungSeite() {
     setSpeichert(true);
     try {
       if (bearbeitenId) await aendereBuchung(umgebung, bearbeitenId, e, haushalt);
-      else await legeBuchungAn(umgebung, e, haushalt);
+      else if (form.wiederholen) {
+        const { datum, steuerjahr: _sj, ...vorlage } = e;
+        const r = await legeSerieAn(
+          umgebung,
+          { vorlage, rhythmus: form.rhythmus, tagImMonat: Number(datum.slice(8, 10)), beginn: datum, ende: endeIso ?? undefined },
+          haushalt,
+          heuteIso(),
+        );
+        if (r.erzeugt === 0 && Platform.OS !== 'web') {
+          Alert.alert('Wiederkehrender Eintrag angelegt', 'Der erste Eintrag entsteht automatisch am ersten Termin.');
+        }
+      } else await legeBuchungAn(umgebung, e, haushalt);
     } catch (err) {
       setFehler({ formular: err instanceof Error ? err.message : String(err) });
       setSpeichert(false);
@@ -249,7 +319,7 @@ export default function BuchungSeite() {
       });
       await speichereEinstellung(umgebung.db, 'zuletztGewaehlterAnteil', {
         ...einstellungen.zuletztGewaehlterAnteil,
-        [e.kategorie]: e.anteilProzent,
+        [anteilSchluessel(einkunftsart, e.kategorie)]: e.anteilProzent,
       });
       await neuLaden();
     } catch (err) {
@@ -293,7 +363,65 @@ export default function BuchungSeite() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         {fehler.formular ? <Meldung text={fehler.formular} /> : null}
 
-        {personOptionen.length > 1 ? (
+        {mitTyp ? (
+          <Segment
+            label="Art"
+            optionen={[
+              { wert: 'einnahme' as Typ, titel: 'Einnahme' },
+              { wert: 'ausgabe' as Typ, titel: 'Ausgabe' },
+            ]}
+            wert={typ}
+            onChange={(t) => {
+              if (t === typ) return;
+              setze({ typ: t, kategorie: '', zuFreibetrag: '', anteil: prozentEingabe(standardAnteil(einkunftsart, t, '', objekt, einstellungen.zuletztGewaehlterAnteil)) });
+            }}
+            farbe={farbe}
+          />
+        ) : null}
+
+        {einkunftsart === 'vuv' ? (
+          <View style={{ gap: 6 }}>
+            <T art="textFett">Objekt</T>
+            {objekte.filter((o) => !o.archiviert || o.id === form.objektId).length === 0 ? (
+              <Meldung text="Bitte zuerst im Reiter Vermietung ein Objekt anlegen." />
+            ) : (
+              objekte
+                .filter((o) => !o.archiviert || o.id === form.objektId)
+                .map((o) => {
+                  const aktiv = o.id === form.objektId;
+                  return (
+                    <Pressable
+                      key={o.id}
+                      onPress={() =>
+                        setze({
+                          objektId: o.id,
+                          ...(neu && typ === 'ausgabe' && o.id !== form.objektId
+                            ? { anteil: prozentEingabe(standardAnteil(einkunftsart, typ, form.kategorie, o, einstellungen.zuletztGewaehlterAnteil)) }
+                            : {}),
+                        })
+                      }
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: aktiv, checked: aktiv }}
+                      accessibilityLabel={`Objekt ${o.name}`}
+                      style={{
+                        minHeight: TIPPFLAECHE,
+                        padding: 12,
+                        borderWidth: aktiv ? 2 : 1,
+                        borderRadius: 4,
+                        borderColor: aktiv ? farbe : fehler.objektId ? f.seal : f.hairline,
+                        backgroundColor: f.paperRaised,
+                      }}
+                    >
+                      <T art="textFett">{o.name}{o.archiviert ? ' (archiviert)' : ''}</T>
+                      <T art="klein">{eigentumText(o, haushalt)}</T>
+                    </Pressable>
+                  );
+                })
+            )}
+            {fehler.objektId ? <T art="klein" farbe={f.seal}>{fehler.objektId}</T> : null}
+            {fehler.person ? <T art="klein" farbe={f.seal}>{fehler.person}</T> : null}
+          </View>
+        ) : personOptionen.length > 1 ? (
           <Segment
             label="Person"
             optionen={personOptionen}
@@ -302,6 +430,8 @@ export default function BuchungSeite() {
             farbe={farbe}
             fehler={fehler.person}
           />
+        ) : fehler.person ? (
+          <Meldung text={fehler.person} />
         ) : null}
 
         <Feld
@@ -344,13 +474,12 @@ export default function BuchungSeite() {
                   <Pressable
                     key={k.id}
                     onPress={() => {
-                      const gemerkt = einstellungen.zuletztGewaehlterAnteil[k.id];
-                      // Neuer Eintrag: Anteil der gewählten Kategorie (zuletzt genutzt oder 100 %),
-                      // damit kein Anteil einer anderen Kategorie hängen bleibt.
-                      const neuerAnteil = gemerkt ? formatProzent(gemerkt).replace(' %', '') : '100';
+                      // Neuer Eintrag: Anteil der gewählten Kategorie (zuletzt genutzt, bei Vermietung der
+                      // vermietete Anteil des Objekts, sonst 100 %), damit kein Anteil einer anderen Kategorie hängen bleibt.
+                      const neuerAnteil = prozentEingabe(standardAnteil(einkunftsart, typ, k.id, objekt, einstellungen.zuletztGewaehlterAnteil));
                       setze({
                         kategorie: k.id,
-                        ...(!bearbeitenId && !vorlageId && k.id !== form.kategorie ? { anteil: neuerAnteil } : {}),
+                        ...(neu && k.id !== form.kategorie ? { anteil: neuerAnteil } : {}),
                       });
                       setKatOffen(false);
                     }}
@@ -378,7 +507,28 @@ export default function BuchungSeite() {
           ) : null}
         </View>
 
-        {form.kategorie === 'fahrt' || form.kategorie === 'homeoffice' ? (
+        {einkunftsart === 'par18' && typ === 'ausgabe' ? (
+          <Segment
+            label="Gehört die Ausgabe zu steuerfreien Einnahmen?"
+            optionen={[
+              { wert: '' as Formular['zuFreibetrag'], titel: 'Nein' },
+              { wert: 'uebungsleiter' as Formular['zuFreibetrag'], titel: 'Übungsleiter' },
+              { wert: 'ehrenamt' as Formular['zuFreibetrag'], titel: 'Ehrenamt' },
+            ]}
+            wert={form.zuFreibetrag}
+            onChange={(z) => setze({ zuFreibetrag: z })}
+            farbe={farbe}
+            fehler={fehler.zuFreibetrag}
+          />
+        ) : null}
+        {einkunftsart === 'par18' && typ === 'ausgabe' && form.zuFreibetrag ? (
+          <T art="klein">
+            Ausgaben für eine steuerfreie Tätigkeit wirken nur, soweit sie die steuerfreien Einnahmen übersteigen (§ 3 Nr. 26
+            Satz 2 und Nr. 26a Satz 3 EStG). Die App rechnet das in der Übersicht aus.
+          </T>
+        ) : null}
+
+        {einkunftsart === 'arbeitnehmer' && (form.kategorie === 'fahrt' || form.kategorie === 'homeoffice') ? (
           <Rechenhilfe
             key={form.kategorie}
             art={form.kategorie}
@@ -421,6 +571,12 @@ export default function BuchungSeite() {
             </T>
           </Pressable>
           {fehler.steuerjahr ? <T art="klein" farbe={f.seal}>{fehler.steuerjahr}</T> : null}
+          {zehnTage ? (
+            <Karte>
+              <T art="klein">{zehnTage.text}</T>
+              <Knopf titel={zehnTage.knopf} art="sekundaer" onPress={() => setze({ steuerjahr: zehnTage.vorschlagJahr })} farbe={farbe} />
+            </Karte>
+          ) : null}
           {jahrOffen ? (
             <Karte>
               <T art="klein">
@@ -440,24 +596,65 @@ export default function BuchungSeite() {
           ) : null}
         </View>
 
-        <Feld
-          label="Beruflicher Anteil in %"
-          value={form.anteil}
-          onChangeText={(t) => setze({ anteil: t })}
-          keyboardType="decimal-pad"
-          fehler={fehler.anteilProzent}
-          hinweis={
-            anteilWert !== null && anteilWert < VOLLER_ANTEIL && betragCent !== null
-              ? `Angesetzt werden ${formatEuro(angesetzterBetragCent(betragCent, anteilWert))}.`
-              : 'Bei privater Mitnutzung nur den beruflichen Teil angeben.'
-          }
-        />
+        {typ === 'ausgabe' ? (
+          <Feld
+            label={einkunftsart === 'vuv' ? 'Vermieteter Anteil in %' : einkunftsart === 'par18' ? 'Betrieblicher Anteil in %' : 'Beruflicher Anteil in %'}
+            value={form.anteil}
+            onChangeText={(t) => setze({ anteil: t })}
+            keyboardType="decimal-pad"
+            fehler={fehler.anteilProzent}
+            hinweis={
+              anteilWert !== null && anteilWert < VOLLER_ANTEIL && betragCent !== null
+                ? `Angesetzt werden ${formatEuro(angesetzterBetragCent(betragCent, anteilWert))}.`
+                : einkunftsart === 'vuv'
+                  ? `Kosten für das ganze Haus nur mit dem vermieteten Teil ansetzen${
+                      objekt && objekt.vermieteterAnteilProzent < VOLLER_ANTEIL ? ` (für dieses Objekt hinterlegt: ${formatProzent(objekt.vermieteterAnteilProzent)})` : ''
+                    }. Kosten nur für die vermietete Wohnung: 100 %.`
+                  : 'Bei privater Mitnutzung nur den beruflichen Teil angeben.'
+            }
+          />
+        ) : null}
+
+        {neu ? (
+          <View style={{ gap: 8 }}>
+            <Schalter
+              titel="Wiederholt sich regelmäßig"
+              wert={form.wiederholen}
+              onChange={(w) => setze({ wiederholen: w, ...(w ? { steuerjahr: null } : {}) })}
+              hinweis="Zum Beispiel Miete, Darlehenszinsen, Versicherung, Abo. Die App legt die Einträge selbst an."
+            />
+            {form.wiederholen ? (
+              <Karte>
+                <Segment
+                  label="Wie oft?"
+                  optionen={(Object.keys(RHYTHMUS_TEXT) as Rhythmus[]).map((r) => ({ wert: r, titel: RHYTHMUS_TEXT[r] }))}
+                  wert={form.rhythmus}
+                  onChange={(r) => setze({ rhythmus: r })}
+                  farbe={farbe}
+                />
+                <Feld
+                  label="Endet am (leer lassen, wenn offen)"
+                  value={form.ende}
+                  onChangeText={(t) => setze({ ende: t })}
+                  placeholder="TT.MM.JJJJ"
+                  keyboardType="numbers-and-punctuation"
+                  fehler={endeFehler}
+                />
+                <T art="klein">
+                  {isoDatum
+                    ? `Erster Termin: ${formatDeutschesDatum(isoDatum)}, dann ${RHYTHMUS_TEXT[form.rhythmus]} am ${Number(isoDatum.slice(8, 10))}. (in kürzeren Monaten am Monatsletzten). Einträge bis heute entstehen sofort, spätere beim Öffnen der App.`
+                    : 'Das Datum oben ist der erste Termin.'}
+                </T>
+              </Karte>
+            ) : null}
+          </View>
+        ) : null}
 
         <Feld
           label="Beschreibung"
           value={form.beschreibung}
           onChangeText={(t) => setze({ beschreibung: t })}
-          placeholder="z. B. Fachbuch Arbeitsrecht"
+          placeholder={einkunftsart === 'vuv' ? 'z. B. Miete März, Heizungsreparatur' : einkunftsart === 'par18' ? 'z. B. Rechnung Nr. 12' : 'z. B. Fachbuch Arbeitsrecht'}
           maxLength={500}
           fehler={fehler.beschreibung}
         />
@@ -482,4 +679,24 @@ export default function BuchungSeite() {
       </ScrollView>
     </KeyboardAvoidingView>
   );
+}
+
+/** Vorbelegung des Anteils: Einnahmen 100 %, sonst zuletzt genutzt, bei Vermietung der vermietete Anteil (E-22). */
+function standardAnteil(
+  ea: Einkunftsart,
+  typ: Typ,
+  kategorie: string,
+  objekt: Objekt | undefined,
+  gemerkt: Record<string, number>,
+): number {
+  if (typ === 'einnahme') return VOLLER_ANTEIL;
+  if (ea === 'vuv') return objekt?.vermieteterAnteilProzent ?? VOLLER_ANTEIL;
+  return (kategorie && gemerkt[anteilSchluessel(ea, kategorie)]) || VOLLER_ANTEIL;
+}
+
+function eigentumText(o: Objekt, h: { personen: { id: PersonId; name: string }[] }): string {
+  const teile = o.eigentum.map((e) => `${h.personen.find((p) => p.id === e.person)?.name ?? e.person} ${formatProzent(e.anteilProzent)}`);
+  const summe = o.eigentum.reduce((s, e) => s + e.anteilProzent, 0);
+  if (summe < VOLLER_ANTEIL) teile.push(`Andere ${formatProzent(VOLLER_ANTEIL - summe)}`);
+  return teile.join(' · ');
 }
