@@ -56,7 +56,7 @@ interface WerteJeJahr {
 }
 
 const ANPB_QUELLE = '§ 9a Satz 1 Nr. 1 Buchst. a EStG';
-const EP_QUELLE = '§ 9 Abs. 1 Satz 3 Nr. 4 Satz 2 und 8 EStG; SPEC 8.1 (von Oli bestätigt)';
+const EP_QUELLE = '§ 9 Abs. 1 Satz 3 Nr. 4 EStG; SPEC 8.1 (von Oli bestätigt)';
 const HO_QUELLE = '§ 4 Abs. 5 Satz 1 Nr. 6c EStG; SPEC 8.1 (von Oli bestätigt)';
 
 const EP_STAFFEL: Jahreswert<Entfernungspauschale> = {

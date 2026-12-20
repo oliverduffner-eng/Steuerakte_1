@@ -22,7 +22,7 @@ export interface EntfernungsErgebnis {
  * Entfernungspauschale = Arbeitstage × volle Entfernungskilometer × Satz.
  * Satz nach Jahr (bis 2025: 0,30 € für km 1–20, 0,38 € ab km 21; ab 2026: 0,38 € ab km 1).
  * Höchstens 4.500 € im Jahr, außer bei Nutzung eines eigenen oder überlassenen Pkw.
- * § 9 Abs. 1 Satz 3 Nr. 4 Satz 2 EStG: nur volle Kilometer der kürzesten Straßenverbindung.
+ * § 9 Abs. 1 Satz 3 Nr. 4 EStG: nur volle Kilometer der kürzesten Straßenverbindung.
  */
 export function entfernungspauschale(
   jahr: number,
