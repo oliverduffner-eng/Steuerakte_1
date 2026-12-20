@@ -1,0 +1,61 @@
+import { entfernungspauschale, homeofficePauschale } from '../pauschalen';
+
+describe('Entfernungspauschale', () => {
+  it('2026: 25 km × 132 Tage × 0,38 € = 1.254,00 €', () => {
+    const e = entfernungspauschale(2026, 25, 132, true);
+    expect(e.betragCent).toBe(125400);
+    expect(e.gekappt).toBe(false);
+    expect(e.beschreibung).toBe('Pendlerpauschale 25 km × 132 Tage');
+    expect(e.rechenweg).toBe('132 Tage × 25 km × 0,38 € = 1.254,00 €');
+  });
+  it('2025: 25 km × 220 Tage = 220 × (20 × 0,30 + 5 × 0,38) = 1.738,00 €', () => {
+    const e = entfernungspauschale(2025, 25, 220, true);
+    expect(e.betragCent).toBe(220 * (600 + 190));
+    expect(e.betragCent).toBe(173800);
+    expect(e.rechenweg).toBe('220 Tage × (20 km × 0,30 € + 5 km × 0,38 €) = 1.738,00 €');
+  });
+  it('2024: bis 20 km nur 0,30 €', () => {
+    expect(entfernungspauschale(2024, 20, 100, false).betragCent).toBe(60000);
+  });
+  it('2023: 21 km → 20 × 0,30 + 1 × 0,38 = 6,38 € je Tag', () => {
+    expect(entfernungspauschale(2023, 21, 1, true).betragCent).toBe(638);
+  });
+  it('ohne eigenen Pkw höchstens 4.500 €', () => {
+    // 2026: 80 km × 220 Tage × 0,38 = 6.688,00 €
+    const ohne = entfernungspauschale(2026, 80, 220, false);
+    expect(ohne.ungekapptCent).toBe(668800);
+    expect(ohne.betragCent).toBe(450000);
+    expect(ohne.gekappt).toBe(true);
+    const mit = entfernungspauschale(2026, 80, 220, true);
+    expect(mit.betragCent).toBe(668800);
+    expect(mit.gekappt).toBe(false);
+  });
+  it('2027 wie 2026', () => {
+    expect(entfernungspauschale(2027, 10, 10, true).betragCent).toBe(3800);
+  });
+  it('nur volle Kilometer, plausible Tage', () => {
+    expect(() => entfernungspauschale(2026, 12.5, 100, true)).toThrow(/volle Kilometer/);
+    expect(() => entfernungspauschale(2026, 0, 100, true)).toThrow();
+    expect(() => entfernungspauschale(2026, 10, 0, true)).toThrow();
+    expect(() => entfernungspauschale(2026, 10, 367, true)).toThrow();
+    expect(() => entfernungspauschale(2022, 10, 10, true)).toThrow();
+  });
+});
+
+describe('Homeoffice-Pauschale', () => {
+  it('100 Tage × 6 € = 600,00 €', () => {
+    const h = homeofficePauschale(2026, 100);
+    expect(h.betragCent).toBe(60000);
+    expect(h.rechenweg).toBe('100 Tage × 6,00 € = 600,00 €');
+  });
+  it('210 Tage = 1.260 € (genau Höchstbetrag)', () => {
+    expect(homeofficePauschale(2025, 210)).toMatchObject({ betragCent: 126000, gekappt: false });
+  });
+  it('230 Tage → begrenzt auf 1.260 €', () => {
+    expect(homeofficePauschale(2024, 230)).toMatchObject({ betragCent: 126000, gekappt: true });
+  });
+  it('ungültige Tage', () => {
+    expect(() => homeofficePauschale(2026, 0)).toThrow();
+    expect(() => homeofficePauschale(2026, 1.5)).toThrow();
+  });
+});

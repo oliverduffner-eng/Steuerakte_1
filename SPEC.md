@@ -439,6 +439,15 @@ Bleibt deutlich als Schätzung beschriftet. Ablauf (jede Stufe ist eine eigene, 
 9. Anrechnung: Lohnsteuer, Soli, Kirchensteuer laut Bescheinigungen und Vorauszahlungen
 10. Ergebnis: „voraussichtliche Nachzahlung“ (Warnfarbe) oder „voraussichtliche Erstattung“ (grün), aufgeschlüsselt nach ESt, Soli, KiSt
 
+**Steuersätze und Erklärung** (Wunsch Oli, 20.12.2026): Zum Ergebnis zeigt die App
+- den **Grenzsteuersatz** (Steuer auf den nächsten verdienten oder abgesetzten Euro, aus der Tarifformel §32a abgeleitet, inkl. Soli und KiSt) mit Satz wie „Jeder weitere Euro Werbungskosten spart dir etwa 0,42 €“,
+- den **Durchschnittssteuersatz** (festzusetzende ESt ÷ zu versteuerndes Einkommen) und den persönlichen Steuersatz bezogen auf die Summe der Einkünfte,
+- je Stufe eine kurze Erklärung in einfacher Sprache.
+
+**Was fehlt noch? (Spartipps)** (Wunsch Oli, 20.12.2026): Unter der Berechnung eine Liste konkreter, regelbasierter Hinweise aus den eingetragenen Daten, z. B. „Werbungskosten liegen 180 € unter dem Pauschbetrag: Einzelnachweis lohnt sich noch nicht“, „Keine Homeoffice-Tage eingetragen“, „Kontoführungspauschale fehlt“, „Handwerkerrechnungen (§35a) noch nicht erfasst“, „Übungsleiterfreibetrag nicht ausgeschöpft“. Jede Regel steht mit Fundstelle in `src/domain/` und hat Tests. Keine Beratung im Einzelfall; Hinweis bleibt sichtbar.
+
+**Vorauszahlungen** (Wunsch Oli, 20.12.2026): ESt-, Soli- und KiSt-Vorauszahlungen (Datenmodell `JahresEinstellungen`) werden auf der Übersicht in einer eigenen Karte „Vorauszahlungen“ je Quartal eingetragen (10.03., 10.06., 10.09., 10.12.) und in Stufe 9 angerechnet. Die Fristen erscheinen in der Fristenliste (Phase 4).
+
 **Gegenüberstellung der Veranlagungsformen** (Entscheidung Oli): Bei zwei Personen gibt es am Ende der Berechnung einen Schalter bzw. Knopf „Veranlagungsformen vergleichen“. Die App rechnet Zusammen- und Einzelveranlagung nebeneinander und zeigt die Differenz. Sinnvoll erst, wenn alles eingetragen ist; die App sagt das dazu.
 
 Jede Stufe ist in der App aufklappbar, damit man die Rechnung nachvollziehen kann. Die Tarifformeln übernimmt Claude Code wörtlich aus dem Gesetzestext je Jahr; Oli gibt sie frei. Tests mit konkreten Zahlen, abgeglichen mit dem amtlichen Rechner des BMF (Einkommensteuerrechner auf bmf-steuerrechner.de).
@@ -448,6 +457,7 @@ Jede Stufe ist in der App aufklappbar, damit man die Rechnung nachvollziehen kan
 - **Belegliste** als eigene Tabelle (4). Ein Beleg kann zu mehreren Buchungen gehören (z. B. ein Baumarkt-Bon mit Arbeitsmittel und Privatem), eine Buchung kann mehrere Belege haben.
 - **Erst der Beleg:** Langes Drücken auf Plus oder Knopf „Beleg fotografieren“ → Foto → fertig. Der Beleg liegt im **Eingangskorb** und wird später einer Buchung zugeordnet oder als neue Buchung erfasst.
 - Quellen: Kamera, Fotomediathek, Dateien (PDF, z. B. Rechnung per Mail) über `expo-document-picker`.
+- **Foto direkt beim Erfassen** (Wunsch Oli, 20.12.2026): Im Eintragsformular gibt es den Knopf „Beleg fotografieren“. Eintragen, fotografieren, speichern: fertig. Der Beleg ist sofort mit dem Eintrag verknüpft und erscheint mit Stempel „erfasst“. Der Eingangskorb bleibt für den umgekehrten Weg („erst der Beleg“).
 - Gespeichert wird eine **Kopie im App-Speicher**, Fotos verkleinert auf etwa 1.600 px lange Kante, JPEG, gut lesbar; PDF unverändert.
 - In der Liste: kleines Vorschaubild oder Stempel „erfasst“. Tippen öffnet Vollbild mit Zoom.
 - Löschen einer Buchung fragt, ob die verknüpften Belege mit in den Papierkorb sollen. Belege werden **nie automatisch** gelöscht.
@@ -578,7 +588,7 @@ Schriften (über `@expo-google-fonts`): Fraunces für Überschriften, IBM Plex S
 Jede Phase endet mit einer App, die in Expo Go startet, Tests, die grün sind, einer **unabhängigen Prüfung durch einen separaten KI-Prüfer** (Regel in `CLAUDE.md`, Abschnitt „Unabhängige Prüfung“) mit kurzer Zusammenfassung für Oli, und einem Git-Commit. Die Prüfung gilt auch für jede kleinere Code-Änderung zwischen den Phasen.
 
 **Phase 1: Grundgerüst, Haushalt, Werbungskosten**
-Expo-Projekt (TypeScript, Expo Router), Tab-Leiste, Kopfzeile mit Jahres- und Personenwahl, SQLite mit Migration 1 (Datenmodell aus Abschnitt 4, soweit für Phase 1 nötig, aber Personen und Anteil von Anfang an), Kategorien, erster Start (Haushalt, Module), Modul Arbeitnehmer: Werbungskosten anlegen, bearbeiten, duplizieren, löschen (Papierkorb), Liste mit Suche, Summe. Jest mit ersten Tests.
+Expo-Projekt (TypeScript, Expo Router), Tab-Leiste, Kopfzeile mit Jahres- und Personenwahl, SQLite mit Migration 1 (Datenmodell aus Abschnitt 4, soweit für Phase 1 nötig, aber Personen und Anteil von Anfang an), Kategorien, erster Start (Haushalt, Module), Modul Arbeitnehmer: Werbungskosten anlegen, bearbeiten, duplizieren, löschen (Papierkorb), Liste mit Suche, Summe. Jest mit ersten Tests. Nach Olis Test (20.12.2026) zusätzlich: einfache Rechenhilfe für Pendler- und Homeoffice-Pauschale im Formular (km × Tage × Satz aus `jahreswerte.ts`); das Wochenmuster mit Kalender bleibt Phase 4.
 Abnahme: Oli legt für zwei Personen je 5 Einträge an, schließt die App komplett, öffnet sie wieder, alles ist da; ein gelöschter Eintrag lässt sich aus dem Papierkorb zurückholen.
 
 **Phase 2: Vermietung, §18, Wiederholungen, Übersicht**

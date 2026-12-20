@@ -6,8 +6,8 @@
  * - "entwurf": aus einem Gesetzentwurf, noch nicht verkündet
  * - "ungeprueft": noch nicht von Oli bestätigt
  *
- * Phase 1 braucht nur den Arbeitnehmer-Pauschbetrag. Die übrigen Werte aus
- * SPEC 8.1 kommen in Phase 4 dazu (SPEC Abschnitt 13: nicht vorgreifen).
+ * Phase 1 braucht Arbeitnehmer-Pauschbetrag, Entfernungs- und Homeoffice-Pauschale
+ * (Rechenhilfe im Formular). Die übrigen Werte aus SPEC 8.1 kommen in Phase 4.
  */
 
 export type WertStatus = 'ungeprueft' | 'entwurf' | 'geprueft';
@@ -35,24 +35,66 @@ export function naechstesUnterstuetztesJahr(jahr: number): Steuerjahr {
   return jahr as Steuerjahr;
 }
 
+export interface Entfernungspauschale {
+  /** Satz je vollem Entfernungskilometer und Arbeitstag für die ersten 20 km, in Cent */
+  bis20KmCent: number;
+  /** Satz ab dem 21. Kilometer, in Cent */
+  ab21KmCent: number;
+  /** Höchstbetrag im Jahr, wenn kein eigener oder überlassener Pkw genutzt wird, in Cent */
+  hoechstbetragOhnePkwCent: number;
+}
+
+export interface HomeofficePauschale {
+  jeTagCent: number;
+  hoechstbetragCent: number;
+}
+
 interface WerteJeJahr {
   arbeitnehmerPauschbetragCent: Jahreswert<number>;
+  entfernungspauschale: Jahreswert<Entfernungspauschale>;
+  homeofficePauschale: Jahreswert<HomeofficePauschale>;
 }
 
 const ANPB_QUELLE = '§ 9a Satz 1 Nr. 1 Buchst. a EStG';
+const EP_QUELLE = '§ 9 Abs. 1 Satz 3 Nr. 4 Satz 2 und 8 EStG; SPEC 8.1 (von Oli bestätigt)';
+const HO_QUELLE = '§ 4 Abs. 5 Satz 1 Nr. 6c EStG; SPEC 8.1 (von Oli bestätigt)';
+
+const EP_STAFFEL: Jahreswert<Entfernungspauschale> = {
+  wert: { bis20KmCent: 30, ab21KmCent: 38, hoechstbetragOhnePkwCent: 450000 },
+  status: 'geprueft',
+  quelle: EP_QUELLE,
+};
+const EP_EINHEITLICH: Jahreswert<Entfernungspauschale> = {
+  wert: { bis20KmCent: 38, ab21KmCent: 38, hoechstbetragOhnePkwCent: 450000 },
+  status: 'geprueft',
+  quelle: EP_QUELLE,
+};
+const HO: Jahreswert<HomeofficePauschale> = {
+  wert: { jeTagCent: 600, hoechstbetragCent: 126000 },
+  status: 'geprueft',
+  quelle: HO_QUELLE,
+};
 
 const WERTE: Record<Steuerjahr, WerteJeJahr> = {
   2023: {
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: `${ANPB_QUELLE} i. d. F. JStG 2022` },
+    entfernungspauschale: EP_STAFFEL,
+    homeofficePauschale: HO,
   },
   2024: {
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: ANPB_QUELLE },
+    entfernungspauschale: EP_STAFFEL,
+    homeofficePauschale: HO,
   },
   2025: {
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: ANPB_QUELLE },
+    entfernungspauschale: EP_STAFFEL,
+    homeofficePauschale: HO,
   },
   2026: {
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: ANPB_QUELLE },
+    entfernungspauschale: EP_EINHEITLICH,
+    homeofficePauschale: HO,
   },
   2027: {
     arbeitnehmerPauschbetragCent: {
@@ -60,6 +102,8 @@ const WERTE: Record<Steuerjahr, WerteJeJahr> = {
       status: 'entwurf',
       quelle: 'Einkommensteuerreformgesetz 2027, Regierungsentwurf (1. Lesung 08.10.2026), noch nicht verkündet',
     },
+    entfernungspauschale: EP_EINHEITLICH,
+    homeofficePauschale: HO,
   },
 };
 

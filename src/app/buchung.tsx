@@ -29,6 +29,7 @@ import {
   speichereEinstellung,
 } from '../db/repository';
 import { useApp } from '../ui/AppZustand';
+import { Rechenhilfe } from '../ui/Rechenhilfe';
 import { Feld, Karte, Knopf, Meldung, Segment, T } from '../ui/komponenten';
 import { akzent, TIPPFLAECHE, useFarben } from '../ui/theme';
 
@@ -129,12 +130,31 @@ export default function BuchungSeite() {
   useEffect(() => {
     navigation.setOptions({
       title: bearbeitenId ? 'Eintrag bearbeiten' : vorlageId ? 'Kopie anlegen' : 'Neuer Eintrag',
+      // Als Modal hat iOS keinen Zurück-Pfeil; daher immer ein sichtbares „Abbrechen“.
+      headerLeft: () => (
+        <Pressable
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel="Abbrechen"
+          hitSlop={8}
+          style={{ minHeight: TIPPFLAECHE, justifyContent: 'center', paddingHorizontal: 8 }}
+        >
+          <T art="textFett" farbe={f.ink}>
+            Abbrechen
+          </T>
+        </Pressable>
+      ),
     });
-  }, [navigation, bearbeitenId, vorlageId]);
+  }, [navigation, bearbeitenId, vorlageId, f.ink]);
 
   const geaendert = form !== null && JSON.stringify(form) !== anfang.current;
   // „repeat“ hebt die Sperre auf und führt die Navigation dann aus (sonst käme der Dialog immer wieder).
   const sperreAufheben = usePreventRemove(geaendert && abschluss === null, ({ repeat }) => {
+    if (Platform.OS === 'web') {
+      // Alert.alert zeigt im Browser nichts an (nur Web-Vorschau).
+      if (globalThis.confirm?.('Änderungen verwerfen? Der Eintrag ist noch nicht gespeichert.')) repeat();
+      return;
+    }
     Alert.alert('Änderungen verwerfen?', 'Der Eintrag ist noch nicht gespeichert.', [
       { text: 'Weiter bearbeiten', style: 'cancel' },
       { text: 'Verwerfen', style: 'destructive', onPress: repeat },
@@ -350,6 +370,17 @@ export default function BuchungSeite() {
           ) : null}
         </View>
 
+        {form.kategorie === 'fahrt' || form.kategorie === 'homeoffice' ? (
+          <Rechenhilfe
+            art={form.kategorie}
+            jahr={steuerjahr ?? jahr}
+            farbe={farbe}
+            uebernehmen={(betrag, beschreibung) =>
+              setze({ betrag: centZuEingabe(betrag), beschreibung: form.beschreibung || beschreibung, anteil: '100' })
+            }
+          />
+        ) : null}
+
         {/* Datum und Steuerjahr */}
         <View style={{ gap: 8 }}>
           <Feld
@@ -427,6 +458,7 @@ export default function BuchungSeite() {
         />
 
         <Knopf titel="Speichern" symbol="check" onPress={speichern} beschaeftigt={speichert} farbe={farbe} />
+        <Knopf titel="Abbrechen" art="leise" onPress={() => router.back()} deaktiviert={speichert} />
         {bearbeitenId ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <Knopf titel="Duplizieren" art="sekundaer" symbol="copy" onPress={duplizieren} style={{ flex: 1 }} deaktiviert={speichert} />
