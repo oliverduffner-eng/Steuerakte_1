@@ -221,6 +221,10 @@ function structuredCloneEinfach<T>(x: T): T {
 
 /* ---------- Buchungen ---------- */
 
+/** Anzahl verknüpfter, nicht gelöschter Belege je Buchung. */
+const BELEG_ANZAHL = `(SELECT COUNT(*) FROM buchung_beleg bb JOIN beleg ON beleg.id = bb.beleg_id
+  WHERE bb.buchung_id = buchung.id AND beleg.geloescht_am IS NULL) AS beleg_anzahl`;
+
 interface BuchungZeile {
   id: string;
   einkunftsart: Einkunftsart;
@@ -243,6 +247,7 @@ interface BuchungZeile {
   erstellt_am: string;
   geaendert_am: string;
   geloescht_am: string | null;
+  beleg_anzahl: number;
 }
 
 function zuBuchung(z: BuchungZeile): Buchung {
@@ -268,6 +273,7 @@ function zuBuchung(z: BuchungZeile): Buchung {
     erstelltAm: z.erstellt_am,
     geaendertAm: z.geaendert_am,
     geloeschtAm: z.geloescht_am ?? undefined,
+    belegAnzahl: z.beleg_anzahl,
   };
 }
 
@@ -276,7 +282,7 @@ export async function ladeBuchungen(db: Db, steuerjahr: number, einkunftsart: Ei
   const zeilen = await lese(
     () =>
       db.getAllAsync<BuchungZeile>(
-        'SELECT * FROM buchung WHERE steuerjahr = ? AND einkunftsart = ? AND geloescht_am IS NULL ORDER BY datum DESC, erstellt_am DESC',
+        `SELECT buchung.*, ${BELEG_ANZAHL} FROM buchung WHERE steuerjahr = ? AND einkunftsart = ? AND geloescht_am IS NULL ORDER BY datum DESC, erstellt_am DESC`,
         [steuerjahr, einkunftsart],
       ),
     'Die Einträge konnten nicht geladen werden.',
@@ -290,7 +296,7 @@ export async function ladeBuchungenJahre(db: Db, jahre: readonly number[]): Prom
   const zeilen = await lese(
     () =>
       db.getAllAsync<BuchungZeile>(
-        `SELECT * FROM buchung WHERE steuerjahr IN (${jahre.map(() => '?').join(', ')}) AND geloescht_am IS NULL ORDER BY datum DESC, erstellt_am DESC`,
+        `SELECT buchung.*, ${BELEG_ANZAHL} FROM buchung WHERE steuerjahr IN (${jahre.map(() => '?').join(', ')}) AND geloescht_am IS NULL ORDER BY datum DESC, erstellt_am DESC`,
         [...jahre],
       ),
     'Die Einträge konnten nicht geladen werden.',
@@ -300,7 +306,7 @@ export async function ladeBuchungenJahre(db: Db, jahre: readonly number[]): Prom
 
 export async function ladeBuchung(db: Db, id: string): Promise<Buchung | null> {
   const z = await lese(
-    () => db.getFirstAsync<BuchungZeile>('SELECT * FROM buchung WHERE id = ?', [id]),
+    () => db.getFirstAsync<BuchungZeile>(`SELECT buchung.*, ${BELEG_ANZAHL} FROM buchung WHERE id = ?`, [id]),
     'Der Eintrag konnte nicht geladen werden.',
   );
   return z ? zuBuchung(z) : null;
@@ -308,7 +314,7 @@ export async function ladeBuchung(db: Db, id: string): Promise<Buchung | null> {
 
 export async function ladePapierkorb(db: Db): Promise<Buchung[]> {
   const zeilen = await lese(
-    () => db.getAllAsync<BuchungZeile>('SELECT * FROM buchung WHERE geloescht_am IS NOT NULL ORDER BY geloescht_am DESC', []),
+    () => db.getAllAsync<BuchungZeile>(`SELECT buchung.*, ${BELEG_ANZAHL} FROM buchung WHERE geloescht_am IS NOT NULL ORDER BY geloescht_am DESC`, []),
     'Der Papierkorb konnte nicht geladen werden.',
   );
   return zeilen.map(zuBuchung);
@@ -322,11 +328,37 @@ export async function pruefeOderWirf(db: Db, e: BuchungEingabe, h: Haushalt) {
   }
 }
 
-export async function legeBuchungAn(u: Umgebung, e: BuchungEingabe, h: Haushalt): Promise<string> {
+/** Legt eine Buchung an und verknüpft optional Belege, alles in einer Transaktion. */
+export async function legeBuchungAn(u: Umgebung, e: BuchungEingabe, h: Haushalt, belegIds: readonly string[] = []): Promise<string> {
   return exklusiv(u.db, async () => {
     await pruefeOderWirf(u.db, e, h);
-    return fuegeBuchungEin(u, e);
+    let id = '';
+    try {
+      await u.db.withTransactionAsync(async () => {
+        id = await fuegeBuchungEin(u, e);
+        await setzeBelege(u.db, id, belegIds);
+      });
+    } catch (err) {
+      if (err instanceof SpeicherFehler) throw err;
+      throw new SpeicherFehler('Der Eintrag konnte nicht gespeichert werden.', err);
+    }
+    return id;
   });
+}
+
+/** Setzt die Belege einer Buchung genau auf die Liste (innerhalb einer Transaktion aufrufen). */
+async function setzeBelege(db: Db, buchungId: string, belegIds: readonly string[]): Promise<void> {
+  await db.runAsync(
+    `DELETE FROM buchung_beleg WHERE buchung_id = ? AND beleg_id NOT IN (${belegIds.map(() => '?').join(', ') || "''"})`,
+    [buchungId, ...belegIds],
+  );
+  for (const b of belegIds) {
+    const r = await db.runAsync('INSERT OR IGNORE INTO buchung_beleg (buchung_id, beleg_id) SELECT ?, id FROM beleg WHERE id = ?', [buchungId, b]);
+    if (r.changes === 0) {
+      const da = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM buchung_beleg WHERE buchung_id = ? AND beleg_id = ?', [buchungId, b]);
+      if (!da || da.n === 0) throw new SpeicherFehler('Ein Beleg wurde nicht gefunden. Bitte erneut auswählen.');
+    }
+  }
 }
 
 /** Schreibt eine bereits geprüfte Eingabe. `serieId` nur für Buchungen aus einer Serie. */
@@ -364,7 +396,8 @@ export async function fuegeBuchungEin(u: Umgebung, e: BuchungEingabe, serieId?: 
 }
 
 /** Ändert eine vorhandene, nicht gelöschte Buchung. */
-export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe, h: Haushalt): Promise<void> {
+/** Ändert eine Buchung. `belegIds` (falls angegeben) ersetzt die Beleg-Verknüpfungen. */
+export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe, h: Haushalt, belegIds?: readonly string[]): Promise<void> {
   return exklusiv(u.db, async () => {
     await pruefeOderWirf(u.db, e, h);
     const konflikt = await lese(
@@ -379,44 +412,73 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
     if ((konflikt?.n ?? 0) > 0) {
       throw new SpeicherFehler('An diesem Datum gibt es schon einen Eintrag derselben Serie (auch im Papierkorb). Bitte ein anderes Datum wählen.');
     }
-    await schreibe(
-      u.db,
-      `UPDATE buchung SET einkunftsart = ?, person = ?, objekt_id = ?, typ = ?, datum = ?, steuerjahr = ?, kategorie = ?,
-         betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?
-       WHERE id = ? AND geloescht_am IS NULL`,
-      [
-        e.einkunftsart,
-        e.person,
-        e.objektId ?? null,
-        e.typ,
-        e.datum,
-        e.steuerjahr,
-        e.kategorie,
-        e.betragCent,
-        e.anteilProzent,
-        e.steuerfrei ? 1 : 0,
-        e.zuFreibetrag ?? null,
-        e.beschreibung.trim(),
-        e.belegVerweis.trim(),
-        u.jetzt(),
-        id,
-      ],
-      1,
-      'Die Änderung konnte nicht gespeichert werden. Wurde der Eintrag inzwischen gelöscht?',
-    );
+    try {
+      await u.db.withTransactionAsync(async () => {
+        await schreibe(
+          u.db,
+          `UPDATE buchung SET einkunftsart = ?, person = ?, objekt_id = ?, typ = ?, datum = ?, steuerjahr = ?, kategorie = ?,
+             betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?
+           WHERE id = ? AND geloescht_am IS NULL`,
+          [
+            e.einkunftsart,
+            e.person,
+            e.objektId ?? null,
+            e.typ,
+            e.datum,
+            e.steuerjahr,
+            e.kategorie,
+            e.betragCent,
+            e.anteilProzent,
+            e.steuerfrei ? 1 : 0,
+            e.zuFreibetrag ?? null,
+            e.beschreibung.trim(),
+            e.belegVerweis.trim(),
+            u.jetzt(),
+            id,
+          ],
+          1,
+          'Die Änderung konnte nicht gespeichert werden. Wurde der Eintrag inzwischen gelöscht?',
+        );
+        if (belegIds) await setzeBelege(u.db, id, belegIds);
+      });
+    } catch (err) {
+      if (err instanceof SpeicherFehler) throw err;
+      throw new SpeicherFehler('Die Änderung konnte nicht gespeichert werden.', err);
+    }
   });
 }
 
 /** Verschiebt in den Papierkorb (nichts wird endgültig gelöscht). */
-export async function inPapierkorb(u: Umgebung, id: string): Promise<void> {
+/**
+ * Legt eine Buchung in den Papierkorb. Mit `mitBelegen` wandern auch ihre Belege in den
+ * Papierkorb, aber nur solche, die an keinem anderen (nicht gelöschten) Eintrag hängen.
+ */
+export async function inPapierkorb(u: Umgebung, id: string, mitBelegen = false): Promise<void> {
   return exklusiv(u.db, async () => {
-    await schreibe(
-      u.db,
-      'UPDATE buchung SET geloescht_am = ?, geaendert_am = ? WHERE id = ? AND geloescht_am IS NULL',
-      [u.jetzt(), u.jetzt(), id],
-      1,
-      'Der Eintrag konnte nicht in den Papierkorb gelegt werden.',
-    );
+    try {
+      await u.db.withTransactionAsync(async () => {
+        const jetzt = u.jetzt();
+        await schreibe(
+          u.db,
+          'UPDATE buchung SET geloescht_am = ?, geaendert_am = ? WHERE id = ? AND geloescht_am IS NULL',
+          [jetzt, jetzt, id],
+          1,
+          'Der Eintrag konnte nicht in den Papierkorb gelegt werden.',
+        );
+        if (mitBelegen) {
+          await u.db.runAsync(
+            `UPDATE beleg SET geloescht_am = ?, geaendert_am = ?
+             WHERE geloescht_am IS NULL AND id IN (SELECT beleg_id FROM buchung_beleg WHERE buchung_id = ?)
+               AND NOT EXISTS (SELECT 1 FROM buchung_beleg bb JOIN buchung b ON b.id = bb.buchung_id
+                               WHERE bb.beleg_id = beleg.id AND b.id <> ? AND b.geloescht_am IS NULL)`,
+            [jetzt, jetzt, id, id],
+          );
+        }
+      });
+    } catch (err) {
+      if (err instanceof SpeicherFehler) throw err;
+      throw new SpeicherFehler('Der Eintrag konnte nicht in den Papierkorb gelegt werden.', err);
+    }
   });
 }
 

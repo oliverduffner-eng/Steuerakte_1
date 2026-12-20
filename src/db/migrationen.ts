@@ -153,6 +153,37 @@ CREATE TABLE kleinunternehmer (
 );
 `,
   },
+  {
+    nummer: 3,
+    beschreibung: 'Belege mit Dateien und Verknüpfung zu Buchungen',
+    sql: `
+CREATE TABLE beleg (
+  id TEXT PRIMARY KEY,
+  aufgenommen_am TEXT NOT NULL,
+  notiz TEXT NOT NULL DEFAULT '',
+  geloescht_am TEXT,
+  erstellt_am TEXT NOT NULL,
+  geaendert_am TEXT NOT NULL
+);
+
+CREATE TABLE beleg_datei (
+  id TEXT PRIMARY KEY,
+  beleg_id TEXT NOT NULL REFERENCES beleg (id) ON DELETE CASCADE,
+  name TEXT NOT NULL UNIQUE,
+  art TEXT NOT NULL CHECK (art IN ('bild', 'pdf')),
+  reihenfolge INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE buchung_beleg (
+  buchung_id TEXT NOT NULL REFERENCES buchung (id) ON DELETE CASCADE,
+  beleg_id TEXT NOT NULL REFERENCES beleg (id) ON DELETE CASCADE,
+  PRIMARY KEY (buchung_id, beleg_id)
+);
+
+CREATE INDEX buchung_beleg_beleg ON buchung_beleg (beleg_id);
+CREATE INDEX beleg_datei_beleg ON beleg_datei (beleg_id);
+`,
+  },
 ];
 
 export async function aktuelleVersion(db: Db): Promise<number> {

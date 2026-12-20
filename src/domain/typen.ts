@@ -68,6 +68,8 @@ export interface Buchung {
   erstelltAm: string;
   geaendertAm: string;
   geloeschtAm?: string;
+  /** Anzahl verknüpfter Belege (wird beim Laden berechnet, nicht gespeichert) */
+  belegAnzahl?: number;
 }
 
 /** Felder, die der Nutzer im Formular bestimmt. */

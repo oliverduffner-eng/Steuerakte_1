@@ -62,7 +62,7 @@ describe('Migrationen', () => {
       [],
     );
     expect(tabellen.map((t) => t.name)).toEqual([
-      'buchung', 'einstellung', 'haushalt', 'kleinunternehmer', 'lohnsteuerbescheinigung', 'lstb_zeile', 'objekt', 'objekt_eigentum', 'person', 'serie',
+      'beleg', 'beleg_datei', 'buchung', 'buchung_beleg', 'einstellung', 'haushalt', 'kleinunternehmer', 'lohnsteuerbescheinigung', 'lstb_zeile', 'objekt', 'objekt_eigentum', 'person', 'serie',
     ]);
   });
 
