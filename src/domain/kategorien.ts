@@ -1,6 +1,7 @@
 /**
  * Kategorien je Einkunftsart (SPEC.md, Abschnitt 5).
  * Phase 1: Werbungskosten der Arbeitnehmer (SPEC 5.1).
+ * Phase 2: Vermietung (SPEC 5.2) und §18 EStG (SPEC 5.3).
  *
  * Die Texte „Was gehört dazu?“ und die Rechtsgrundlagen hat Claude nach
  * Gesetz und Verwaltungsanweisungen formuliert (siehe ENTSCHEIDUNGEN.md, E-05).
@@ -16,8 +17,13 @@ export interface Kategorie {
   /**
    * "aufwand": erhöht die Summe der Werbungskosten.
    * "minderung": mindert sie (z. B. steuerfreie Erstattung durch den Arbeitgeber).
+   * "neutral": wird nur gesammelt und wirkt nicht sofort (z. B. Herstellungskosten,
+   *   die über die AfA verteilt werden).
+   * Bei Einnahmen gilt "aufwand" als normale Einnahme.
    */
-  wirkung: 'aufwand' | 'minderung';
+  /** Nur §18: steuerfreie Einnahme nach § 3 Nr. 26 bzw. 26a EStG */
+  freibetrag?: 'uebungsleiter' | 'ehrenamt';
+  wirkung: 'aufwand' | 'minderung' | 'neutral';
   /** Kann nicht von Hand angelegt werden (z. B. AfA kommt aus dem Anlagenverzeichnis). */
   nurAutomatisch?: boolean;
   /** Ein Satz „Was gehört dazu?“ mit Beispielen. */
@@ -186,7 +192,52 @@ export const ARBEITNEHMER_WERBUNGSKOSTEN: readonly Kategorie[] = ARBEITNEHMER_RO
   ...k,
 }));
 
-const ALLE: readonly Kategorie[] = [...ARBEITNEHMER_WERBUNGSKOSTEN];
+type Roh2 = Omit<Kategorie, 'einkunftsart' | 'wirkung'> & Partial<Pick<Kategorie, 'wirkung'>>;
+const mit = (einkunftsart: Einkunftsart, liste: Roh2[]): Kategorie[] =>
+  liste.map((k) => ({ einkunftsart, wirkung: 'aufwand', ...k }));
+
+/** Vermietung und Verpachtung (SPEC 5.2). TODO Oli prüfen: Texte. */
+export const VUV_KATEGORIEN: readonly Kategorie[] = mit('vuv', [
+  { id: 'miete', typ: 'einnahme', anzeige: 'Miete (kalt)', wasGehoertDazu: 'Die Kaltmiete, die im Jahr auf deinem Konto eingegangen ist, auch Nachzahlungen für frühere Monate.', rechtsgrundlage: '§ 21 Abs. 1 Satz 1 Nr. 1 EStG, § 11 Abs. 1 EStG' },
+  { id: 'nk_vorauszahlung', typ: 'einnahme', anzeige: 'Nebenkostenvorauszahlung', wasGehoertDazu: 'Die vom Mieter gezahlten Vorauszahlungen auf die Nebenkosten. Sie sind Einnahmen; die bezahlten Nebenkosten sind Ausgaben.', rechtsgrundlage: '§ 21 Abs. 1 Satz 1 Nr. 1 EStG' },
+  { id: 'nk_nachzahlung', typ: 'einnahme', anzeige: 'Nebenkostennachzahlung des Mieters', wasGehoertDazu: 'Was der Mieter nach der Nebenkostenabrechnung nachgezahlt hat. Zählt im Jahr des Zahlungseingangs.', rechtsgrundlage: '§ 21 Abs. 1 EStG, § 11 Abs. 1 EStG' },
+  { id: 'sonstige_einnahme', typ: 'einnahme', anzeige: 'Sonstige Einnahme', wasGehoertDazu: 'Andere Einnahmen aus dem Objekt, z. B. Garage, Stellplatz, Entschädigung der Versicherung für Mietausfall.', rechtsgrundlage: '§ 21 Abs. 1 EStG' },
+  { id: 'afa', typ: 'ausgabe', anzeige: 'AfA (Abschreibung)', nurAutomatisch: true, wasGehoertDazu: 'Wird ab Phase 4 automatisch aus den Kaufdaten des Objekts berechnet.', rechtsgrundlage: '§ 7 Abs. 4 EStG' },
+  { id: 'erhaltung', typ: 'ausgabe', anzeige: 'Erhaltungsaufwand', wasGehoertDazu: 'Reparaturen und Instandhaltung, z. B. neue Heizung als Ersatz, Malerarbeiten, Dachreparatur. In den ersten drei Jahren nach dem Kauf auf die 15-%-Grenze achten.', rechtsgrundlage: '§ 9 Abs. 1 Satz 1 EStG; R 21.1 EStR; § 6 Abs. 1 Nr. 1a EStG' },
+  { id: 'herstellung', typ: 'ausgabe', anzeige: 'Herstellungsaufwand (anschaffungsnah)', wirkung: 'neutral', wasGehoertDazu: 'Aufwand, der das Gebäude erweitert oder wesentlich verbessert, oder anschaffungsnaher Aufwand über der 15-%-Grenze. Nicht sofort abziehbar, sondern nur über die AfA; wird hier gesammelt.', rechtsgrundlage: '§ 255 Abs. 2 HGB, § 6 Abs. 1 Nr. 1a EStG' },
+  { id: 'schuldzinsen', typ: 'ausgabe', anzeige: 'Schuldzinsen', wasGehoertDazu: 'Zinsen für das Darlehen, mit dem das Objekt gekauft oder renoviert wurde. Tilgung zählt nicht.', rechtsgrundlage: '§ 9 Abs. 1 Satz 3 Nr. 1 EStG' },
+  { id: 'geldbeschaffung', typ: 'ausgabe', anzeige: 'Geldbeschaffungskosten / Disagio', wasGehoertDazu: 'Bearbeitungsgebühren, Schätzkosten, Notar und Grundbuch für die Grundschuld, Disagio. Ein Disagio ist nur sofort abziehbar, wenn es marktüblich ist (höchstens 5 % bei mindestens 5 Jahren Zinsbindung).', rechtsgrundlage: '§ 9 Abs. 1 Satz 3 Nr. 1 EStG, § 11 Abs. 2 Satz 3 und 4 EStG' },
+  { id: 'grundsteuer', typ: 'ausgabe', anzeige: 'Grundsteuer', wasGehoertDazu: 'Grundsteuer für das vermietete Objekt, auch wenn sie auf den Mieter umgelegt wird (die Umlage ist dann Einnahme).', rechtsgrundlage: '§ 9 Abs. 1 Satz 3 Nr. 2 EStG' },
+  { id: 'versicherung', typ: 'ausgabe', anzeige: 'Versicherung', wasGehoertDazu: 'Wohngebäude-, Haus- und Grundbesitzerhaftpflicht-, Mietausfall- und Glasversicherung für das Objekt.', rechtsgrundlage: '§ 9 Abs. 1 Satz 3 Nr. 2 EStG' },
+  { id: 'verwaltung', typ: 'ausgabe', anzeige: 'Hausverwaltung', wasGehoertDazu: 'WEG-Verwalter, Mietverwaltung, Kontoführung für das Mietkonto, Porto und Telefon für die Vermietung.', rechtsgrundlage: '§ 9 Abs. 1 Satz 1 EStG' },
+  { id: 'nk_ausgabe', typ: 'ausgabe', anzeige: 'Umlagefähige Nebenkosten', wasGehoertDazu: 'Bezahlte Nebenkosten wie Wasser, Müll, Hausstrom, Hausmeister, Heizkosten (Hausgeld ohne Rücklage).', rechtsgrundlage: '§ 9 Abs. 1 Satz 1 EStG' },
+  { id: 'nk_erstattung', typ: 'ausgabe', anzeige: 'Erstattung Nebenkosten an Mieter', wasGehoertDazu: 'Guthaben aus der Nebenkostenabrechnung, das du dem Mieter zurückgezahlt hast.', rechtsgrundlage: '§ 9 Abs. 1 Satz 1 EStG, § 11 Abs. 2 EStG' },
+  { id: 'fahrt', typ: 'ausgabe', anzeige: 'Fahrten zum Objekt', wasGehoertDazu: 'Fahrten zum Objekt, z. B. Besichtigung, Übergabe, Handwerker: 0,30 € je gefahrenem km mit dem Auto. Wer sehr oft fährt (Tätigkeitsstätte), setzt nur die Entfernungspauschale an.', rechtsgrundlage: '§ 9 Abs. 1 Satz 1 und Abs. 3 EStG; BFH vom 1.12.2015, IX R 18/15' },
+  { id: 'sonstige_ausgabe', typ: 'ausgabe', anzeige: 'Sonstige Ausgabe', wasGehoertDazu: 'Andere Kosten der Vermietung, z. B. Inserate, Rechtsberatung, Mietausfall-Prozess, Schornsteinfeger.', rechtsgrundlage: '§ 9 Abs. 1 Satz 1 EStG' },
+]);
+
+/** §18 EStG, selbständige Nebentätigkeit (SPEC 5.3). TODO Oli prüfen: Texte. */
+export const PAR18_KATEGORIEN: readonly Kategorie[] = mit('par18', [
+  { id: 'honorar', typ: 'einnahme', anzeige: 'Honorar / Rechnung', wasGehoertDazu: 'Bezahlte Rechnungen für deine selbständige Tätigkeit, im Jahr des Geldeingangs.', rechtsgrundlage: '§ 18 Abs. 1 EStG, § 4 Abs. 3 EStG, § 11 Abs. 1 EStG' },
+  { id: 'uebungsleiter', typ: 'einnahme', anzeige: 'Übungsleitertätigkeit (§ 3 Nr. 26)', freibetrag: 'uebungsleiter', wasGehoertDazu: 'Nebenberuflich als Trainer, Ausbilder, Erzieher, Betreuer oder in der Pflege für einen gemeinnützigen Verein oder eine öffentliche Stelle. Steuerfrei bis zum Freibetrag.', rechtsgrundlage: '§ 3 Nr. 26 EStG' },
+  { id: 'ehrenamt', typ: 'einnahme', anzeige: 'Ehrenamt (§ 3 Nr. 26a)', freibetrag: 'ehrenamt', wasGehoertDazu: 'Nebenberufliche Tätigkeit im gemeinnützigen Bereich, z. B. Vereinsvorstand, Kassenwart, Platzwart. Steuerfrei bis zur Ehrenamtspauschale.', rechtsgrundlage: '§ 3 Nr. 26a EStG' },
+  { id: 'sonstige_einnahme', typ: 'einnahme', anzeige: 'Sonstige Einnahme', wasGehoertDazu: 'Andere betriebliche Einnahmen, z. B. Verkauf eines betrieblichen Geräts, private Nutzung betrieblicher Sachen.', rechtsgrundlage: '§ 4 Abs. 3 EStG' },
+  { id: 'arbeitsmittel', typ: 'ausgabe', anzeige: 'Arbeitsmittel / Ausstattung', wasGehoertDazu: 'Geräte und Ausstattung für die Tätigkeit. Bis zur GWG-Grenze sofort absetzbar, darüber über die Nutzungsdauer.', rechtsgrundlage: '§ 4 Abs. 4 EStG, § 6 Abs. 2 EStG' },
+  { id: 'afa', typ: 'ausgabe', anzeige: 'Abschreibung', nurAutomatisch: true, wasGehoertDazu: 'Wird ab Phase 4 automatisch aus dem Anlagenverzeichnis erzeugt.', rechtsgrundlage: '§ 7 Abs. 1 EStG' },
+  { id: 'software', typ: 'ausgabe', anzeige: 'Software & Tools', wasGehoertDazu: 'Software, Abos, Cloud-Speicher, Webhosting für die Tätigkeit.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
+  { id: 'telefon', typ: 'ausgabe', anzeige: 'Telefon und Internet (betrieblicher Anteil)', wasGehoertDazu: 'Betrieblicher Anteil an Handy-, Telefon- und Internetkosten, geschätzt oder per Aufzeichnung.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
+  { id: 'fahrt', typ: 'ausgabe', anzeige: 'Fahrtkosten', wasGehoertDazu: 'Fahrten zu Kunden oder Auftraggebern. Mit dem privaten Auto 0,30 € je gefahrenem km.', rechtsgrundlage: '§ 4 Abs. 4 und Abs. 5 Satz 1 Nr. 6 EStG' },
+  { id: 'reisekosten', typ: 'ausgabe', anzeige: 'Reisekosten / Verpflegung', wasGehoertDazu: 'Übernachtung, Verpflegungspauschalen und Nebenkosten bei betrieblichen Reisen.', rechtsgrundlage: '§ 4 Abs. 5 Satz 1 Nr. 5 EStG, § 9 Abs. 4a EStG' },
+  { id: 'fortbildung', typ: 'ausgabe', anzeige: 'Fortbildung', wasGehoertDazu: 'Kurse, Seminare, Fachtagungen für die Tätigkeit.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
+  { id: 'fachliteratur', typ: 'ausgabe', anzeige: 'Fachliteratur', wasGehoertDazu: 'Fachbücher, Fachzeitschriften, Datenbanken.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
+  { id: 'werbung', typ: 'ausgabe', anzeige: 'Werbung & Marketing', wasGehoertDazu: 'Website, Visitenkarten, Anzeigen, Flyer.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
+  { id: 'versicherung', typ: 'ausgabe', anzeige: 'Versicherung (betrieblich)', wasGehoertDazu: 'Berufs- oder Betriebshaftpflicht, Rechtsschutz für die Tätigkeit.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
+  { id: 'beitraege', typ: 'ausgabe', anzeige: 'Kammer- und Verbandsbeiträge', wasGehoertDazu: 'Beiträge zu Kammern und Berufsverbänden der Tätigkeit.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
+  { id: 'homeoffice_anteil', typ: 'ausgabe', anzeige: 'Arbeitszimmer / Homeoffice-Anteil', wasGehoertDazu: 'Tagespauschale für Tage, an denen du überwiegend zu Hause für diese Tätigkeit gearbeitet hast, oder ein Arbeitszimmer, wenn es der Mittelpunkt ist.', rechtsgrundlage: '§ 4 Abs. 5 Satz 1 Nr. 6b und 6c EStG' },
+  { id: 'sonstige_ausgabe', typ: 'ausgabe', anzeige: 'Sonstige Betriebsausgabe', wasGehoertDazu: 'Andere betriebliche Kosten, z. B. Bürobedarf, Porto, Kontoführung des Geschäftskontos.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
+]);
+
+const ALLE: readonly Kategorie[] = [...ARBEITNEHMER_WERBUNGSKOSTEN, ...VUV_KATEGORIEN, ...PAR18_KATEGORIEN];
 
 export function kategorieFinden(einkunftsart: Einkunftsart, id: string): Kategorie | undefined {
   return ALLE.find((k) => k.einkunftsart === einkunftsart && k.id === id);
