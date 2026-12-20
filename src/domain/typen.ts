@@ -102,6 +102,8 @@ export interface AppEinstellungen {
   ersterStartErledigt: boolean;
   zuletztGewaehlteKategorie: Partial<Record<Einkunftsart, string>>;
   zuletztGewaehlterAnteil: Record<string, number>;
+  /** Erklärung mit Steuerberater: längere Abgabefrist (§ 149 Abs. 3 AO) */
+  mitSteuerberater: boolean;
 }
 
 export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
@@ -109,6 +111,7 @@ export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
   ersterStartErledigt: false,
   zuletztGewaehlteKategorie: {},
   zuletztGewaehlterAnteil: {},
+  mitSteuerberater: false,
 };
 
 export interface Eigentumsanteil {

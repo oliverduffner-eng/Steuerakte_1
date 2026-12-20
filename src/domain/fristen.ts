@@ -104,3 +104,15 @@ export function tageBis(heute: string, datum: string): number {
   };
   return Math.round((t(datum) - t(heute)) / 86_400_000);
 }
+
+/** Jahre, deren Fristen noch laufen können: vier Jahre zurück (freiwillige Erklärung) bis Vorjahr bzw. laufendes Jahr. */
+export function fristJahre(heute: string): number[] {
+  const j = Number(heute.slice(0, 4));
+  return [j - 4, j - 3, j - 2, j - 1, j];
+}
+
+export function fristText(tage: number): string {
+  if (tage === 0) return 'heute';
+  if (tage === 1) return 'morgen';
+  return `in ${tage} Tagen`;
+}

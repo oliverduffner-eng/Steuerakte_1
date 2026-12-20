@@ -58,3 +58,11 @@ describe('Fristen (SPEC 8.2)', () => {
     expect(tageBis('2026-12-20', '2026-12-19')).toBe(-1);
   });
 });
+
+describe('Fristen-Hilfen', () => {
+  it('Jahre und Text', () => {
+    const { fristJahre, fristText } = jest.requireActual('../fristen');
+    expect(fristJahre('2026-12-20')).toEqual([2022, 2023, 2024, 2025, 2026]);
+    expect([fristText(0), fristText(1), fristText(11)]).toEqual(['heute', 'morgen', 'in 11 Tagen']);
+  });
+});

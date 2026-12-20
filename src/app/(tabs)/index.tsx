@@ -14,6 +14,7 @@ import type { Buchung, Einkunftsart, PersonenFilter } from '../../domain/typen';
 import { useApp } from '../../ui/AppZustand';
 import { useEingangskorb, useJahresdaten } from '../../ui/daten';
 import { BelegAufnahme } from '../../ui/Belege';
+import { FristenKarte } from '../../ui/FristenKarte';
 import { Karte, KeineBeratung, Knopf, Meldung, T, Trennlinie } from '../../ui/komponenten';
 import { Kopfzeile } from '../../ui/Kopfzeile';
 import { akzent, useFarben } from '../../ui/theme';
@@ -40,6 +41,8 @@ export default function Uebersicht() {
         {serienFehler.map((t) => (
           <Meldung key={t} text={`Wiederkehrender Eintrag: ${t}`} />
         ))}
+
+        <FristenKarte />
 
         <Karte>
           <T art="ueberschrift" accessibilityRole="header">

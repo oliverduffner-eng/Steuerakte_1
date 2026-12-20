@@ -78,6 +78,9 @@ export default function RootLayout() {
             <Stack.Screen name="belege" options={{ title: 'Belege' }} />
             <Stack.Screen name="beleg" options={{ title: 'Beleg' }} />
             <Stack.Screen name="beleg-zuordnen" options={{ title: 'Beleg zuordnen' }} />
+            <Stack.Screen name="fristen" options={{ title: 'Fristen' }} />
+            <Stack.Screen name="jahreswerte" options={{ title: 'Jahreswerte' }} />
+            <Stack.Screen name="vorauszahlungen" options={{ title: 'Vorauszahlungen' }} />
             <Stack.Screen name="export" options={{ title: 'Export' }} />
           </Stack>
         </AppZustandProvider>
