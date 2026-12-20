@@ -59,7 +59,7 @@ describe('Migration 2 auf vorhandene Daten', () => {
        VALUES ('alt', 'arbeitnehmer', 'A', 'ausgabe', '2026-02-01', 2026, 'konto', 1600, 'x', 'x')`,
       [],
     );
-    expect(await migriere(db)).toBe(2);
+    expect(await migriere(db)).toBe(MIGRATIONEN.length);
     const b = await ladeBuchung(db, 'alt');
     expect(b?.betragCent).toBe(1600);
     expect(b?.zuFreibetrag).toBeUndefined();

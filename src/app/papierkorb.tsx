@@ -3,9 +3,10 @@
  * Endgültiges Löschen braucht eine Bestätigung im Bildschirm. Nichts wird
  * automatisch gelöscht (ENTSCHEIDUNGEN.md, E-07).
  */
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { FlatList, View } from 'react-native';
+import { aufbewahrung, fristLaeuft } from '../domain/belege';
 import { wirksamerBetragCent } from '../domain/buchungen';
 import { formatDeutschesDatum, heuteIso } from '../domain/datum';
 import { formatEuro } from '../domain/geld';
@@ -67,6 +68,7 @@ export default function Papierkorb() {
             ihrem Steuerjahr.
           </T>
           {fehler ? <Meldung text={fehler} /> : null}
+          <Knopf titel="Gelöschte Belege" art="leise" symbol="image" onPress={() => router.push({ pathname: '/belege', params: { ansicht: 'papierkorb' } })} />
         </View>
       }
       ListEmptyComponent={<T art="klein">Der Papierkorb ist leer.</T>}
@@ -87,7 +89,11 @@ export default function Papierkorb() {
           </View>
           {bestaetigen === b.id ? (
             <View style={{ gap: 8 }}>
-              <Meldung text="Endgültig löschen? Das lässt sich nicht rückgängig machen." />
+              <Meldung
+                text={`Endgültig löschen? Das lässt sich nicht rückgängig machen.${
+                  fristLaeuft(aufbewahrung(b).bis, heuteIso()) ? ` Achtung: ${aufbewahrung(b).text}` : ''
+                }${b.belegAnzahl ? ' Die Belege werden nicht gelöscht: Belege ohne weiteren Eintrag liegen danach im Eingangskorb (oder bleiben im Papierkorb, wenn sie mit gelöscht wurden), die Aufbewahrungsfrist bleibt am Beleg vermerkt.' : ''}`}
+              />
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Knopf titel="Abbrechen" art="sekundaer" onPress={() => setBestaetigen(null)} style={{ flex: 1 }} />
                 <Knopf

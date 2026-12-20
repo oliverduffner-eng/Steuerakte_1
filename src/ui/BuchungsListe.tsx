@@ -3,11 +3,11 @@
  * (links: Papierkorb mit „Rückgängig“, rechts: duplizieren) und Plus-Knopf.
  */
 import Feather from '@expo/vector-icons/Feather';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import { filtereBuchungen, sortiereBuchungen, wirksamerBetragCent } from '../domain/buchungen';
+import { filtereBuchungen, hatBeleg, sortiereBuchungen, wirksamerBetragCent } from '../domain/buchungen';
 import { formatDeutschesDatum } from '../domain/datum';
 import { formatEuro, formatProzent, VOLLER_ANTEIL } from '../domain/geld';
 import { personName } from '../domain/haushalt';
@@ -16,6 +16,7 @@ import type { Buchung, Einkunftsart } from '../domain/typen';
 import { ausPapierkorbHolen, inPapierkorb, ladeBuchungen } from '../db/repository';
 import { useApp } from './AppZustand';
 import { wischAktion } from './wischen';
+import { frageBelegeMitLoeschen } from './loeschFrage';
 import { Feld, Meldung, Stempel, T } from './komponenten';
 import { SCHRIFT, TIPPFLAECHE, useFarben } from './theme';
 
@@ -72,6 +73,12 @@ export function BuchungsListe({
   const { liste, fehler, geladen } = useBuchungen(einkunftsart);
   const [suche, setSuche] = useState('');
   const [kategorie, setKategorie] = useState<string | undefined>(undefined);
+  const [ohneBeleg, setOhneBeleg] = useState(false);
+  const routenParam = useLocalSearchParams<{ filter?: string; t?: string }>();
+  // Aus der Übersicht: „ohne Beleg“ antippen öffnet den Reiter mit diesem Filter.
+  useEffect(() => {
+    if (routenParam.filter === 'ohneBeleg') setOhneBeleg(true);
+  }, [routenParam.filter, routenParam.t]);
   const [aktionsFehler, setAktionsFehler] = useState<string | null>(null);
   const [rueckgaengig, setRueckgaengig] = useState<{ id: string; text: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -84,10 +91,10 @@ export function BuchungsListe({
     () =>
       sortiereBuchungen(
         filtereBuchungen(liste, { steuerjahr: jahr, einkunftsart, person: personFilter, text: suche, kategorie }).filter(
-          (b) => !objektId || b.objektId === objektId,
+          (b) => (!objektId || b.objektId === objektId) && (!ohneBeleg || !hatBeleg(b)),
         ),
       ),
-    [liste, jahr, einkunftsart, personFilter, suche, kategorie, objektId],
+    [liste, jahr, einkunftsart, personFilter, suche, kategorie, objektId, ohneBeleg],
   );
   const genutzteKategorien = useMemo(() => {
     const ids = new Set(liste.map((b) => b.kategorie));
@@ -98,8 +105,10 @@ export function BuchungsListe({
 
   const loeschen = async (b: Buchung) => {
     setAktionsFehler(null);
+    const antwort = await frageBelegeMitLoeschen(b.belegAnzahl ?? 0);
+    if (antwort === 'abbrechen') return;
     try {
-      await inPapierkorb(umgebung, b.id);
+      await inPapierkorb(umgebung, b.id, antwort === 'mitBelegen');
       datenGeaendert();
       if (timer.current) clearTimeout(timer.current);
       setRueckgaengig({ id: b.id, text: `„${b.beschreibung || kategorieAnzeige(b.einkunftsart, b.kategorie)}“ liegt im Papierkorb.` });
@@ -144,10 +153,13 @@ export function BuchungsListe({
               returnKeyType="search"
               clearButtonMode="while-editing"
             />
-            {genutzteKategorien.length > 1 ? (
+            {liste.length > 0 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                <FilterChip titel="Alle" aktiv={!kategorie} onPress={() => setKategorie(undefined)} farbe={akzentFarbe} />
-                {genutzteKategorien.map((k) => (
+                <FilterChip titel="Ohne Beleg" aktiv={ohneBeleg} onPress={() => setOhneBeleg(!ohneBeleg)} farbe={akzentFarbe} />
+                {genutzteKategorien.length > 1 ? (
+                  <FilterChip titel="Alle Kategorien" aktiv={!kategorie} onPress={() => setKategorie(undefined)} farbe={akzentFarbe} />
+                ) : null}
+                {(genutzteKategorien.length > 1 ? genutzteKategorien : []).map((k) => (
                   <FilterChip
                     key={k.id}
                     titel={k.anzeige}
@@ -177,7 +189,7 @@ export function BuchungsListe({
           geladen ? (
             <View style={{ paddingVertical: 32, alignItems: 'center' }}>
               <T art="klein" style={{ textAlign: 'center' }}>
-                {suche || kategorie ? 'Keine Einträge passen zur Suche.' : leerText}
+                {suche || kategorie || ohneBeleg ? 'Keine Einträge passen zur Suche oder zum Filter.' : leerText}
               </T>
             </View>
           ) : undefined
@@ -335,7 +347,7 @@ function Zeile({
             {formatEuro(betrag)}
           </T>
           {b.serieId ? <Feather name="repeat" size={14} color={f.inkSoft} accessibilityElementsHidden importantForAccessibility="no" /> : null}
-          {b.belegVerweis ? <Stempel /> : null}
+          {hatBeleg(b) ? <Stempel /> : null}
         </View>
       </Pressable>
     </ReanimatedSwipeable>

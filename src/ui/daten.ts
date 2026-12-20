@@ -9,6 +9,7 @@ import type { Buchung, Lohnsteuerbescheinigung, Objekt, PersonId } from '../doma
 import { ladeKleinunternehmer, ladeLohnsteuerbescheinigungen } from '../db/lohnsteuer';
 import { ladeObjekte } from '../db/objekte';
 import { ladeBuchungenJahre } from '../db/repository';
+import { zaehleEingangskorb } from '../db/belege';
 import { useApp } from './AppZustand';
 
 export interface Jahresdaten {
@@ -56,4 +57,26 @@ export function useJahresdaten() {
 
 export function fehlerText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+/** Anzahl Belege im Eingangskorb (null = noch nicht geladen oder Fehler). */
+export function useEingangskorb(): number | null {
+  const { umgebung, datenStand } = useApp();
+  const [n, setN] = useState<number | null>(null);
+  const laden = useCallback(async () => {
+    try {
+      setN(await zaehleEingangskorb(umgebung.db));
+    } catch {
+      setN(null); // Die Zahl ist nur ein Hinweis; der Eingangskorb selbst zeigt Ladefehler an.
+    }
+  }, [umgebung.db]);
+  useEffect(() => {
+    laden();
+  }, [laden, datenStand]);
+  useFocusEffect(
+    useCallback(() => {
+      laden();
+    }, [laden]),
+  );
+  return n;
 }
