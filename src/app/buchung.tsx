@@ -90,7 +90,7 @@ export default function BuchungSeite() {
             belegVerweis: v.belegVerweis,
           };
           if (!ab) {
-            anfang.current = vorlageId ? '' : JSON.stringify(start);
+            anfang.current = JSON.stringify(start);
             setForm(start);
           }
         } else {
@@ -132,20 +132,24 @@ export default function BuchungSeite() {
     });
   }, [navigation, bearbeitenId, vorlageId]);
 
+  const geaendert = form !== null && JSON.stringify(form) !== anfang.current;
+  // „repeat“ hebt die Sperre auf und führt die Navigation dann aus (sonst käme der Dialog immer wieder).
+  const sperreAufheben = usePreventRemove(geaendert && abschluss === null, ({ repeat }) => {
+    Alert.alert('Änderungen verwerfen?', 'Der Eintrag ist noch nicht gespeichert.', [
+      { text: 'Weiter bearbeiten', style: 'cancel' },
+      { text: 'Verwerfen', style: 'destructive', onPress: repeat },
+    ]);
+  });
+
   useEffect(() => {
+    if (abschluss === null) return;
+    // Nach Speichern/Löschen: Sperre ausdrücklich aufheben, dann navigieren.
+    sperreAufheben();
     if (abschluss === 'zurueck') router.back();
     if (abschluss === 'kopie' && bearbeitenId) {
       router.replace({ pathname: '/buchung', params: { einkunftsart, vorlage: bearbeitenId } });
     }
-  }, [abschluss, bearbeitenId, einkunftsart]);
-
-  const geaendert = form !== null && JSON.stringify(form) !== anfang.current;
-  usePreventRemove(geaendert && abschluss === null, ({ data }) => {
-    Alert.alert('Änderungen verwerfen?', 'Der Eintrag ist noch nicht gespeichert.', [
-      { text: 'Weiter bearbeiten', style: 'cancel' },
-      { text: 'Verwerfen', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
-    ]);
-  });
+  }, [abschluss, bearbeitenId, einkunftsart, sperreAufheben]);
 
   if (ladeFehler) {
     return (

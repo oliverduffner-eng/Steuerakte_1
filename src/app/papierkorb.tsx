@@ -7,7 +7,7 @@ import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { wirksamerBetragCent } from '../domain/buchungen';
-import { formatDeutschesDatum } from '../domain/datum';
+import { formatDeutschesDatum, heuteIso } from '../domain/datum';
 import { formatEuro } from '../domain/geld';
 import { personName } from '../domain/haushalt';
 import { kategorieAnzeige } from '../domain/kategorien';
@@ -80,7 +80,7 @@ export default function Papierkorb() {
                 {haushalt && haushalt.personen.length > 1 ? ` · ${personName(haushalt, b.person)}` : ''}
               </T>
               {b.geloeschtAm ? (
-                <T art="klein">Gelöscht am {formatDeutschesDatum(b.geloeschtAm.slice(0, 10))}</T>
+                <T art="klein">Gelöscht am {formatDeutschesDatum(heuteIso(new Date(b.geloeschtAm)))}</T>
               ) : null}
             </View>
             <T art="zahl">{formatEuro(wirksamerBetragCent(b))}</T>

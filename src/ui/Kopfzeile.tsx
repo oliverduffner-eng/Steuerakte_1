@@ -50,7 +50,7 @@ export function Kopfzeile({
       </View>
 
       <View style={[stile.zeile, { flexWrap: 'wrap', gap: 8 }]}>
-        <View style={stile.jahr} accessibilityRole="adjustable" accessibilityLabel={`Steuerjahr ${jahr}`}
+        <View style={stile.jahr} accessible accessibilityRole="adjustable" accessibilityLabel={`Steuerjahr ${jahr}`}
           accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
           onAccessibilityAction={(e) => {
             if (e.nativeEvent.actionName === 'increment' && kannVor) setJahr(UNTERSTUETZTE_JAHRE[idx + 1]);

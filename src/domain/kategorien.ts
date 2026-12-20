@@ -39,8 +39,8 @@ const ARBEITNEHMER_ROH: KategorieRoh[] = [
     id: 'homeoffice',
     anzeige: 'Home-Office-Pauschale',
     wasGehoertDazu:
-      'Tage, an denen du überwiegend zu Hause gearbeitet hast: 6 € je Tag, höchstens 1.260 € im Jahr. An einem Tag entweder Pendler- oder Homeoffice-Pauschale.',
-    rechtsgrundlage: '§ 4 Abs. 5 Satz 1 Nr. 6c i. V. m. § 9 Abs. 5 EStG',
+      'Tage, an denen du überwiegend zu Hause gearbeitet hast: 6 € je Tag, höchstens 1.260 € im Jahr. An einem Tag entweder Pendler- oder Homeoffice-Pauschale. Ausnahme: Hast du dauerhaft keinen anderen Arbeitsplatz, gilt die Pauschale auch an Tagen mit Fahrt zur Arbeit.',
+    rechtsgrundlage: '§ 4 Abs. 5 Satz 1 Nr. 6c i. V. m. § 9 Abs. 5 EStG', // TODO Oli prüfen: 6 €/1.260 € in Phase 4 aus jahreswerte.ts
   },
   {
     id: 'arbeitsmittel',
@@ -62,13 +62,13 @@ const ARBEITNEHMER_ROH: KategorieRoh[] = [
     anzeige: 'Telefon und Internet',
     wasGehoertDazu:
       'Beruflicher Anteil an Handy-, Festnetz- und Internetkosten. Ohne Einzelnachweis 20 % der Rechnung, höchstens 20 € im Monat.',
-    rechtsgrundlage: '§ 9 Abs. 1 Satz 1 EStG; R 9.1 Abs. 5 LStR',
+    rechtsgrundlage: '§ 9 Abs. 1 Satz 1 EStG; R 9.1 Abs. 5 LStR', // TODO Oli prüfen: 20 %/20 € in Phase 4 aus jahreswerte.ts
   },
   {
     id: 'fortbildung',
     anzeige: 'Fortbildung',
     wasGehoertDazu:
-      'Kurse, Seminare, Lehrgänge, Zweitstudium oder Meisterkurs mit Gebühren, Lernmaterial, Fahrt- und Übernachtungskosten. Die erste Ausbildung bzw. das Erststudium zählt nicht.',
+      'Kurse, Seminare, Lehrgänge, Zweitstudium oder Meisterkurs mit Gebühren, Lernmaterial, Fahrt- und Übernachtungskosten. Die erste Ausbildung bzw. das Erststudium zählt nur im Rahmen eines Ausbildungsdienstverhältnisses (z. B. duales Studium).',
     rechtsgrundlage: '§ 9 Abs. 1 Satz 1 und Abs. 6 EStG',
   },
   {
@@ -76,7 +76,7 @@ const ARBEITNEHMER_ROH: KategorieRoh[] = [
     anzeige: 'Dienstreisen / Auswärtstätigkeit',
     wasGehoertDazu:
       'Beruflich veranlasste Reisen außerhalb der ersten Tätigkeitsstätte: Fahrtkosten, Übernachtung, Verpflegungspauschalen und Reisenebenkosten wie Parken oder Gepäck.',
-    rechtsgrundlage: '§ 9 Abs. 1 Satz 3 Nr. 4a, Abs. 4a EStG',
+    rechtsgrundlage: '§ 9 Abs. 1 Satz 3 Nr. 4a und 5a, Abs. 4a EStG',
   },
   {
     id: 'berufsverband',
@@ -104,21 +104,21 @@ const ARBEITNEHMER_ROH: KategorieRoh[] = [
     anzeige: 'Doppelte Haushaltsführung',
     wasGehoertDazu:
       'Zweitwohnung am Arbeitsort neben dem eigenen Hausstand: Miete (höchstens 1.000 € im Monat), eine Familienheimfahrt je Woche, Verpflegung in den ersten drei Monaten.',
-    rechtsgrundlage: '§ 9 Abs. 1 Satz 3 Nr. 5 und Abs. 4a Satz 12 EStG',
+    rechtsgrundlage: '§ 9 Abs. 1 Satz 3 Nr. 5 und Abs. 4a Satz 12 EStG', // TODO Oli prüfen: 1.000 € in Phase 4 aus jahreswerte.ts
   },
   {
     id: 'konto',
     anzeige: 'Kontoführungsgebühren',
     wasGehoertDazu:
       'Pauschal 16 € im Jahr für das Gehaltskonto, ohne Nachweis (Verwaltungspraxis). Höhere Kosten nur mit Nachweis des beruflichen Anteils.',
-    rechtsgrundlage: '§ 9 Abs. 1 Satz 1 EStG; Verwaltungspraxis (z. B. OFD-Verfügungen)',
+    rechtsgrundlage: '§ 9 Abs. 1 Satz 1 EStG; Verwaltungspraxis (z. B. OFD-Verfügungen)', // TODO Oli prüfen: 16 € in Phase 4 aus jahreswerte.ts
   },
   {
     id: 'arbeitgeber_erstattung',
     anzeige: 'Steuerfreie Erstattung durch Arbeitgeber',
     wirkung: 'minderung' as const,
     wasGehoertDazu:
-      'Was dein Arbeitgeber dir für Werbungskosten steuerfrei erstattet hat, z. B. Reisekosten, Umzugskosten oder Kosten der doppelten Haushaltsführung. Mindert die Werbungskosten. Fahrtkostenzuschüsse und Jobtickets stehen meist schon auf der Lohnsteuerbescheinigung (Zeilen 17 und 18) und gehören nicht hierher.',
+      'Was dein Arbeitgeber dir für Werbungskosten steuerfrei erstattet hat, z. B. Reisekosten, Umzugskosten oder Kosten der doppelten Haushaltsführung. Mindert die Werbungskosten, deshalb nur eintragen, wenn du die erstatteten Kosten auch hier erfasst hast. Fahrtkostenzuschüsse und Jobtickets stehen meist schon auf der Lohnsteuerbescheinigung (Zeilen 17 und 18) und gehören nicht hierher.',
     rechtsgrundlage: '§ 3 Nr. 13 und 16, § 3c Abs. 1 EStG',
   },
   {
@@ -140,7 +140,7 @@ const ARBEITNEHMER_ROH: KategorieRoh[] = [
     anzeige: 'Häusliches Arbeitszimmer (Mittelpunkt)',
     wasGehoertDazu:
       'Nur wenn das abgeschlossene Arbeitszimmer der Mittelpunkt deiner gesamten beruflichen Tätigkeit ist: tatsächliche Raumkosten oder Jahrespauschale 1.260 €. Sonst gilt die Home-Office-Pauschale.',
-    rechtsgrundlage: '§ 4 Abs. 5 Satz 1 Nr. 6b i. V. m. § 9 Abs. 5 EStG',
+    rechtsgrundlage: '§ 4 Abs. 5 Satz 1 Nr. 6b i. V. m. § 9 Abs. 5 EStG', // TODO Oli prüfen: 1.260 € in Phase 4 aus jahreswerte.ts
   },
   {
     id: 'versicherung',

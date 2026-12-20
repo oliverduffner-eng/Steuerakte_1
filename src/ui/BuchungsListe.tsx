@@ -15,6 +15,7 @@ import { kategorieAnzeige, waehlbareKategorien } from '../domain/kategorien';
 import type { Buchung, Einkunftsart } from '../domain/typen';
 import { ausPapierkorbHolen, inPapierkorb, ladeBuchungen } from '../db/repository';
 import { useApp } from './AppZustand';
+import { wischAktion } from './wischen';
 import { Feld, Meldung, Stempel, T } from './komponenten';
 import { SCHRIFT, TIPPFLAECHE, useFarben } from './theme';
 
@@ -272,8 +273,7 @@ function Zeile({
       )}
       onSwipeableOpen={(richtung) => {
         ref.current?.close();
-        // "left" = Aktionen links sichtbar = nach rechts gewischt
-        if (richtung === 'left') onDuplizieren();
+        if (wischAktion(richtung) === 'duplizieren') onDuplizieren();
         else onLoeschen();
       }}
     >

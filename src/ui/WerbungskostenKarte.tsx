@@ -87,6 +87,7 @@ function PersonZeile({
           : `Der Pauschbetrag wird angesetzt. Noch ${formatEuro(v.bisPauschbetragCent)}, bis sich der Einzelnachweis lohnt.`}
       </T>
       {status ? <T art="klein">* {status}</T> : null}
+      <T art="klein">Der Pauschbetrag gilt nur, wenn die Person Arbeitslohn hat, und höchstens in dessen Höhe.</T>
     </View>
   );
 }

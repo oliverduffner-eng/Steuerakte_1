@@ -140,6 +140,34 @@ describe('Haushalt', () => {
     expect((await ladeHaushalt(u.db))?.personen).toHaveLength(2);
   });
 
+  it('Wechsel auf Einzelveranlagung geht nicht, solange Einträge „gemeinsam“ zugeordnet sind', async () => {
+    const u = await bereit();
+    // „gemeinsam“ ist für Werbungskosten nicht erlaubt; spätere Module (z. B. Privat) nutzen es.
+    await u.db.runAsync(
+      "INSERT INTO buchung (id, einkunftsart, person, typ, datum, steuerjahr, kategorie, betrag_cent, erstellt_am, geaendert_am) VALUES ('g1','privat','gemeinsam','ausgabe','2026-01-01',2026,'x',100,'t','t')",
+      [],
+    );
+    await expect(speichereHaushalt(u, { ...paar, veranlagung: 'einzel' }, 2026)).rejects.toThrow(/gemeinsam/);
+    expect((await ladeHaushalt(u.db))?.veranlagung).toBe('zusammen');
+  });
+
+  it('Fehler mitten im Speichern: Haushalt bleibt komplett unverändert (Rollback)', async () => {
+    const u = await bereit();
+    await u.db.execAsync(
+      "CREATE TRIGGER kaputt BEFORE UPDATE ON person WHEN NEW.id = 'B' BEGIN SELECT RAISE(ABORT, 'Testfehler'); END;",
+    );
+    const neu: Haushalt = {
+      veranlagung: 'einzel',
+      bundesland: 'BY',
+      personen: [
+        { ...paar.personen[0], name: 'Geändert A' },
+        { ...paar.personen[1], name: 'Geändert B' },
+      ],
+    };
+    await expect(speichereHaushalt(u, neu, 2026)).rejects.toThrow(SpeicherFehler);
+    expect(await ladeHaushalt(u.db)).toEqual(paar);
+  });
+
   it('ungültiger Haushalt wird nicht gespeichert', async () => {
     const db = neueTestDb();
     await migriere(db);
