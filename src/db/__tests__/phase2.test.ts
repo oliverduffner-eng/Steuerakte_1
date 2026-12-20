@@ -283,24 +283,38 @@ describe('Prüfer-Befunde S1/S2', () => {
 
   it('S2: scheiternde Serie rollt einen gleichzeitig gespeicherten Eintrag nicht mit zurück', async () => {
     const u = await bereit();
-    // Serie für Person B; beim Fortschreiben fehlt B im übergebenen Haushalt → Prüffehler, Rollback
     await legeSerieAn(
       u,
       {
-        vorlage: { einkunftsart: 'arbeitnehmer', person: 'B', typ: 'ausgabe', kategorie: 'konto', betragCent: 300, anteilProzent: 10000, steuerfrei: false, beschreibung: 'Beispiel Konto', belegVerweis: '' },
+        vorlage: { einkunftsart: 'arbeitnehmer', person: 'A', typ: 'ausgabe', kategorie: 'konto', betragCent: 300, anteilProzent: 10000, steuerfrei: false, beschreibung: 'Beispiel Konto', belegVerweis: '' },
         rhythmus: 'monatlich', tagImMonat: 1, beginn: '2026-01-01',
       },
       paar,
       '2026-01-01',
     );
-    const nurA = { ...paar, personen: [paar.personen[0]] };
+    // Der dritte Termin scheitert erst in der Datenbank, also mitten in der Transaktion der Serie.
+    await u.db.execAsync(
+      `CREATE TRIGGER kaputt BEFORE INSERT ON buchung WHEN NEW.serie_id IS NOT NULL AND NEW.datum = '2026-03-01'
+       BEGIN SELECT RAISE(ABORT, 'Testfehler'); END;`,
+    );
     const eingabe: BuchungEingabe = {
       einkunftsart: 'arbeitnehmer', person: 'A', typ: 'ausgabe', datum: '2026-05-05', steuerjahr: 2026, kategorie: 'fachliteratur',
       betragCent: 2500, anteilProzent: 10000, steuerfrei: false, beschreibung: 'Beispiel Buch', belegVerweis: '',
     };
-    const [serie, id] = await Promise.all([erzeugeFaelligeBuchungen(u, nurA, '2026-06-30'), legeBuchungAn(u, eingabe, paar)]);
-    expect(serie.fehler).toHaveLength(1);
+    // Mitten in der Serien-Transaktion (vor dem Februar-Termin) eine Pause erzwingen, damit der
+    // gleichzeitige Speichervorgang ohne Sperre genau in diese Transaktion fiele.
+    const roh = u.db.runAsync.bind(u.db);
+    u.db.runAsync = async (sql, params) => {
+      if (sql.includes('INSERT INTO buchung') && params.includes('2026-02-01')) await new Promise((r) => setTimeout(r, 30));
+      return roh(sql, params);
+    };
+    const serie = erzeugeFaelligeBuchungen(u, paar, '2026-06-30');
+    await new Promise((r) => setTimeout(r, 5));
+    const [r, id] = await Promise.all([serie, legeBuchungAn(u, eingabe, paar)]);
+    expect(r.fehler).toHaveLength(1);
     expect(await ladeBuchung(u.db, id)).not.toBeNull();
+    // Die Serie ist komplett zurückgerollt: nur der Januar-Termin existiert.
+    expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).filter((x) => x.serieId).map((x) => x.datum)).toEqual(['2026-01-01']);
   });
 
   it('gleichzeitige Transaktionen (Objekt speichern und Serie anlegen) laufen nacheinander', async () => {

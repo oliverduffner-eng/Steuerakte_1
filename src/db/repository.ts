@@ -367,6 +367,18 @@ export async function fuegeBuchungEin(u: Umgebung, e: BuchungEingabe, serieId?: 
 export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe, h: Haushalt): Promise<void> {
   return exklusiv(u.db, async () => {
     await pruefeOderWirf(u.db, e, h);
+    const konflikt = await lese(
+      () =>
+        u.db.getFirstAsync<{ n: number }>(
+          `SELECT COUNT(*) AS n FROM buchung b JOIN buchung ich ON ich.id = ? AND ich.serie_id IS NOT NULL
+           WHERE b.serie_id = ich.serie_id AND b.datum = ? AND b.id <> ich.id`,
+          [id, e.datum],
+        ),
+      'Der Eintrag konnte nicht geprüft werden.',
+    );
+    if ((konflikt?.n ?? 0) > 0) {
+      throw new SpeicherFehler('An diesem Datum gibt es schon einen Eintrag derselben Serie (auch im Papierkorb). Bitte ein anderes Datum wählen.');
+    }
     await schreibe(
       u.db,
       `UPDATE buchung SET einkunftsart = ?, person = ?, objekt_id = ?, typ = ?, datum = ?, steuerjahr = ?, kategorie = ?,
