@@ -6,7 +6,7 @@ import { buchung, objekt, paar } from '../../domain/__tests__/hilfen';
 import { erstelleBericht, html } from '../bericht';
 import { erstelleExcel, excelBytes } from '../excel';
 import { paketInhalt, paketZip } from '../paket';
-import { summen, zeilenFuer } from '../tabelle';
+import { excelTag, summen, zeilenFuer } from '../tabelle';
 
 const lstb: Lohnsteuerbescheinigung = { id: 'l1', person: 'A', jahr: 2026, arbeitgeber: 'Beispiel GmbH', zeilen: { '3': 4500000, '4': 600000 } };
 const b1 = buchung({ id: 'x1', kategorie: 'arbeitsmittel', betragCent: 123450, anteilProzent: 5000, datum: '2026-04-15', beschreibung: 'Beispiel Laptop' });
@@ -16,15 +16,14 @@ const geloescht = buchung({ id: 'x4', betragCent: 50000, geloeschtAm: '2026-05-0
 const d = { buchungen: [b1, b2, b3, geloescht], lstb: [lstb], objekte: [objekt()] };
 
 describe('Excel (Abnahme: Beträge sind Zahlen)', () => {
-  const wb = XLSX.read(excelBytes(erstelleExcel(d, paar, 2026, ['arbeitnehmer'])), { type: 'array', cellDates: true, cellNF: true });
+  const wb = XLSX.read(excelBytes(erstelleExcel(d, paar, 2026, ['arbeitnehmer'])), { type: 'array', cellNF: true });
 
   it('hat Blätter je Einkunftsart, Lohnsteuer und Objekte', () => {
     expect(wb.SheetNames).toEqual(['Übersicht 2026', 'Arbeitnehmer', 'Vermietung', 'Lohnsteuer', 'Objekte']);
   });
   it('Beträge sind Zahlenzellen mit Euro-Format, Datum ist ein Datum', () => {
     const ws = wb.Sheets.Arbeitnehmer;
-    expect(ws.A2.t).toBe('d');
-    expect((ws.A2.v as Date).toISOString().slice(0, 10)).toBe('2026-04-15');
+    expect(ws.A2).toMatchObject({ t: 'n', v: 46127, z: 'dd.mm.yyyy' });
     expect(ws.H2).toMatchObject({ t: 'n', v: 1234.5 });
     expect(ws.I2).toMatchObject({ t: 'n', v: 50 });
     expect(ws.J2).toMatchObject({ t: 'n', v: 617.25 });
@@ -50,6 +49,11 @@ describe('Excel (Abnahme: Beträge sind Zahlen)', () => {
 });
 
 describe('Tabelle', () => {
+  it('Excel-Tageswerte (zeitzonenunabhängig)', () => {
+    expect(excelTag('1900-03-01')).toBe(61);
+    expect(excelTag('2026-04-15')).toBe(46127);
+    expect(excelTag('2024-02-29')).toBe(45351);
+  });
   it('summen nach Einnahmen und Ausgaben, angesetzter Betrag', () => {
     expect(summen(d.buchungen, 'arbeitnehmer', 2026)).toEqual({ einnahmenCent: 0, ausgabenCent: 61725, anzahl: 1 });
   });

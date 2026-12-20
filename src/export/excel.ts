@@ -10,7 +10,7 @@ const EURO_FORMAT = '#,##0.00 "€"';
 const DATUM_FORMAT = 'dd.mm.yyyy';
 
 function blatt(kopf: readonly string[], zeilen: Zelle[][], euroSpalten: number[], datumSpalten: number[] = [], breiten?: number[]): XLSX.WorkSheet {
-  const ws = XLSX.utils.aoa_to_sheet([[...kopf], ...zeilen], { cellDates: true });
+  const ws = XLSX.utils.aoa_to_sheet([[...kopf], ...zeilen]);
   for (let r = 1; r <= zeilen.length; r++) {
     for (const c of euroSpalten) {
       const z = ws[XLSX.utils.encode_cell({ r, c })];
@@ -18,7 +18,7 @@ function blatt(kopf: readonly string[], zeilen: Zelle[][], euroSpalten: number[]
     }
     for (const c of datumSpalten) {
       const z = ws[XLSX.utils.encode_cell({ r, c })];
-      if (z) z.z = DATUM_FORMAT;
+      if (z && z.t === 'n') z.z = DATUM_FORMAT;
     }
   }
   if (breiten) ws['!cols'] = breiten.map((wch) => ({ wch }));

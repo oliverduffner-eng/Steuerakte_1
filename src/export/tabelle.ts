@@ -23,7 +23,7 @@ export const SPALTEN = [
   'Objekt',
 ] as const;
 
-export type Zelle = string | number | Date;
+export type Zelle = string | number;
 
 export const BLATT_NAME: Record<Einkunftsart, string> = {
   arbeitnehmer: 'Arbeitnehmer',
@@ -38,12 +38,12 @@ export function euro(cent: number): number {
 }
 
 /**
- * Datum YYYY-MM-DD → Date um Mitternacht Ortszeit. SheetJS rechnet in Ortszeit um,
- * so ergibt sich in jeder Zeitzone ein glatter Excel-Tageswert ohne Uhrzeit.
+ * Datum YYYY-MM-DD → Excel-Tageswert (Tage seit 30.12.1899), unabhängig von der Zeitzone.
+ * Im Blatt bekommt die Zelle das Format TT.MM.JJJJ und ist damit ein echtes Datum.
  */
-export function alsDatum(iso: string): Date {
+export function excelTag(iso: string): number {
   const [j, m, t] = iso.split('-').map(Number);
-  return new Date(j, m - 1, t);
+  return (Date.UTC(j, m - 1, t) - Date.UTC(1899, 11, 30)) / 86_400_000;
 }
 
 export function zeilenFuer(
@@ -56,7 +56,7 @@ export function zeilenFuer(
   return sortiereBuchungen(buchungen.filter((b) => !b.geloeschtAm && b.einkunftsart === einkunftsart && b.steuerjahr === jahr))
     .reverse()
     .map((b) => [
-      alsDatum(b.datum),
+      excelTag(b.datum),
       b.steuerjahr,
       personName(h, b.person),
       b.typ === 'einnahme' ? 'Einnahme' : 'Ausgabe',

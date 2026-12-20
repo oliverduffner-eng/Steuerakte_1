@@ -83,7 +83,7 @@ export default function BelegSeite() {
   if (!beleg) return <View style={{ flex: 1, padding: 16, backgroundColor: f.paper }}>{meldung ? <Meldung text={meldung.text} /> : null}</View>;
   const aktiveBuchungen = buchungen.filter((b) => !b.geloeschtAm);
   const fristen = [...new Set(aktiveBuchungen.map((b) => aufbewahrung(b).text))];
-  if (beleg.aufbewahrenBis) fristen.push(`Ein gelöschter Eintrag zu diesem Beleg verlangt die Aufbewahrung bis ${formatDeutschesDatum(beleg.aufbewahrenBis)}.`);
+  if (beleg.aufbewahrenBis && beleg.aufbewahrenBis >= heuteIso()) fristen.push(`Ein gelöschter Eintrag zu diesem Beleg verlangt die Aufbewahrung bis ${formatDeutschesDatum(beleg.aufbewahrenBis)}.`);
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: f.paper }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }}>

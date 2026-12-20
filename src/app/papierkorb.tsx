@@ -92,7 +92,7 @@ export default function Papierkorb() {
               <Meldung
                 text={`Endgültig löschen? Das lässt sich nicht rückgängig machen.${
                   fristLaeuft(aufbewahrung(b).bis, heuteIso()) ? ` Achtung: ${aufbewahrung(b).text}` : ''
-                }${b.belegAnzahl ? ' Die Belege werden nicht gelöscht: Belege ohne weiteren Eintrag liegen danach im Eingangskorb, die Aufbewahrungsfrist bleibt am Beleg vermerkt.' : ''}`}
+                }${b.belegAnzahl ? ' Die Belege werden nicht gelöscht: Belege ohne weiteren Eintrag liegen danach im Eingangskorb (oder bleiben im Papierkorb, wenn sie mit gelöscht wurden), die Aufbewahrungsfrist bleibt am Beleg vermerkt.' : ''}`}
               />
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Knopf titel="Abbrechen" art="sekundaer" onPress={() => setBestaetigen(null)} style={{ flex: 1 }} />
