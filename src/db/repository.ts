@@ -243,6 +243,8 @@ interface BuchungZeile {
   wirtschaftsgut_id: string | null;
   serie_id: string | null;
   zu_freibetrag: Buchung['zuFreibetrag'] | null;
+  jaehrlich_ueblich: number;
+  rechner: Buchung['rechner'] | null;
   beschreibung: string;
   beleg_verweis: string;
   erstellt_am: string;
@@ -269,6 +271,8 @@ function zuBuchung(z: BuchungZeile): Buchung {
     wirtschaftsgutId: z.wirtschaftsgut_id ?? undefined,
     serieId: z.serie_id ?? undefined,
     zuFreibetrag: z.zu_freibetrag ?? undefined,
+    jaehrlichUeblich: z.jaehrlich_ueblich === 1 ? true : undefined,
+    rechner: z.rechner ?? undefined,
     beschreibung: z.beschreibung,
     belegVerweis: z.beleg_verweis,
     erstelltAm: z.erstellt_am,
@@ -375,15 +379,25 @@ async function aendereBelege(db: Db, buchungId: string, a: BelegAenderung): Prom
   await verknuepfeBelege(db, buchungId, a.dazu.filter((b) => !a.weg.includes(b)));
 }
 
+/** „Jährlich üblich“ gilt nur für Erhaltungsaufwand bei Vermietung (15-%-Prüfung). */
+function nurErhaltung(e: BuchungEingabe): boolean {
+  return !!e.jaehrlichUeblich && e.einkunftsart === 'vuv' && e.kategorie === 'erhaltung';
+}
+
 /** Schreibt eine bereits geprüfte Eingabe. `serieId` nur für Buchungen aus einer Serie. */
-export async function fuegeBuchungEin(u: Umgebung, e: BuchungEingabe, serieId?: string): Promise<string> {
+export async function fuegeBuchungEin(
+  u: Umgebung,
+  e: BuchungEingabe,
+  serieId?: string,
+  herkunft?: { rechner: NonNullable<Buchung['rechner']>; wirtschaftsgutId?: string },
+): Promise<string> {
   const id = u.neueId();
   const jetzt = u.jetzt();
   await schreibe(
     u.db,
     `INSERT INTO buchung (id, einkunftsart, person, objekt_id, typ, datum, steuerjahr, kategorie, betrag_cent, anteil_prozent,
-       steuerfrei, zu_freibetrag, serie_id, beschreibung, beleg_verweis, erstellt_am, geaendert_am)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       steuerfrei, zu_freibetrag, jaehrlich_ueblich, rechner, wirtschaftsgut_id, serie_id, beschreibung, beleg_verweis, erstellt_am, geaendert_am)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       e.einkunftsart,
@@ -397,6 +411,9 @@ export async function fuegeBuchungEin(u: Umgebung, e: BuchungEingabe, serieId?: 
       e.anteilProzent,
       e.steuerfrei ? 1 : 0,
       e.zuFreibetrag ?? null,
+      nurErhaltung(e) ? 1 : 0,
+      herkunft?.rechner ?? null,
+      herkunft?.wirtschaftsgutId ?? null,
       serieId ?? null,
       e.beschreibung.trim(),
       e.belegVerweis.trim(),
@@ -431,7 +448,7 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
         await schreibe(
           u.db,
           `UPDATE buchung SET einkunftsart = ?, person = ?, objekt_id = ?, typ = ?, datum = ?, steuerjahr = ?, kategorie = ?,
-             betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?
+             betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, jaehrlich_ueblich = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?
            WHERE id = ? AND geloescht_am IS NULL`,
           [
             e.einkunftsart,
@@ -445,6 +462,7 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
             e.anteilProzent,
             e.steuerfrei ? 1 : 0,
             e.zuFreibetrag ?? null,
+            nurErhaltung(e) ? 1 : 0,
             e.beschreibung.trim(),
             e.belegVerweis.trim(),
             u.jetzt(),
@@ -572,6 +590,7 @@ export function duplikatVorlage(b: Buchung): BuchungEingabe {
     anteilProzent: b.anteilProzent,
     steuerfrei: b.steuerfrei,
     zuFreibetrag: b.zuFreibetrag,
+    jaehrlichUeblich: b.jaehrlichUeblich,
     beschreibung: b.beschreibung,
     belegVerweis: b.belegVerweis,
   };

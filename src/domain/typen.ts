@@ -45,6 +45,8 @@ export interface Haushalt {
   personen: Person[];
 }
 
+export type Rechner = 'wochenmuster_fahrt' | 'wochenmuster_homeoffice' | 'afa_gebaeude' | 'afa_anlage';
+
 export interface Buchung {
   id: string;
   einkunftsart: Einkunftsart;
@@ -63,6 +65,10 @@ export interface Buchung {
   serieId?: string;
   /** Nur §18-Ausgaben: gehört zu steuerfreien Einnahmen nach § 3 Nr. 26 / 26a */
   zuFreibetrag?: 'uebungsleiter' | 'ehrenamt';
+  /** Nur VuV-Erhaltungsaufwand: jährlich übliche Arbeiten, zählen nicht zur 15-%-Grenze (§ 6 Abs. 1 Nr. 1a Satz 2 EStG) */
+  jaehrlichUeblich?: boolean;
+  /** Gesetzt, wenn ein Rechner den Eintrag erzeugt hat (Wochenmuster, AfA) */
+  rechner?: Rechner;
   beschreibung: string;
   belegVerweis: string;
   erstelltAm: string;
@@ -83,6 +89,7 @@ export type BuchungEingabe = Pick<
   | 'kategorie'
   | 'objektId'
   | 'zuFreibetrag'
+  | 'jaehrlichUeblich'
   | 'betragCent'
   | 'anteilProzent'
   | 'steuerfrei'

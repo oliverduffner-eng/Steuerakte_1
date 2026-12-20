@@ -6,9 +6,11 @@
  * - "entwurf": aus einem Gesetzentwurf, noch nicht verkündet
  * - "ungeprueft": noch nicht von Oli bestätigt
  *
- * Phase 1 braucht Arbeitnehmer-Pauschbetrag, Entfernungs- und Homeoffice-Pauschale
- * (Rechenhilfe im Formular). Die übrigen Werte aus SPEC 8.1 kommen in Phase 4.
+ * Alle Werte aus SPEC 8.1 (Phase 4). Werte, die nicht in SPEC 8.1 stehen, haben den
+ * Status "ungeprueft" und sind mit TODO Oli prüfen markiert.
  */
+
+import { formatEuro, formatProzent } from './geld';
 
 export type WertStatus = 'ungeprueft' | 'entwurf' | 'geprueft';
 
@@ -56,13 +58,41 @@ export interface Kleinunternehmergrenzen {
   laufendCent: number;
 }
 
-interface WerteJeJahr {
+export interface SatzMitHoechstbetrag {
+  /** Hundertstel-Prozent (2000 = 20 %) */
+  satzProzent: number;
+  hoechstbetragCent: number;
+}
+
+export interface EinzelZusammen {
+  einzelCent: number;
+  zusammenCent: number;
+}
+
+export interface WerteJeJahr {
   arbeitnehmerPauschbetragCent: Jahreswert<number>;
   uebungsleiterFreibetragCent: Jahreswert<number>;
   ehrenamtspauschaleCent: Jahreswert<number>;
   kleinunternehmer: Jahreswert<Kleinunternehmergrenzen>;
   entfernungspauschale: Jahreswert<Entfernungspauschale>;
   homeofficePauschale: Jahreswert<HomeofficePauschale>;
+  kontofuehrungCent: Jahreswert<number>;
+  /** GWG-Grenze netto; brutto = netto × 1,19 für Arbeitnehmer und Kleinunternehmer */
+  gwgGrenzeNettoCent: Jahreswert<number>;
+  verpflegung: Jahreswert<{ ueber8hCent: number; tag24hCent: number }>;
+  /** Telefon/Internet ohne Einzelnachweis: Anteil und Monatshöchstbetrag */
+  telefonPauschal: Jahreswert<{ anteilProzent: number; hoechstJeMonatCent: number }>;
+  grundfreibetragCent: Jahreswert<number>;
+  /** Soli-Freigrenze (Einzelveranlagung, auf die Einkommensteuer bezogen); null = noch offen */
+  soliFreigrenzeCent: Jahreswert<number | null>;
+  sonderausgabenPauschbetrag: Jahreswert<EinzelZusammen>;
+  handwerker35a: Jahreswert<SatzMitHoechstbetrag>;
+  haushaltsnah35a: Jahreswert<SatzMitHoechstbetrag>;
+  kinderbetreuung: Jahreswert<SatzMitHoechstbetrag>;
+  sparerPauschbetrag: Jahreswert<EinzelZusammen>;
+  altersvorsorgeHoechstbetrag10aCent: Jahreswert<number>;
+  /** Altersvorsorgedepot (ab 2027): null = gibt es in dem Jahr nicht */
+  altersvorsorgedepot: Jahreswert<{ text: string } | null>;
 }
 
 const ANPB_QUELLE = '§ 9a Satz 1 Nr. 1 Buchst. a EStG';
@@ -92,8 +122,44 @@ const g = <T>(wert: T, quelle: string): Jahreswert<T> => ({ wert, status: 'gepru
 const KU_ALT = g({ vorjahrCent: 2200000, laufendCent: 5000000 }, KU_QUELLE);
 const KU_NEU = g({ vorjahrCent: 2500000, laufendCent: 10000000 }, KU_QUELLE);
 
+const ENTWURF_2027 = 'Einkommensteuerreformgesetz 2027, Regierungsentwurf (1. Lesung 08.10.2026), noch nicht verkündet';
+const e = <T>(wert: T): Jahreswert<T> => ({ wert, status: 'entwurf', quelle: ENTWURF_2027 });
+
+/** Weitere Werte aus SPEC 8.1 (von Oli bestätigt am 19.12.2026). */
+function weitere(jahr: Steuerjahr): Omit<WerteJeJahr, 'arbeitnehmerPauschbetragCent' | 'uebungsleiterFreibetragCent' | 'ehrenamtspauschaleCent' | 'kleinunternehmer' | 'entfernungspauschale' | 'homeofficePauschale'> {
+  const sp = '§ 10c EStG';
+  return {
+    kontofuehrungCent: g(1600, 'Verwaltungspraxis (pauschal ohne Nachweis); SPEC 8.1'),
+    gwgGrenzeNettoCent: g(80000, '§ 6 Abs. 2 Satz 1 EStG; SPEC 8.1'),
+    verpflegung: g({ ueber8hCent: 1400, tag24hCent: 2800 }, '§ 9 Abs. 4a Satz 3 EStG; SPEC 8.1'),
+    // TODO Oli prüfen: steht nicht in SPEC 8.1 (dort nur im Rechner 8.3 als [Oli prüfen])
+    telefonPauschal: { wert: { anteilProzent: 2000, hoechstJeMonatCent: 2000 }, status: 'ungeprueft', quelle: 'R 3.50 Abs. 2 Satz 4 LStR, H 9.1 LStH (Verwaltungspraxis)' },
+    grundfreibetragCent:
+      jahr === 2027 ? e(1256400) : g({ 2023: 1090800, 2024: 1178400, 2025: 1209600, 2026: 1234800 }[jahr], '§ 32a Abs. 1 Satz 2 Nr. 1 EStG; SPEC 8.1'),
+    soliFreigrenzeCent:
+      jahr === 2027
+        ? { wert: null, status: 'ungeprueft', quelle: 'Noch offen, wird eingetragen, sobald sie feststeht (Oli, 19.12.2026)' }
+        : g({ 2023: 1754300, 2024: 1813000, 2025: 1995000, 2026: 2035000 }[jahr], '§ 3 Abs. 3 SolZG 1995; SPEC 8.1'),
+    sonderausgabenPauschbetrag: g({ einzelCent: 3600, zusammenCent: 7200 }, `${sp}; SPEC 8.1`),
+    handwerker35a: jahr === 2027 ? e({ satzProzent: 1500, hoechstbetragCent: 90000 }) : g({ satzProzent: 2000, hoechstbetragCent: 120000 }, '§ 35a Abs. 3 EStG; SPEC 8.1'),
+    haushaltsnah35a:
+      jahr === 2027
+        ? { wert: { satzProzent: 2000, hoechstbetragCent: 400000 }, status: 'ungeprueft', quelle: '§ 35a Abs. 2 EStG; für 2027 laut SPEC 8.1 offen, vorläufig Wert 2026' }
+        : g({ satzProzent: 2000, hoechstbetragCent: 400000 }, '§ 35a Abs. 2 EStG; SPEC 8.1'),
+    kinderbetreuung:
+      jahr <= 2024 ? g({ satzProzent: 6667, hoechstbetragCent: 400000 }, '§ 10 Abs. 1 Nr. 5 EStG a. F.; SPEC 8.1') : g({ satzProzent: 8000, hoechstbetragCent: 480000 }, '§ 10 Abs. 1 Nr. 5 EStG i. d. F. JStG 2024; SPEC 8.1'),
+    sparerPauschbetrag: g({ einzelCent: 100000, zusammenCent: 200000 }, '§ 20 Abs. 9 EStG; SPEC 8.1'),
+    altersvorsorgeHoechstbetrag10aCent: jahr === 2027 ? g(234000, '§ 10a EStG i. d. F. Altersvorsorgereformgesetz; SPEC 8.1') : g(210000, '§ 10a Abs. 1 EStG; SPEC 8.1'),
+    altersvorsorgedepot:
+      jahr === 2027
+        ? g({ text: 'Zulage 50 % auf die ersten 360 €, 25 % auf weitere 1.440 €, höchstens 540 €; Kinderzulage bis 300 €' }, 'Altersvorsorgereformgesetz; SPEC 8.1')
+        : g(null, 'Altersvorsorgedepot erst ab 2027'),
+  };
+}
+
 const WERTE: Record<Steuerjahr, WerteJeJahr> = {
   2023: {
+    ...weitere(2023),
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: `${ANPB_QUELLE} i. d. F. JStG 2022` },
     entfernungspauschale: EP_STAFFEL,
     homeofficePauschale: HO,
@@ -102,6 +168,7 @@ const WERTE: Record<Steuerjahr, WerteJeJahr> = {
     kleinunternehmer: KU_ALT,
   },
   2024: {
+    ...weitere(2024),
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: ANPB_QUELLE },
     entfernungspauschale: EP_STAFFEL,
     homeofficePauschale: HO,
@@ -110,6 +177,7 @@ const WERTE: Record<Steuerjahr, WerteJeJahr> = {
     kleinunternehmer: KU_ALT,
   },
   2025: {
+    ...weitere(2025),
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: ANPB_QUELLE },
     entfernungspauschale: EP_STAFFEL,
     homeofficePauschale: HO,
@@ -118,6 +186,7 @@ const WERTE: Record<Steuerjahr, WerteJeJahr> = {
     kleinunternehmer: KU_NEU,
   },
   2026: {
+    ...weitere(2026),
     arbeitnehmerPauschbetragCent: { wert: 123000, status: 'geprueft', quelle: ANPB_QUELLE },
     entfernungspauschale: EP_EINHEITLICH,
     homeofficePauschale: HO,
@@ -126,10 +195,11 @@ const WERTE: Record<Steuerjahr, WerteJeJahr> = {
     kleinunternehmer: KU_NEU,
   },
   2027: {
+    ...weitere(2027),
     arbeitnehmerPauschbetragCent: {
       wert: 143000,
       status: 'entwurf',
-      quelle: 'Einkommensteuerreformgesetz 2027, Regierungsentwurf (1. Lesung 08.10.2026), noch nicht verkündet',
+      quelle: ENTWURF_2027,
     },
     entfernungspauschale: EP_EINHEITLICH,
     homeofficePauschale: HO,
@@ -155,4 +225,45 @@ export function statusText(status: WertStatus): string | null {
     case 'ungeprueft':
       return 'Wert noch nicht geprüft';
   }
+}
+
+export interface WertZeile {
+  titel: string;
+  text: string;
+  status: WertStatus;
+  quelle: string;
+}
+
+/** Alle Jahreswerte eines Jahres als lesbare Zeilen (Ansicht „Jahreswerte“, SPEC 8). */
+export function jahreswerteAnzeige(jahr: number): WertZeile[] {
+  const w = jahreswerte(jahr);
+  // Ganze Euro ohne ",00" (lesbarer), sonst mit Cent
+  const eur = (cent: number) => (cent % 100 === 0 ? formatEuro(cent).replace(',00 €', ' €') : formatEuro(cent));
+  const pz = formatProzent;
+  const z = <T>(titel: string, j: Jahreswert<T>, f: (x: T) => string): WertZeile => ({ titel, text: f(j.wert), status: j.status, quelle: j.quelle });
+  return [
+    z('Arbeitnehmer-Pauschbetrag', w.arbeitnehmerPauschbetragCent, eur),
+    z('Entfernungspauschale', w.entfernungspauschale, (x) =>
+      x.bis20KmCent === x.ab21KmCent
+        ? `${eur(x.bis20KmCent)} je km ab dem 1. km; ohne eigenen Pkw höchstens ${eur(x.hoechstbetragOhnePkwCent)}`
+        : `${eur(x.bis20KmCent)} bis 20 km, ${eur(x.ab21KmCent)} ab dem 21. km; ohne eigenen Pkw höchstens ${eur(x.hoechstbetragOhnePkwCent)}`,
+    ),
+    z('Homeoffice-Pauschale', w.homeofficePauschale, (x) => `${eur(x.jeTagCent)} je Tag, höchstens ${eur(x.hoechstbetragCent)}`),
+    z('Kontoführung (pauschal)', w.kontofuehrungCent, eur),
+    z('GWG-Grenze', w.gwgGrenzeNettoCent, (x) => `${eur(x)} netto (${eur(Math.round((x * 119) / 100))} brutto)`),
+    z('Verpflegung', w.verpflegung, (x) => `über 8 Stunden und An-/Abreisetag ${eur(x.ueber8hCent)}, 24 Stunden ${eur(x.tag24hCent)}`),
+    z('Telefon/Internet ohne Nachweis', w.telefonPauschal, (x) => `${pz(x.anteilProzent)} der Rechnung, höchstens ${eur(x.hoechstJeMonatCent)} je Monat`),
+    z('Übungsleiterfreibetrag', w.uebungsleiterFreibetragCent, eur),
+    z('Ehrenamtspauschale', w.ehrenamtspauschaleCent, eur),
+    z('Kleinunternehmergrenzen', w.kleinunternehmer, (x) => `Vorjahr ${eur(x.vorjahrCent)}, laufendes Jahr ${eur(x.laufendCent)}`),
+    z('Grundfreibetrag', w.grundfreibetragCent, eur),
+    z('Soli-Freigrenze (Einzel)', w.soliFreigrenzeCent, (x) => (x === null ? 'noch offen' : `${eur(x)} Einkommensteuer`)),
+    z('Sonderausgaben-Pauschbetrag', w.sonderausgabenPauschbetrag, (x) => `${eur(x.einzelCent)} / ${eur(x.zusammenCent)} (zusammen)`),
+    z('§ 35a Handwerker', w.handwerker35a, (x) => `${pz(x.satzProzent)}, höchstens ${eur(x.hoechstbetragCent)}`),
+    z('§ 35a haushaltsnahe Dienstleistungen', w.haushaltsnah35a, (x) => `${pz(x.satzProzent)}, höchstens ${eur(x.hoechstbetragCent)}`),
+    z('Kinderbetreuung', w.kinderbetreuung, (x) => `${pz(x.satzProzent)} der Kosten, höchstens ${eur(x.hoechstbetragCent)} je Kind`),
+    z('Sparer-Pauschbetrag', w.sparerPauschbetrag, (x) => `${eur(x.einzelCent)} / ${eur(x.zusammenCent)} (zusammen)`),
+    z('Altersvorsorge § 10a Höchstbetrag', w.altersvorsorgeHoechstbetrag10aCent, eur),
+    z('Altersvorsorgedepot', w.altersvorsorgedepot, (x) => (x === null ? 'gibt es erst ab 2027' : x.text)),
+  ];
 }

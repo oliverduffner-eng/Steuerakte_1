@@ -186,6 +186,73 @@ CREATE INDEX buchung_beleg_beleg ON buchung_beleg (beleg_id);
 CREATE INDEX beleg_datei_beleg ON beleg_datei (beleg_id);
 `,
   },
+  {
+    nummer: 4,
+    beschreibung: 'Vorauszahlungen, Wochenmuster, Abwesenheiten, Anlagenverzeichnis, Rechner-Einträge',
+    sql: `
+ALTER TABLE buchung ADD COLUMN rechner TEXT CHECK (rechner IS NULL OR rechner IN ('wochenmuster_fahrt', 'wochenmuster_homeoffice', 'afa_gebaeude', 'afa_anlage'));
+ALTER TABLE buchung ADD COLUMN jaehrlich_ueblich INTEGER NOT NULL DEFAULT 0 CHECK (jaehrlich_ueblich IN (0, 1));
+
+CREATE TABLE vorauszahlung (
+  jahr INTEGER NOT NULL,
+  quartal INTEGER NOT NULL CHECK (quartal BETWEEN 1 AND 4),
+  person TEXT NOT NULL CHECK (person IN ('A', 'B', 'gemeinsam')),
+  est_cent INTEGER NOT NULL DEFAULT 0 CHECK (est_cent >= 0),
+  soli_cent INTEGER NOT NULL DEFAULT 0 CHECK (soli_cent >= 0),
+  kist_cent INTEGER NOT NULL DEFAULT 0 CHECK (kist_cent >= 0),
+  PRIMARY KEY (jahr, quartal, person)
+);
+
+CREATE TABLE wochenmuster (
+  id TEXT PRIMARY KEY,
+  person TEXT NOT NULL CHECK (person IN ('A', 'B')),
+  gueltig_ab TEXT NOT NULL,
+  gueltig_bis TEXT,
+  -- sieben Zeichen Mo–So: B = Büro, H = Homeoffice, F = frei
+  tage TEXT NOT NULL CHECK (length(tage) = 7 AND tage NOT GLOB '*[^BHF]*'),
+  entfernung_km INTEGER NOT NULL CHECK (entfernung_km >= 0),
+  kein_anderer_arbeitsplatz INTEGER NOT NULL DEFAULT 0 CHECK (kein_anderer_arbeitsplatz IN (0, 1)),
+  eigener_pkw INTEGER NOT NULL DEFAULT 1 CHECK (eigener_pkw IN (0, 1)),
+  erstellt_am TEXT NOT NULL,
+  geaendert_am TEXT NOT NULL
+);
+
+CREATE TABLE abwesenheit (
+  id TEXT PRIMARY KEY,
+  person TEXT NOT NULL CHECK (person IN ('A', 'B')),
+  von TEXT NOT NULL,
+  bis TEXT NOT NULL,
+  art TEXT NOT NULL CHECK (art IN ('urlaub', 'krank', 'sonstiges')),
+  CHECK (von <= bis)
+);
+
+CREATE TABLE tag_ausnahme (
+  person TEXT NOT NULL CHECK (person IN ('A', 'B')),
+  datum TEXT NOT NULL,
+  art TEXT NOT NULL CHECK (art IN ('B', 'H', 'F')),
+  PRIMARY KEY (person, datum)
+);
+
+CREATE TABLE wirtschaftsgut (
+  id TEXT PRIMARY KEY,
+  einkunftsart TEXT NOT NULL CHECK (einkunftsart IN ('arbeitnehmer', 'par18')),
+  person TEXT NOT NULL CHECK (person IN ('A', 'B')),
+  bezeichnung TEXT NOT NULL,
+  art TEXT NOT NULL,
+  anschaffungsdatum TEXT NOT NULL,
+  kosten_cent INTEGER NOT NULL CHECK (kosten_cent > 0),
+  anteil_prozent INTEGER NOT NULL CHECK (anteil_prozent BETWEEN 1 AND 10000),
+  nutzungsdauer_jahre INTEGER NOT NULL CHECK (nutzungsdauer_jahre BETWEEN 1 AND 50),
+  begruendung TEXT NOT NULL DEFAULT '',
+  ausgeschieden_am TEXT,
+  erstellt_am TEXT NOT NULL,
+  geaendert_am TEXT NOT NULL
+);
+
+CREATE INDEX buchung_rechner ON buchung (rechner, steuerjahr);
+CREATE INDEX buchung_wirtschaftsgut ON buchung (wirtschaftsgut_id);
+`,
+  },
 ];
 
 export async function aktuelleVersion(db: Db): Promise<number> {
