@@ -1,0 +1,387 @@
+/**
+ * Wiederverwendbare Bausteine im Aktenordner-Look (SPEC.md, Abschnitt 12).
+ * Alle Bedienelemente haben eine Beschriftung für VoiceOver/TalkBack und
+ * mindestens 44 × 44 pt Tippfläche. Schriftgrößen skalieren mit der
+ * Systemeinstellung.
+ */
+import Feather from '@expo/vector-icons/Feather';
+import React from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type StyleProp,
+  type TextInputProps,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
+import { SCHRIFT, TIPPFLAECHE, useFarben } from './theme';
+
+/* ---------- Text ---------- */
+
+type TextArt = 'titel' | 'ueberschrift' | 'text' | 'textFett' | 'klein' | 'zahl' | 'zahlGross';
+
+export function T({
+  art = 'text',
+  farbe,
+  style,
+  children,
+  ...rest
+}: {
+  art?: TextArt;
+  farbe?: string;
+  style?: StyleProp<TextStyle>;
+  children: React.ReactNode;
+} & Omit<React.ComponentProps<typeof Text>, 'style'>) {
+  const f = useFarben();
+  const basis: Record<TextArt, TextStyle> = {
+    titel: { fontFamily: SCHRIFT.titel, fontSize: 26, lineHeight: 32 },
+    ueberschrift: { fontFamily: SCHRIFT.titel, fontSize: 19, lineHeight: 25 },
+    text: { fontFamily: SCHRIFT.text, fontSize: 16, lineHeight: 22 },
+    textFett: { fontFamily: SCHRIFT.textFett, fontSize: 16, lineHeight: 22 },
+    klein: { fontFamily: SCHRIFT.text, fontSize: 13, lineHeight: 18, color: f.inkSoft },
+    zahl: { fontFamily: SCHRIFT.zahl, fontSize: 16, lineHeight: 22, fontVariant: ['tabular-nums'] },
+    zahlGross: { fontFamily: SCHRIFT.zahl, fontSize: 24, lineHeight: 30, fontVariant: ['tabular-nums'] },
+  };
+  return (
+    <Text style={[{ color: f.ink }, basis[art], farbe ? { color: farbe } : null, style]} {...rest}>
+      {children}
+    </Text>
+  );
+}
+
+/* ---------- Knöpfe ---------- */
+
+export function Knopf({
+  titel,
+  onPress,
+  art = 'primaer',
+  farbe,
+  symbol,
+  deaktiviert,
+  beschaeftigt,
+  style,
+  hinweis,
+}: {
+  titel: string;
+  onPress: () => void;
+  art?: 'primaer' | 'sekundaer' | 'gefahr' | 'leise';
+  farbe?: string;
+  symbol?: React.ComponentProps<typeof Feather>['name'];
+  deaktiviert?: boolean;
+  beschaeftigt?: boolean;
+  style?: StyleProp<ViewStyle>;
+  hinweis?: string;
+}) {
+  const f = useFarben();
+  const grund = art === 'gefahr' ? f.seal : (farbe ?? f.ink);
+  const gefuellt = art === 'primaer' || art === 'gefahr';
+  const textFarbe = gefuellt ? f.aufAkzent : grund;
+  const aus = deaktiviert || beschaeftigt;
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={aus}
+      accessibilityRole="button"
+      accessibilityLabel={titel}
+      accessibilityHint={hinweis}
+      accessibilityState={{ disabled: !!aus, busy: !!beschaeftigt }}
+      style={({ pressed }) => [
+        stile.knopf,
+        {
+          backgroundColor: gefuellt ? grund : 'transparent',
+          borderColor: art === 'leise' ? 'transparent' : grund,
+          opacity: aus ? 0.5 : pressed ? 0.75 : 1,
+        },
+        style,
+      ]}
+    >
+      {beschaeftigt ? (
+        <ActivityIndicator color={textFarbe} />
+      ) : (
+        <View style={stile.knopfInhalt}>
+          {symbol ? <Feather name={symbol} size={18} color={textFarbe} /> : null}
+          <T art="textFett" farbe={textFarbe}>
+            {titel}
+          </T>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+export function SymbolKnopf({
+  symbol,
+  beschriftung,
+  onPress,
+  farbe,
+}: {
+  symbol: React.ComponentProps<typeof Feather>['name'];
+  beschriftung: string;
+  onPress: () => void;
+  farbe?: string;
+}) {
+  const f = useFarben();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={beschriftung}
+      hitSlop={4}
+      style={({ pressed }) => [stile.symbolKnopf, { opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Feather name={symbol} size={22} color={farbe ?? f.ink} />
+    </Pressable>
+  );
+}
+
+/* ---------- Flächen ---------- */
+
+export function Karte({
+  children,
+  style,
+  akzentFarbe,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  akzentFarbe?: string;
+}) {
+  const f = useFarben();
+  return (
+    <View
+      style={[
+        stile.karte,
+        { backgroundColor: f.paperRaised, borderColor: f.hairline },
+        akzentFarbe ? { borderLeftWidth: 4, borderLeftColor: akzentFarbe } : null,
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
+}
+
+export function Trennlinie() {
+  const f = useFarben();
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: f.hairline, marginVertical: 8 }} />;
+}
+
+/* ---------- Eingaben ---------- */
+
+export function Feld({
+  label,
+  fehler,
+  hinweis,
+  style,
+  ...input
+}: {
+  label: string;
+  fehler?: string;
+  hinweis?: string;
+  style?: StyleProp<ViewStyle>;
+} & TextInputProps) {
+  const f = useFarben();
+  return (
+    <View style={[{ gap: 4 }, style]}>
+      <T art="textFett">{label}</T>
+      <TextInput
+        accessibilityLabel={label}
+        accessibilityHint={fehler ?? hinweis}
+        placeholderTextColor={f.inkSoft}
+        style={[
+          stile.eingabe,
+          {
+            color: f.ink,
+            backgroundColor: f.paperRaised,
+            borderColor: fehler ? f.seal : f.hairline,
+          },
+          input.multiline ? { minHeight: 72, textAlignVertical: 'top' } : null,
+        ]}
+        {...input}
+      />
+      {fehler ? (
+        <T art="klein" farbe={f.seal} accessibilityLiveRegion="polite">
+          {fehler}
+        </T>
+      ) : hinweis ? (
+        <T art="klein">{hinweis}</T>
+      ) : null}
+    </View>
+  );
+}
+
+/** Auswahl aus wenigen Möglichkeiten (z. B. Person, Veranlagung). */
+export function Segment<W extends string>({
+  label,
+  optionen,
+  wert,
+  onChange,
+  farbe,
+  fehler,
+}: {
+  label?: string;
+  optionen: { wert: W; titel: string }[];
+  wert: W;
+  onChange: (w: W) => void;
+  farbe?: string;
+  fehler?: string;
+}) {
+  const f = useFarben();
+  const akz = farbe ?? f.ink;
+  return (
+    <View style={{ gap: 4 }}>
+      {label ? <T art="textFett">{label}</T> : null}
+      <View style={stile.segment} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {optionen.map((o) => {
+          const aktiv = o.wert === wert;
+          return (
+            <Pressable
+              key={o.wert}
+              onPress={() => onChange(o.wert)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: aktiv, checked: aktiv }}
+              accessibilityLabel={o.titel}
+              style={[
+                stile.segmentTeil,
+                {
+                  borderColor: aktiv ? akz : f.hairline,
+                  backgroundColor: aktiv ? akz : f.paperRaised,
+                },
+              ]}
+            >
+              <T art="textFett" farbe={aktiv ? f.aufAkzent : f.ink} style={{ textAlign: 'center' }}>
+                {o.titel}
+              </T>
+            </Pressable>
+          );
+        })}
+      </View>
+      {fehler ? <T art="klein" farbe={f.seal}>{fehler}</T> : null}
+    </View>
+  );
+}
+
+export function Schalter({
+  titel,
+  wert,
+  onChange,
+  hinweis,
+}: {
+  titel: string;
+  wert: boolean;
+  onChange: (w: boolean) => void;
+  hinweis?: string;
+}) {
+  const f = useFarben();
+  return (
+    <Pressable
+      onPress={() => onChange(!wert)}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: wert }}
+      accessibilityLabel={titel}
+      accessibilityHint={hinweis}
+      style={stile.schalter}
+    >
+      <View style={[stile.haken, { borderColor: f.ink, backgroundColor: wert ? f.ink : 'transparent' }]}>
+        {wert ? <Feather name="check" size={18} color={f.paper} /> : null}
+      </View>
+      <View style={{ flex: 1 }}>
+        <T>{titel}</T>
+        {hinweis ? <T art="klein">{hinweis}</T> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+/* ---------- Stempel und Hinweise ---------- */
+
+/** Stempel „erfasst“ (leicht schräg, Siegelrot). */
+export function Stempel() {
+  const f = useFarben();
+  return (
+    <View
+      style={[stile.stempel, { borderColor: f.seal }]}
+      accessible
+      accessibilityLabel="Beleg erfasst"
+    >
+      <T art="klein" farbe={f.seal} style={{ fontFamily: SCHRIFT.textFett, letterSpacing: 1 }}>
+        ERFASST
+      </T>
+    </View>
+  );
+}
+
+/** Pflichthinweis (CLAUDE.md, Grenzen). */
+export function KeineBeratung() {
+  return (
+    <T art="klein" style={{ fontStyle: 'italic' }}>
+      Die Steuerakte ist eine Organisationshilfe, keine Steuerberatung und keine amtliche Berechnung.
+    </T>
+  );
+}
+
+export function Meldung({ text, art = 'fehler' }: { text: string; art?: 'fehler' | 'info' }) {
+  const f = useFarben();
+  const farbe = art === 'fehler' ? f.seal : f.inkSoft;
+  return (
+    <View
+      style={[stile.meldung, { borderColor: farbe, backgroundColor: f.paperRaised }]}
+      accessibilityLiveRegion="assertive"
+      accessibilityRole={art === 'fehler' ? 'alert' : undefined}
+    >
+      <Feather name={art === 'fehler' ? 'alert-triangle' : 'info'} size={18} color={farbe} />
+      <T style={{ flex: 1 }} farbe={art === 'fehler' ? f.seal : f.ink}>
+        {text}
+      </T>
+    </View>
+  );
+}
+
+const stile = StyleSheet.create({
+  knopf: {
+    minHeight: TIPPFLAECHE,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  knopfInhalt: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  symbolKnopf: { minWidth: TIPPFLAECHE, minHeight: TIPPFLAECHE, alignItems: 'center', justifyContent: 'center' },
+  karte: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 4, padding: 16, gap: 8 },
+  eingabe: {
+    minHeight: TIPPFLAECHE,
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontFamily: SCHRIFT.text,
+    fontSize: 17,
+  },
+  segment: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  segmentTeil: {
+    flexGrow: 1,
+    minHeight: TIPPFLAECHE,
+    minWidth: TIPPFLAECHE,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1.5,
+    borderRadius: 6,
+    justifyContent: 'center',
+  },
+  schalter: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: TIPPFLAECHE, paddingVertical: 4 },
+  haken: { width: 26, height: 26, borderWidth: 2, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  stempel: {
+    borderWidth: 1.5,
+    borderRadius: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    transform: [{ rotate: '-6deg' }],
+    alignSelf: 'flex-start',
+  },
+  meldung: { flexDirection: 'row', gap: 10, padding: 12, borderWidth: 1.5, borderRadius: 6, alignItems: 'flex-start' },
+});
