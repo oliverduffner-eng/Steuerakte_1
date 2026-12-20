@@ -72,6 +72,9 @@ export default function RootLayout() {
             <Stack.Screen name="buchung" options={{ presentation: 'modal', title: 'Eintrag' }} />
             <Stack.Screen name="papierkorb" options={{ title: 'Papierkorb' }} />
             <Stack.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
+            <Stack.Screen name="objekt" options={{ title: 'Objekt' }} />
+            <Stack.Screen name="lohnsteuer" options={{ title: 'Lohnsteuerbescheinigung' }} />
+            <Stack.Screen name="serien" options={{ title: 'Wiederkehrende Einträge' }} />
           </Stack>
         </AppZustandProvider>
       </SafeAreaProvider>

@@ -11,6 +11,8 @@ import { gueltigerPersonenFilter } from '../domain/haushalt';
 import type { AppEinstellungen, Haushalt, PersonenFilter } from '../domain/typen';
 import { migriere } from '../db/migrationen';
 import { ladeEinstellungen, ladeHaushalt, type Umgebung } from '../db/repository';
+import { erzeugeFaelligeBuchungen } from '../db/serien';
+import { heuteIso } from '../domain/datum';
 import type { Db } from '../db/schnittstelle';
 
 export const DATENBANK_NAME = 'steuerakte.db';
@@ -28,6 +30,10 @@ interface AppZustandWert {
   datenGeaendert(): void;
   /** Haushalt und Einstellungen neu aus der Datenbank lesen. */
   neuLaden(): Promise<void>;
+  /** Fehler beim Fortschreiben wiederkehrender Buchungen (Serien), für die Übersicht. */
+  serienFehler: string[];
+  /** Fällige Buchungen aus Serien erzeugen (beim Start und nach dem Anlegen einer Serie). */
+  serienFortschreiben(): Promise<void>;
 }
 
 const Kontext = createContext<AppZustandWert | null>(null);
@@ -57,6 +63,7 @@ export function AppZustandProvider({
   const [jahr, setJahr] = useState<number>(() => naechstesUnterstuetztesJahr(new Date().getFullYear()));
   const [personWunsch, setPersonFilter] = useState<PersonenFilter>('beide');
   const [datenStand, setDatenStand] = useState(0);
+  const [serienFehler, setSerienFehler] = useState<string[]>([]);
   const dbRef = useRef<SQLiteDatabase | null>(null);
 
   useEffect(() => {
@@ -100,13 +107,30 @@ export function AppZustandProvider({
 
   const datenGeaendert = useCallback(() => setDatenStand((n) => n + 1), []);
 
+  const umgebung = useMemo<Umgebung | null>(
+    () => (zustand.art === 'bereit' ? { db: zustand.db, neueId: () => randomUUID(), jetzt: () => new Date().toISOString() } : null),
+    [zustand],
+  );
+  const haushaltJetzt = zustand.art === 'bereit' ? zustand.haushalt : null;
+
+  const serienFortschreiben = useCallback(async () => {
+    if (!umgebung || !haushaltJetzt) return;
+    try {
+      const r = await erzeugeFaelligeBuchungen(umgebung, haushaltJetzt, heuteIso());
+      setSerienFehler(r.fehler);
+      if (r.anzahl > 0) setDatenStand((n) => n + 1);
+    } catch (e) {
+      setSerienFehler([e instanceof Error ? e.message : String(e)]);
+    }
+  }, [umgebung, haushaltJetzt]);
+
+  // Beim Start (und nach Änderungen am Haushalt) fällige Serienbuchungen erzeugen.
+  useEffect(() => {
+    serienFortschreiben();
+  }, [serienFortschreiben]);
+
   const wert = useMemo<AppZustandWert | null>(() => {
-    if (zustand.art !== 'bereit') return null;
-    const umgebung: Umgebung = {
-      db: zustand.db,
-      neueId: () => randomUUID(),
-      jetzt: () => new Date().toISOString(),
-    };
+    if (zustand.art !== 'bereit' || !umgebung) return null;
     return {
       umgebung,
       haushalt: zustand.haushalt,
@@ -118,8 +142,10 @@ export function AppZustandProvider({
       datenStand,
       datenGeaendert,
       neuLaden,
+      serienFehler,
+      serienFortschreiben,
     };
-  }, [zustand, jahr, personWunsch, datenStand, datenGeaendert, neuLaden]);
+  }, [zustand, umgebung, jahr, personWunsch, datenStand, datenGeaendert, neuLaden, serienFehler, serienFortschreiben]);
 
   if (zustand.art === 'laedt') return <>{ladeAnzeige}</>;
   if (zustand.art === 'fehler') {

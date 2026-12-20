@@ -1,19 +1,19 @@
 /**
- * Summe der Werbungskosten je Person und Vergleich mit dem
- * Arbeitnehmer-Pauschbetrag (§ 9a EStG, gilt je Arbeitnehmer).
+ * Arbeitnehmer je Person: Arbeitslohn (Lohnsteuerbescheinigungen), Werbungskosten
+ * nach Anrechnung steuerfreier Arbeitgeberleistungen, Vergleich mit dem
+ * Arbeitnehmer-Pauschbetrag (§ 9a EStG, gilt je Arbeitnehmer) und Einkünfte.
  */
 import React from 'react';
 import { View } from 'react-native';
-import { filtereBuchungen, summeWirksam } from '../domain/buchungen';
+import { einkuenfteArbeitnehmer } from '../domain/berechnung/einkuenfte';
 import { formatEuro } from '../domain/geld';
 import { statusText } from '../domain/jahreswerte';
-import type { Buchung, PersonId } from '../domain/typen';
-import { werbungskostenVergleich } from '../domain/werbungskosten';
 import { useApp } from './AppZustand';
+import type { Jahresdaten } from './daten';
 import { Karte, T, Trennlinie } from './komponenten';
 import { useFarben } from './theme';
 
-export function WerbungskostenKarte({ liste, akzentFarbe }: { liste: Buchung[]; akzentFarbe: string }) {
+export function WerbungskostenKarte({ daten, akzentFarbe }: { daten: Jahresdaten; akzentFarbe: string }) {
   const f = useFarben();
   const { haushalt, jahr, personFilter } = useApp();
   if (!haushalt) return null;
@@ -22,72 +22,73 @@ export function WerbungskostenKarte({ liste, akzentFarbe }: { liste: Buchung[]; 
   return (
     <Karte akzentFarbe={akzentFarbe}>
       <T art="ueberschrift" accessibilityRole="header">
-        Werbungskosten {jahr}
+        Arbeitnehmer {jahr}
       </T>
-      {personen.map((p, i) => (
-        <View key={p.id} style={{ gap: 4 }}>
-          {i > 0 ? <Trennlinie /> : null}
-          <PersonZeile
-            name={haushalt.personen.length > 1 ? p.name : undefined}
-            id={p.id}
-            liste={liste}
-            jahr={jahr}
-            positiv={f.forest}
-          />
-        </View>
-      ))}
+      {personen.map((p, i) => {
+        const r = einkuenfteArbeitnehmer(daten.buchungen, daten.lstb, jahr, p.id);
+        const v = r.vergleich;
+        const status = statusText(v.pauschbetragStatus);
+        const ohneLohn = r.arbeitslohnCent === 0;
+        if (ohneLohn && r.werbungskostenErfasstCent === 0) {
+          return (
+            <View key={p.id} style={{ gap: 2 }}>
+              {i > 0 ? <Trennlinie /> : null}
+              {haushalt.personen.length > 1 ? <T art="textFett">{p.name}</T> : null}
+              <T art="klein">Noch keine Lohnsteuerbescheinigung und keine Werbungskosten für {jahr}.</T>
+            </View>
+          );
+        }
+        return (
+          <View key={p.id} style={{ gap: 2 }}>
+            {i > 0 ? <Trennlinie /> : null}
+            <View
+              accessible
+              accessibilityLabel={`${haushalt.personen.length > 1 ? p.name + ': ' : ''}Arbeitslohn ${formatEuro(r.arbeitslohnCent)}, Werbungskosten ${formatEuro(
+                v.werbungskostenCent,
+              )}, Pauschbetrag ${formatEuro(v.pauschbetragCent)}, Einkünfte ${formatEuro(r.einkuenfteCent)}. ${
+                v.einzelnachweisLohnt
+                  ? `Einzelnachweis lohnt sich, ${formatEuro(v.ueberPauschbetragCent)} über dem Pauschbetrag.`
+                  : `Pauschbetrag wird angesetzt, noch ${formatEuro(v.bisPauschbetragCent)} bis zum Pauschbetrag.`
+              }${status ? ' ' + status : ''}`}
+              style={{ gap: 2 }}
+            >
+              {haushalt.personen.length > 1 ? <T art="textFett">{p.name}</T> : null}
+              <Zeile titel="Arbeitslohn (Zeile 3)" cent={r.arbeitslohnCent} />
+              <Zeile titel="Werbungskosten erfasst" cent={r.werbungskostenErfasstCent} />
+              {r.anrechnung.summeCent > 0 ? (
+                <Zeile titel="− steuerfreie Arbeitgeberleistungen" cent={-r.anrechnung.summeCent} klein />
+              ) : null}
+              <Zeile titel={`Pauschbetrag${status ? ' *' : ''}`} cent={v.pauschbetragCent} />
+              <Zeile titel="Abgezogen wird" cent={v.abzugCent} fett />
+              <Zeile titel="Einkünfte" cent={r.einkuenfteCent} fett />
+              <T art="klein" farbe={v.einzelnachweisLohnt ? f.forest : undefined}>
+                {v.einzelnachweisLohnt
+                  ? `Einzelnachweis lohnt sich: ${formatEuro(v.ueberPauschbetragCent)} über dem Pauschbetrag.`
+                  : `Der Pauschbetrag wird angesetzt. Noch ${formatEuro(v.bisPauschbetragCent)}, bis sich der Einzelnachweis lohnt.`}
+              </T>
+              {r.anrechnung.summeCent > 0 ? (
+                <T art="klein">
+                  Fahrtkostenzuschüsse, Jobticket, Verpflegungs- und Haushaltszuschüsse laut Bescheinigung (Zeilen 17, 18, 20,
+                  21) mindern die passenden Werbungskosten.
+                </T>
+              ) : null}
+              {ohneLohn ? <T art="klein">Noch keine Lohnsteuerbescheinigung erfasst. Der Pauschbetrag gilt höchstens bis zur Höhe des Arbeitslohns.</T> : null}
+              {status ? <T art="klein">* {status}</T> : null}
+            </View>
+          </View>
+        );
+      })}
     </Karte>
   );
 }
 
-function PersonZeile({
-  name,
-  id,
-  liste,
-  jahr,
-  positiv,
-}: {
-  name?: string;
-  id: PersonId;
-  liste: Buchung[];
-  jahr: number;
-  positiv: string;
-}) {
-  const summe = summeWirksam(
-    filtereBuchungen(liste, { steuerjahr: jahr, einkunftsart: 'arbeitnehmer', person: id }).filter(
-      (b) => b.person === id,
-    ),
-  );
-  const v = werbungskostenVergleich(summe, jahr);
-  const status = statusText(v.pauschbetragStatus);
+function Zeile({ titel, cent, fett, klein }: { titel: string; cent: number; fett?: boolean; klein?: boolean }) {
   return (
-    <View
-      accessible
-      accessibilityLabel={`${name ? name + ': ' : ''}Werbungskosten ${formatEuro(v.werbungskostenCent)}, Pauschbetrag ${formatEuro(
-        v.pauschbetragCent,
-      )}. ${
-        v.einzelnachweisLohnt
-          ? `Einzelnachweis lohnt sich, ${formatEuro(v.ueberPauschbetragCent)} über dem Pauschbetrag.`
-          : `Pauschbetrag wird angesetzt, noch ${formatEuro(v.bisPauschbetragCent)} bis zum Pauschbetrag.`
-      }${status ? ' ' + status : ''}`}
-      style={{ gap: 2 }}
-    >
-      {name ? <T art="textFett">{name}</T> : null}
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <T>Erfasst</T>
-        <T art="zahl">{formatEuro(v.werbungskostenCent)}</T>
-      </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <T>Pauschbetrag{status ? ' *' : ''}</T>
-        <T art="zahl">{formatEuro(v.pauschbetragCent)}</T>
-      </View>
-      <T art="klein" farbe={v.einzelnachweisLohnt ? positiv : undefined}>
-        {v.einzelnachweisLohnt
-          ? `Einzelnachweis lohnt sich: ${formatEuro(v.ueberPauschbetragCent)} über dem Pauschbetrag.`
-          : `Der Pauschbetrag wird angesetzt. Noch ${formatEuro(v.bisPauschbetragCent)}, bis sich der Einzelnachweis lohnt.`}
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+      <T art={klein ? 'klein' : fett ? 'textFett' : 'text'} style={{ flexShrink: 1 }}>
+        {titel}
       </T>
-      {status ? <T art="klein">* {status}</T> : null}
-      <T art="klein">Der Pauschbetrag gilt nur, wenn die Person Arbeitslohn hat, und höchstens in dessen Höhe.</T>
+      <T art="zahl">{formatEuro(cent)}</T>
     </View>
   );
 }
