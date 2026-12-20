@@ -31,11 +31,12 @@ export function pruefeSerie(s: Pick<Serie, 'rhythmus' | 'tagImMonat' | 'beginn' 
 }
 
 /**
- * Alle Termine der Serie von `beginn` bis einschließlich min(ende, bis).
+ * Alle Termine der Serie von `beginn` bis einschließlich min(ende, bis), höchstens MAX_TERMINE.
+ * Mit `nach` nur Termine nach diesem Datum (bereits erzeugte werden übersprungen).
  * Der erste Termin liegt im Monat des Beginns (am Tag im Monat), wenn dieser Tag
  * nicht vor dem Beginn liegt; sonst im nächsten Rhythmus-Monat.
  */
-export function termine(s: Pick<Serie, 'rhythmus' | 'tagImMonat' | 'beginn' | 'ende'>, bis: string): string[] {
+export function termine(s: Pick<Serie, 'rhythmus' | 'tagImMonat' | 'beginn' | 'ende'>, bis: string, nach?: string): string[] {
   const fehler = pruefeSerie(s);
   if (fehler) throw new Error(fehler);
   if (!istGueltigesIsoDatum(bis)) throw new Error('Stichtag ungültig');
@@ -48,7 +49,7 @@ export function termine(s: Pick<Serie, 'rhythmus' | 'tagImMonat' | 'beginn' | 'e
     const tag = Math.min(s.tagImMonat, tageImMonat(jahr, monat));
     const datum = `${jahr}-${String(monat).padStart(2, '0')}-${String(tag).padStart(2, '0')}`;
     if (datum > grenze) break;
-    if (datum >= s.beginn) ergebnis.push(datum);
+    if (datum >= s.beginn && (nach === undefined || datum > nach)) ergebnis.push(datum);
     monat += schritt;
     while (monat > 12) {
       monat -= 12;
