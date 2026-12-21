@@ -77,6 +77,13 @@ export function pruefeBuchung(e: BuchungEingabe, haushalt: Haushalt, objekte: re
     f.anteilProzent = 'Der Anteil muss zwischen 0,01 % und 100 % liegen.';
   }
 
+  if (e.arbeitskostenCent !== undefined) {
+    if (!kat?.mitArbeitskosten) f.arbeitskostenCent = 'Arbeitskosten gibt es nur bei haushaltsnahen Dienstleistungen und Handwerkern.';
+    else if (!Number.isSafeInteger(e.arbeitskostenCent) || e.arbeitskostenCent < 0) f.arbeitskostenCent = 'Bitte einen Betrag ab 0 € eingeben.';
+    else if (Number.isSafeInteger(e.betragCent) && e.arbeitskostenCent > e.betragCent) f.arbeitskostenCent = 'Die Arbeitskosten können nicht höher sein als der Rechnungsbetrag.';
+  }
+  if (e.kindId !== undefined && !kat?.mitKind) f.kindId = 'Ein Kind gibt es nur bei Kinderbetreuung und Schulgeld.';
+
   if (e.beschreibung.length > MAX_TEXTLAENGE) f.beschreibung = `Höchstens ${MAX_TEXTLAENGE} Zeichen.`;
   if (e.belegVerweis.length > MAX_TEXTLAENGE) f.belegVerweis = `Höchstens ${MAX_TEXTLAENGE} Zeichen.`;
 

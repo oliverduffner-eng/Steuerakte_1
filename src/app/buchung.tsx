@@ -22,11 +22,12 @@ import { personName } from '../domain/haushalt';
 import { UNTERSTUETZTE_JAHRE } from '../domain/jahreswerte';
 import { kategorieFinden, waehlbareKategorien } from '../domain/kategorien';
 import { RHYTHMUS_TEXT } from '../domain/serien';
-import type { BuchungEingabe, Einkunftsart, Objekt, PersonId, Rhythmus, Typ, Zuordnung } from '../domain/typen';
+import type { BuchungEingabe, Einkunftsart, Kind, Objekt, PersonId, Rhythmus, Typ, Zuordnung } from '../domain/typen';
 import { zehnTageHinweis } from '../domain/zehnTage';
 import { elsterText } from '../domain/elster';
 import { gwgGrenzeBruttoCent, istUeberGwgGrenze } from '../domain/rechner';
 import { ladeObjekte } from '../db/objekte';
+import { ladeKinder } from '../db/modulV';
 import { legeSerieAn } from '../db/serien';
 import { ladeBeleg, ladeBelegeZuBuchung } from '../db/belege';
 import type { Beleg } from '../domain/belege';
@@ -70,6 +71,10 @@ interface Formular {
   anteil: string;
   beschreibung: string;
   belegVerweis: string;
+  /** Modul V: Kind (Kinderbetreuung, Schulgeld) */
+  kindId: string;
+  /** Modul V § 35a: Arbeitskosten (TT,CC), leer = nicht angegeben */
+  arbeitskosten: string;
 }
 
 export default function BuchungSeite() {
@@ -96,6 +101,7 @@ export default function BuchungSeite() {
   const [jahrOffen, setJahrOffen] = useState(false);
   const [endeFehler, setEndeFehler] = useState<string | undefined>(undefined);
   const anfang = useRef<string>('');
+  const [kinder, setKinder] = useState<Kind[]>([]);
   // Automatisch erzeugter Eintrag (Wochenmuster, AfA): nur Belege änderbar
   const [rechner, setRechner] = useState<string | null>(null);
   const letzteHilfeBeschreibung = useRef<string>('');
@@ -110,6 +116,10 @@ export default function BuchungSeite() {
     (async () => {
       try {
         const alleObjekte = einkunftsart === 'vuv' ? await ladeObjekte(umgebung.db, true) : [];
+        if (einkunftsart === 'privat') {
+          const k = await ladeKinder(umgebung.db);
+          if (!ab) setKinder(k);
+        }
         if (!ab) setObjekte(alleObjekte);
         const quelleId = bearbeitenId ?? vorlageId;
         // Belege: beim Bearbeiten die verknüpften, aus dem Eingangskorb („als Eintrag erfassen“) den gewählten.
@@ -144,6 +154,8 @@ export default function BuchungSeite() {
             anteil: prozentEingabe(v.anteilProzent),
             beschreibung: v.beschreibung,
             belegVerweis: v.belegVerweis,
+            kindId: v.kindId ?? '',
+            arbeitskosten: v.arbeitskostenCent !== undefined ? centZuEingabe(v.arbeitskostenCent) : '',
           };
           if (!ab) {
             anfang.current = JSON.stringify(start);
@@ -183,6 +195,8 @@ export default function BuchungSeite() {
             ),
             beschreibung: '',
             belegVerweis: '',
+            kindId: '',
+            arbeitskosten: '',
           };
           if (!ab) {
             anfang.current = JSON.stringify(start);
@@ -266,6 +280,7 @@ export default function BuchungSeite() {
   const steuerjahr = form.steuerjahr ?? jahrAusDatum;
   const betragCent = parseEuroEingabe(form.betrag);
   const anteilWert = parseProzentEingabe(form.anteil);
+  const arbeitskostenCent = form.arbeitskosten.trim() ? parseEuroEingabe(form.arbeitskosten) : null;
   const kategorie = kategorieFinden(einkunftsart, form.kategorie);
   const typ = form.typ;
   const kategorien = waehlbareKategorien(einkunftsart, typ);
@@ -279,6 +294,8 @@ export default function BuchungSeite() {
     if (!isoDatum) lokal.datum = 'Bitte ein gültiges Datum eingeben (TT.MM.JJJJ).';
     if (betragCent === null) lokal.betragCent = 'Bitte einen Betrag eingeben, z. B. 49,90.';
     if (anteilWert === null) lokal.anteilProzent = 'Bitte einen Anteil zwischen 0,01 und 100 eingeben.';
+    if (kategorie?.mitArbeitskosten && form.arbeitskosten.trim() && arbeitskostenCent === null) lokal.arbeitskostenCent = 'Bitte die Arbeitskosten als Betrag eingeben, z. B. 250,00.';
+    if (kategorie?.mitKind && !form.kindId) lokal.kindId = kinder.length ? 'Bitte das Kind wählen.' : 'Lege zuerst unter V Privat → Kinder ein Kind an.';
     if (form.wiederholen && form.steuerjahr !== null) {
       lokal.steuerjahr = 'Bei wiederkehrenden Einträgen folgt das Steuerjahr immer dem Datum.';
     }
@@ -297,6 +314,8 @@ export default function BuchungSeite() {
       objektId: einkunftsart === 'vuv' ? form.objektId || undefined : undefined,
       zuFreibetrag: einkunftsart === 'par18' && typ === 'ausgabe' && form.zuFreibetrag ? form.zuFreibetrag : undefined,
       jaehrlichUeblich: einkunftsart === 'vuv' && form.kategorie === 'erhaltung' && form.jaehrlichUeblich ? true : undefined,
+      kindId: kategorie?.mitKind && form.kindId ? form.kindId : undefined,
+      arbeitskostenCent: kategorie?.mitArbeitskosten && form.arbeitskosten.trim() && arbeitskostenCent !== null ? arbeitskostenCent : undefined,
       typ,
       datum: isoDatum!,
       steuerjahr: steuerjahr!,
@@ -418,7 +437,11 @@ export default function BuchungSeite() {
     setAbschluss('kopie');
   };
 
-  const personOptionen = haushalt.personen.map((p) => ({ wert: p.id as Zuordnung, titel: personName(haushalt, p.id) }));
+  const personOptionen = [
+    ...haushalt.personen.map((p) => ({ wert: p.id as Zuordnung, titel: personName(haushalt, p.id) })),
+    // Modul V: gemeinsame Ausgaben (z. B. Spenden, Handwerker) nur bei Zusammenveranlagung
+    ...(einkunftsart === 'privat' && haushalt.veranlagung === 'zusammen' && haushalt.personen.length > 1 ? [{ wert: 'gemeinsam' as Zuordnung, titel: 'Gemeinsam' }] : []),
+  ];
 
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: f.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -601,6 +624,33 @@ export default function BuchungSeite() {
           </T>
         ) : null}
 
+        {kategorie?.mitKind ? (
+          kinder.length ? (
+            <Segment
+              label="Für welches Kind?"
+              optionen={kinder.map((k) => ({ wert: k.id, titel: k.name }))}
+              wert={form.kindId}
+              onChange={(k) => setze({ kindId: k })}
+              farbe={farbe}
+              fehler={fehler.kindId}
+            />
+          ) : (
+            <Meldung text="Lege zuerst unter V Privat → Kinder ein Kind an. Ohne Kind zählt der Betrag nicht." />
+          )
+        ) : null}
+
+        {kategorie?.mitArbeitskosten ? (
+          <Feld
+            label="Davon Arbeits-, Fahrt- und Maschinenkosten in Euro"
+            value={form.arbeitskosten}
+            onChangeText={(t) => setze({ arbeitskosten: t })}
+            keyboardType="decimal-pad"
+            placeholder="laut Rechnung"
+            fehler={fehler.arbeitskostenCent}
+            hinweis="Nur dieser Teil zählt für § 35a, Material nicht. Bar bezahlte Rechnungen zählen gar nicht: bitte überweisen."
+          />
+        ) : null}
+
         {einkunftsart === 'vuv' && form.kategorie === 'erhaltung' ? (
           <Schalter
             titel="Jährlich übliche Erhaltungsarbeit"
@@ -704,7 +754,7 @@ export default function BuchungSeite() {
           ) : null}
         </View>
 
-        {typ === 'ausgabe' ? (
+        {typ === 'ausgabe' && einkunftsart !== 'privat' ? (
           <Feld
             label={einkunftsart === 'vuv' ? 'Vermieteter Anteil in %' : einkunftsart === 'par18' ? 'Betrieblicher Anteil in %' : 'Beruflicher Anteil in %'}
             value={form.anteil}
@@ -762,7 +812,7 @@ export default function BuchungSeite() {
           label="Beschreibung"
           value={form.beschreibung}
           onChangeText={(t) => setze({ beschreibung: t })}
-          placeholder={einkunftsart === 'vuv' ? 'z. B. Miete März, Heizungsreparatur' : einkunftsart === 'par18' ? 'z. B. Rechnung Nr. 12' : 'z. B. Fachbuch Arbeitsrecht'}
+          placeholder={einkunftsart === 'vuv' ? 'z. B. Miete März, Heizungsreparatur' : einkunftsart === 'par18' ? 'z. B. Rechnung Nr. 12' : einkunftsart === 'privat' ? 'z. B. Spende Tierheim, Malerrechnung' : 'z. B. Fachbuch Arbeitsrecht'}
           maxLength={500}
           fehler={fehler.beschreibung}
         />

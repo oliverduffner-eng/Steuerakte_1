@@ -4,12 +4,14 @@
  * Lohnsteuerbescheinigungen, Objekte und Kleinunternehmer-Schalter.
  */
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Buchung, Lohnsteuerbescheinigung, Objekt, PersonId } from '../domain/typen';
 import { ladeKleinunternehmer, ladeLohnsteuerbescheinigungen } from '../db/lohnsteuer';
 import { ladeObjekte } from '../db/objekte';
 import { ladeBuchungenJahre } from '../db/repository';
 import { zaehleEingangskorb } from '../db/belege';
+import { ladeSteuerdaten } from '../db/modulV';
+import type { Steuerdaten } from '../domain/berechnung/steuer';
 import { useApp } from './AppZustand';
 
 export interface Jahresdaten {
@@ -79,4 +81,35 @@ export function useEingangskorb(): number | null {
     }, [laden]),
   );
   return n;
+}
+
+/** Alles für die Steuerberechnung und „Was fehlt noch?“ (Phase 5). */
+export function useSteuerdaten() {
+  const { umgebung, jahr, datenStand } = useApp();
+  const [daten, setDaten] = useState<Steuerdaten | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const zaehler = useRef(0);
+  const laden = useCallback(async () => {
+    // Nur das zuletzt gestartete Laden zählt (Jahreswechsel während des Ladens).
+    const nr = ++zaehler.current;
+    try {
+      const d = await ladeSteuerdaten(umgebung.db, jahr);
+      if (nr !== zaehler.current) return;
+      setDaten(d);
+      setFehler(null);
+    } catch (e) {
+      if (nr !== zaehler.current) return;
+      setDaten(null);
+      setFehler(fehlerText(e));
+    }
+  }, [umgebung.db, jahr]);
+  useEffect(() => {
+    laden();
+  }, [laden, datenStand]);
+  useFocusEffect(
+    useCallback(() => {
+      laden();
+    }, [laden]),
+  );
+  return { daten, fehler, laden };
 }

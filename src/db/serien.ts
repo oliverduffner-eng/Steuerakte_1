@@ -37,6 +37,8 @@ interface SerieZeile {
   beginn: string;
   ende: string | null;
   erzeugt_bis: string | null;
+  kind_id: string | null;
+  arbeitskosten_cent: number | null;
 }
 
 function zuSerie(z: SerieZeile): GespeicherteSerie {
@@ -52,6 +54,8 @@ function zuSerie(z: SerieZeile): GespeicherteSerie {
       anteilProzent: z.anteil_prozent,
       steuerfrei: z.steuerfrei === 1,
       zuFreibetrag: z.zu_freibetrag ?? undefined,
+      kindId: z.kind_id ?? undefined,
+      arbeitskostenCent: z.arbeitskosten_cent ?? undefined,
       beschreibung: z.beschreibung,
       belegVerweis: z.beleg_verweis,
     },
@@ -134,12 +138,12 @@ export async function legeSerieAn(
         await schreibe(
           u.db,
           `INSERT INTO serie (id, einkunftsart, person, objekt_id, typ, kategorie, betrag_cent, anteil_prozent, steuerfrei,
-             zu_freibetrag, beschreibung, beleg_verweis, rhythmus, tag_im_monat, beginn, ende, erstellt_am, geaendert_am)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             zu_freibetrag, beschreibung, beleg_verweis, rhythmus, tag_im_monat, beginn, ende, erstellt_am, geaendert_am, kind_id, arbeitskosten_cent)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id, v.einkunftsart, v.person, v.objektId ?? null, v.typ, v.kategorie, v.betragCent, v.anteilProzent,
             v.steuerfrei ? 1 : 0, v.zuFreibetrag ?? null, v.beschreibung.trim(), v.belegVerweis.trim(),
-            s.rhythmus, s.tagImMonat, s.beginn, s.ende ?? null, jetzt, jetzt,
+            s.rhythmus, s.tagImMonat, s.beginn, s.ende ?? null, jetzt, jetzt, v.kindId ?? null, v.arbeitskostenCent ?? null,
           ],
           1,
           'Die Serie konnte nicht angelegt werden.',

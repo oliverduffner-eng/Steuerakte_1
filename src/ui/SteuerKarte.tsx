@@ -1,0 +1,145 @@
+/**
+ * Übersicht (SPEC 6.3, Wunsch Oli 20.12.2026): voraussichtliche Erstattung oder Nachzahlung,
+ * Grenz-, Durchschnitts- und persönlicher Steuersatz mit Erklärung, Vergleich der Veranlagungsformen,
+ * „Was fehlt noch?“.
+ */
+import { router } from 'expo-router';
+import React, { useMemo } from 'react';
+import { Pressable, View } from 'react-native';
+import { berechneSteuer, vergleicheVeranlagung, type Steuerdaten, type Steuerergebnis } from '../domain/berechnung/steuer';
+import { wasFehltNoch, type FehltHinweis } from '../domain/berechnung/wasFehlt';
+import { formatEuro, formatProzent } from '../domain/geld';
+import { statusText } from '../domain/jahreswerte';
+import type { Einkunftsart, Haushalt, PersonenFilter } from '../domain/typen';
+import { Karte, KeineBeratung, Knopf, T, Trennlinie } from './komponenten';
+import { TIPPFLAECHE, useFarben } from './theme';
+
+export function useSteuerErgebnis(daten: Steuerdaten | null, haushalt: Haushalt | null, jahr: number) {
+  return useMemo(() => {
+    if (!daten || !haushalt) return { ergebnisse: [] as Steuerergebnis[], vergleich: null, fehler: null as string | null };
+    try {
+      return { ergebnisse: berechneSteuer(daten, haushalt, jahr), vergleich: vergleicheVeranlagung(daten, haushalt, jahr), fehler: null };
+    } catch (e) {
+      return { ergebnisse: [], vergleich: null, fehler: `Die Steuer konnte nicht berechnet werden: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  }, [daten, haushalt, jahr]);
+}
+
+/** Satz in Prozent mit einer Nachkommastelle („31,6 %“). */
+export const satz = (hundertstel: number) => formatProzent(Math.round(hundertstel / 10) * 10);
+
+export function ergebnisTitel(r: Steuerergebnis, h: Haushalt): string {
+  if (r.splitting) return 'Zusammenveranlagung';
+  return h.personen.length > 1 ? (h.personen.find((p) => p.id === r.personen[0])?.name ?? r.personen[0]) : '';
+}
+
+export function SteuerKarte({ daten, haushalt, jahr, personFilter }: { daten: Steuerdaten | null; haushalt: Haushalt; jahr: number; personFilter: PersonenFilter }) {
+  const f = useFarben();
+  const { ergebnisse, vergleich, fehler } = useSteuerErgebnis(daten, haushalt, jahr);
+  const sichtbar = ergebnisse.filter((r) => r.splitting || personFilter === 'beide' || r.personen.includes(personFilter));
+  return (
+    <Karte akzentFarbe={f.ink}>
+      <T art="ueberschrift" accessibilityRole="header">
+        Steuer {jahr} (Schätzung)
+      </T>
+      {fehler ? <T farbe={f.seal}>{fehler}</T> : null}
+      {!daten && !fehler ? <T art="klein">Wird berechnet …</T> : null}
+      {sichtbar.map((r, i) => {
+        const titel = ergebnisTitel(r, haushalt);
+        const g = r.ergebnis.gesamtCent;
+        const status = statusText(r.wertStatus);
+        return (
+          <View key={r.personen.join('')} style={{ gap: 6 }}>
+            {i > 0 ? <Trennlinie /> : null}
+            {titel ? <T art="textFett">{titel}</T> : null}
+            <View accessible accessibilityLabel={`${g >= 0 ? 'Voraussichtliche Erstattung' : 'Voraussichtliche Nachzahlung'}: ${formatEuro(Math.abs(g))}`} style={{ gap: 2 }}>
+              <T art="klein">{g >= 0 ? 'Voraussichtliche Erstattung' : 'Voraussichtliche Nachzahlung'}</T>
+              <T art="titel" farbe={g >= 0 ? f.forest : f.seal}>
+                {formatEuro(Math.abs(g))}
+              </T>
+            </View>
+            <SatzZeile titel="Grenzsteuersatz" wert={r.grenzsteuersatz} />
+            <T art="klein">
+              Jeder weitere Euro, den du absetzt, spart dir etwa {Math.round(r.grenzsteuersatz / 100)} Cent (Einkommensteuer, Soli und Kirchensteuer). Ein weiterer
+              Euro Einkommen kostet dich ebenso viel.
+            </T>
+            <SatzZeile titel="Durchschnittssteuersatz" wert={r.durchschnittssteuersatz} />
+            <T art="klein">Tarifliche Einkommensteuer geteilt durch das zu versteuernde Einkommen ({formatEuro(r.zveCent)}).</T>
+            <SatzZeile titel="Persönlicher Steuersatz" wert={r.persoenlicherSteuersatz} />
+            <T art="klein">Einkommensteuer nach Ermäßigungen im Verhältnis zur Summe deiner Einkünfte ({formatEuro(r.summeEinkuenfteCent)}): so viel von dem, was du verdienst, geht an Einkommensteuer.</T>
+            {status ? <T art="klein" farbe={f.goldText}>Rechenwerte: {status}.</T> : null}
+          </View>
+        );
+      })}
+      {vergleich ? (
+        <>
+          <Trennlinie />
+          <T art="textFett">Veranlagungsformen im Vergleich</T>
+          <T art="klein">
+            Zusammen: {formatEuro(vergleich.zusammenCent)} · Einzeln: {formatEuro(vergleich.einzelCent)} (Einkommensteuer, Soli, Kirchensteuer).{' '}
+            {vergleich.vorteilZusammenCent > 0
+              ? `Zusammenveranlagung ist um ${formatEuro(vergleich.vorteilZusammenCent)} günstiger.`
+              : vergleich.vorteilZusammenCent < 0
+                ? `Einzelveranlagung ist um ${formatEuro(-vergleich.vorteilZusammenCent)} günstiger.`
+                : 'Beide Formen führen zur gleichen Steuer.'}
+            {haushalt.veranlagung === 'einzel' ? ' Gewählt ist Einzelveranlagung (Einstellungen).' : ''} Der Vergleich ist erst aussagekräftig, wenn alles eingetragen ist.
+          </T>
+        </>
+      ) : null}
+      <Knopf titel="Rechenweg Schritt für Schritt" art="sekundaer" symbol="list" onPress={() => router.push('/steuer')} />
+      <KeineBeratung />
+    </Karte>
+  );
+}
+
+function SatzZeile({ titel, wert }: { titel: string; wert: number }) {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }} accessible accessibilityLabel={`${titel}: ${satz(wert)}`}>
+      <T style={{ flexShrink: 1 }}>{titel}</T>
+      <T art="zahl">{satz(wert)}</T>
+    </View>
+  );
+}
+
+export function WasFehltKarte({ daten, haushalt, jahr, aktiveModule }: { daten: Steuerdaten | null; haushalt: Haushalt; jahr: number; aktiveModule: readonly Einkunftsart[] }) {
+  const f = useFarben();
+  const liste = useMemo<FehltHinweis[]>(() => (daten ? wasFehltNoch(daten, haushalt, jahr, aktiveModule) : []), [daten, haushalt, jahr, aktiveModule]);
+  if (!daten) return null;
+  return (
+    <Karte>
+      <T art="ueberschrift" accessibilityRole="header">
+        Was fehlt noch?
+      </T>
+      {liste.length === 0 ? <T art="klein">Nichts Offensichtliches. Gut gemacht!</T> : null}
+      {liste.map((h) => {
+        const inhalt = (
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <T art="textFett" farbe={h.art === 'wichtig' ? f.seal : f.goldText}>
+              {h.art === 'wichtig' ? '!' : '•'}
+            </T>
+            <View style={{ flex: 1, gap: 2 }}>
+              <T>{h.text}</T>
+              <T art="klein">{h.fundstelle}</T>
+            </View>
+          </View>
+        );
+        return h.ziel ? (
+          <Pressable
+            key={h.id}
+            onPress={() => router.push(h.ziel!)}
+            accessibilityRole="button"
+            accessibilityLabel={`${h.art === 'wichtig' ? 'Wichtig' : 'Tipp'}: ${h.text}`}
+            accessibilityHint="Öffnet die passende Seite"
+            style={{ minHeight: TIPPFLAECHE, justifyContent: 'center' }}
+          >
+            {inhalt}
+          </Pressable>
+        ) : (
+          <View key={h.id} accessible accessibilityLabel={`${h.art === 'wichtig' ? 'Wichtig' : 'Tipp'}: ${h.text}`}>
+            {inhalt}
+          </View>
+        );
+      })}
+    </Karte>
+  );
+}

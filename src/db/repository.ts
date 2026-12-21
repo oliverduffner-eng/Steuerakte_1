@@ -91,14 +91,25 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
           db.getFirstAsync<{ n: number }>(
             `SELECT (SELECT COUNT(*) FROM buchung WHERE person IN ('B', 'gemeinsam'))
                   + (SELECT COUNT(*) FROM serie WHERE person IN ('B', 'gemeinsam'))
-                  + (SELECT COUNT(*) FROM lohnsteuerbescheinigung WHERE person = 'B') AS n`,
+                  + (SELECT COUNT(*) FROM lohnsteuerbescheinigung WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM vorauszahlung WHERE person IN ('B', 'gemeinsam') AND est_cent + soli_cent + kist_cent > 0)
+                  + (SELECT COUNT(*) FROM wochenmuster WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM abwesenheit WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM tag_ausnahme WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM wirtschaftsgut WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM kind WHERE zuordnung IN ('B', 'gemeinsam'))
+                  + (SELECT COUNT(*) FROM kapitalertrag WHERE person IN ('B', 'gemeinsam'))
+                  + (SELECT COUNT(*) FROM lohnfall WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM person_angaben WHERE person = 'B'
+                       AND (gdb > 0 OR merkzeichen_hbl = 1 OR merkzeichen_g = 1 OR merkzeichen_ag = 1 OR pflegt_pflegegrad > 0 OR alleinerziehend_monate > 0
+                            OR unterhalt_empfaenger_einkuenfte_cent <> 0 OR weitere_einkuenfte_cent <> 0)) AS n`,
             [],
           ),
         'Die Buchungen konnten nicht geprüft werden.',
       );
       if ((anzahl?.n ?? 0) > 0) {
         throw new SpeicherFehler(
-          'Die zweite Person hat noch Einträge (auch im Papierkorb), Serien oder Lohnsteuerbescheinigungen, oder es gibt gemeinsame Einträge. Bitte diese zuerst löschen oder einer anderen Person zuordnen.',
+          'Die zweite Person hat noch Daten (Einträge auch im Papierkorb, Serien, Lohnsteuerbescheinigungen, Vorauszahlungen, Wochenmuster und Kalender, Anlagen, Kinder, Kapitalerträge, Lohnfälle oder Angaben), oder es gibt gemeinsame Einträge. Bitte diese zuerst löschen oder einer anderen Person zuordnen.',
         );
       }
       const eigentum = await lese(
@@ -170,6 +181,9 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
         }
         if (h.personen.length === 1) {
           await db.runAsync("DELETE FROM kleinunternehmer WHERE person = 'B'", []);
+          // Leere Reste der zweiten Person (ohne Wirkung auf die Steuer) mit entfernen
+          await db.runAsync("DELETE FROM person_angaben WHERE person = 'B'", []);
+          await db.runAsync("DELETE FROM vorauszahlung WHERE person IN ('B', 'gemeinsam')", []);
           await db.runAsync("DELETE FROM person WHERE id = 'B'", []);
         }
       });
@@ -396,8 +410,9 @@ export async function fuegeBuchungEin(
   await schreibe(
     u.db,
     `INSERT INTO buchung (id, einkunftsart, person, objekt_id, typ, datum, steuerjahr, kategorie, betrag_cent, anteil_prozent,
-       steuerfrei, zu_freibetrag, jaehrlich_ueblich, rechner, wirtschaftsgut_id, serie_id, beschreibung, beleg_verweis, erstellt_am, geaendert_am)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       steuerfrei, zu_freibetrag, jaehrlich_ueblich, rechner, wirtschaftsgut_id, serie_id, beschreibung, beleg_verweis, erstellt_am, geaendert_am,
+       arbeitskosten_cent, kind_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       e.einkunftsart,
@@ -419,6 +434,8 @@ export async function fuegeBuchungEin(
       e.belegVerweis.trim(),
       jetzt,
       jetzt,
+      e.arbeitskostenCent ?? null,
+      e.kindId ?? null,
     ],
     1,
     'Der Eintrag konnte nicht gespeichert werden.',
@@ -460,7 +477,8 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
         await schreibe(
           u.db,
           `UPDATE buchung SET einkunftsart = ?, person = ?, objekt_id = ?, typ = ?, datum = ?, steuerjahr = ?, kategorie = ?,
-             betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, jaehrlich_ueblich = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?
+             betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, jaehrlich_ueblich = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?,
+             arbeitskosten_cent = ?, kind_id = ?
            WHERE id = ? AND geloescht_am IS NULL`,
           [
             e.einkunftsart,
@@ -478,6 +496,8 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
             e.beschreibung.trim(),
             e.belegVerweis.trim(),
             u.jetzt(),
+            e.arbeitskostenCent ?? null,
+            e.kindId ?? null,
             id,
           ],
           1,
@@ -636,6 +656,8 @@ export function duplikatVorlage(b: Buchung): BuchungEingabe {
     steuerfrei: b.steuerfrei,
     zuFreibetrag: b.zuFreibetrag,
     jaehrlichUeblich: b.jaehrlichUeblich,
+    arbeitskostenCent: b.arbeitskostenCent,
+    kindId: b.kindId,
     beschreibung: b.beschreibung,
     belegVerweis: b.belegVerweis,
   };
