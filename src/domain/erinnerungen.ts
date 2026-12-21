@@ -51,20 +51,17 @@ function wochentag(iso: string): number {
   return new Date(Date.UTC(j, m - 1, d)).getUTCDay(); // 0 = Sonntag
 }
 
-/** Nächster Sonntag ab `iso` (einschließlich). Fester Nachhol-Termin: würde „morgen“ geplant,
- * schöbe jeder App-Start die Erinnerung einen Tag weiter und sie käme nie. */
-function sonntagAb(iso: string): string {
-  return plusTage(iso, (7 - wochentag(iso)) % 7);
-}
-
 const deutsch = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 
 /**
- * Plant alle Erinnerungen ab morgen (heute geplante Termine könnten schon vorbei sein)
+ * Plant alle Erinnerungen ab morgen; heute nur Nachhol-Termine, deren Uhrzeit noch nicht vorbei ist (`uhrzeitJetzt`, HH:MM)
  * bis etwa 13 Monate voraus, sortiert nach Zeitpunkt.
  */
-export function planeErinnerungen(heute: string, land: Bundesland, o: ErinnerungsOptionen): Erinnerung[] {
+export function planeErinnerungen(heute: string, land: Bundesland, o: ErinnerungsOptionen, uhrzeitJetzt = '24:00'): Erinnerung[] {
   const morgen = plusTage(heute, 1);
+  // Nachhol-Termin um 18 Uhr: heute, falls noch vor 18 Uhr, sonst morgen. Ein erneutes Öffnen am selben
+  // Tag plant denselben Termin, deshalb verschiebt tägliches Öffnen ihn nicht.
+  const nachholTag = uhrzeitJetzt < '18:00' ? heute : morgen;
   const bis = plusTage(heute, 400);
   const liste: Erinnerung[] = [];
   const jahr = Number(heute.slice(0, 4));
@@ -89,9 +86,10 @@ export function planeErinnerungen(heute: string, land: Bundesland, o: Erinnerung
       const f = freiwilligFrist(j, land);
       liste.push({
         id: `freiwillig-${j}`,
-        // Vorlauf schon vorbei, Frist aber nicht: am nächsten Sonntag nachholen
-        datum: plusTage(f.datum, -FREIWILLIG_VORLAUF) < morgen && f.datum >= morgen ? sonntagAb(morgen) : plusTage(f.datum, -FREIWILLIG_VORLAUF),
-        uhrzeit: '09:00',
+        // Vorlauf schon vorbei, Frist aber nicht: nachholen (um 18 Uhr), nie nach dem Fristende
+        ...(plusTage(f.datum, -FREIWILLIG_VORLAUF) <= heute
+          ? { datum: nachholTag <= f.datum ? nachholTag : '0000-00-00', uhrzeit: '18:00' }
+          : { datum: plusTage(f.datum, -FREIWILLIG_VORLAUF), uhrzeit: '09:00' }),
         titel: `Freiwillige Erklärung ${j}: letzte Chance`,
         text: `Eine freiwillige Steuererklärung für ${j} ist nur noch bis ${deutsch(f.datum)} möglich. Falls schon abgegeben: ignorieren.`,
       });
@@ -110,7 +108,7 @@ export function planeErinnerungen(heute: string, land: Bundesland, o: Erinnerung
     const faellig = o.letzteSicherung ? plusTage(o.letzteSicherung, SICHERUNG_TAGE) : '0000-00-00';
     liste.push({
       id: 'sicherung',
-      datum: faellig < morgen ? sonntagAb(morgen) : faellig,
+      datum: faellig <= heute ? nachholTag : faellig,
       uhrzeit: '18:00',
       titel: 'Datensicherung',
       text: o.letzteSicherung ? 'Deine letzte Sicherung ist älter als 30 Tage. Einstellungen → Sicherung erstellen.' : 'Du hast noch keine Datensicherung. Einstellungen → Sicherung erstellen.',
@@ -143,7 +141,7 @@ export function planeErinnerungen(heute: string, land: Bundesland, o: Erinnerung
     }
   }
   return liste
-    .filter((e) => e.datum >= morgen && e.datum <= bis)
+    .filter((e) => (e.datum > heute || (e.datum === heute && e.uhrzeit > uhrzeitJetzt)) && e.datum <= bis)
     .sort((a, b) => (a.datum + a.uhrzeit < b.datum + b.uhrzeit ? -1 : a.datum + a.uhrzeit > b.datum + b.uhrzeit ? 1 : 0))
     .slice(0, MAX_ERINNERUNGEN);
 }

@@ -8,10 +8,19 @@ import { planeErinnerungen } from '../domain/erinnerungen';
 import { heuteIso } from '../domain/datum';
 import { useApp } from './AppZustand';
 import { erinnerungenEinplanen } from './erinnerungen';
+import { cacheSicherungenAufraeumen } from './sicherungDateien';
 
 export function ErinnerungenPlaner() {
   const { einstellungen, haushalt } = useApp();
   const land = haushalt?.bundesland;
+  // Beim Start: geteilte Sicherungs-Kopien aus dem Cache entfernen (enthalten alle Steuerdaten unverschlüsselt)
+  useEffect(() => {
+    try {
+      cacheSicherungenAufraeumen();
+    } catch (e) {
+      Alert.alert('Datensicherung', `Alte Sicherungs-Kopien im Zwischenspeicher konnten nicht gelöscht werden: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, []);
   const { erinnerungFristen, erinnerungVorauszahlungen, erinnerungBelege, erinnerungSicherung, letzteSicherung, mitSteuerberater } = einstellungen;
   useEffect(() => {
     if (!land || Platform.OS === 'web') return;
@@ -22,7 +31,7 @@ export function ErinnerungenPlaner() {
       mitBerater: mitSteuerberater,
       sicherung: erinnerungSicherung,
       letzteSicherung: letzteSicherung?.slice(0, 10) ?? null,
-    });
+    }, `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`);
     erinnerungenEinplanen(plan)
       .then((ok) => {
         if (!ok) {

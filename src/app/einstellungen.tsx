@@ -167,11 +167,13 @@ export default function Einstellungen() {
       const { automatischeSicherung } = await sicherungEinspielen(umgebung, g);
       setAutoSicherung(autoSicherungLesen());
       nachWiederherstellung.current = true;
+      // Der Planer plant beim Neuladen neu; hier nur sicherstellen, dass die Formulare danach den neuen Stand zeigen.
       setMeldung({ text: `Sicherung eingespielt. Der vorherige Stand liegt zur Sicherheit als ${automatischeSicherung} in der App (unten „Vorherigen Stand teilen“).`, art: 'info' });
       datenGeaendert();
       try {
         await neuLaden();
       } catch (e) {
+        nachWiederherstellung.current = false;
         setMeldung({ text: `Sicherung eingespielt, aber die Anzeige konnte nicht neu geladen werden. Bitte die App neu starten. (${e instanceof Error ? e.message : String(e)})`, art: 'fehler' });
       }
     } catch (e) {
