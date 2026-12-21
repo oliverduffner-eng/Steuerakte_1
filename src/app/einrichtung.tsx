@@ -1,6 +1,6 @@
 /**
  * Erster Start (SPEC.md, Abschnitt 3): Haushalt und Personen, dann Module.
- * Die App-Sperre wird in Phase 6 angeboten.
+ * Die App-Sperre lässt sich unter Einstellungen einschalten.
  */
 import { router } from 'expo-router';
 import React, { useState } from 'react';

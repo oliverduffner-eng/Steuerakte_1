@@ -9,7 +9,9 @@ import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AppSperre } from '../ui/AppSperre';
 import { AppZustandProvider } from '../ui/AppZustand';
+import { ErinnerungenPlaner } from '../ui/ErinnerungenPlaner';
 import { Knopf, Meldung, T } from '../ui/komponenten';
 import { useFarben } from '../ui/theme';
 
@@ -58,40 +60,44 @@ export default function RootLayout() {
           ladeAnzeige={<Laden />}
           fehlerAnzeige={(meldung, erneut) => <Startfehler meldung={meldung} erneut={erneut} />}
         >
-          <Stack
-            screenOptions={{
-              headerStyle: { backgroundColor: f.paper },
-              headerTintColor: f.ink,
-              headerTitleStyle: { fontFamily: 'Fraunces_600SemiBold' },
-              contentStyle: { backgroundColor: f.paper },
-              headerBackTitle: 'Zurück',
-            }}
-          >
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="einrichtung" options={{ headerShown: false, gestureEnabled: false }} />
-            <Stack.Screen name="buchung" options={{ presentation: 'modal', title: 'Eintrag' }} />
-            <Stack.Screen name="papierkorb" options={{ title: 'Papierkorb' }} />
-            <Stack.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
-            <Stack.Screen name="objekt" options={{ title: 'Objekt' }} />
-            <Stack.Screen name="lohnsteuer" options={{ title: 'Lohnsteuerbescheinigung' }} />
-            <Stack.Screen name="serien" options={{ title: 'Wiederkehrende Einträge' }} />
-            <Stack.Screen name="belege" options={{ title: 'Belege' }} />
-            <Stack.Screen name="beleg" options={{ title: 'Beleg' }} />
-            <Stack.Screen name="beleg-zuordnen" options={{ title: 'Beleg zuordnen' }} />
-            <Stack.Screen name="fristen" options={{ title: 'Fristen' }} />
-            <Stack.Screen name="wochenmuster" options={{ title: 'Pendler und Homeoffice' }} />
-            <Stack.Screen name="rechner" options={{ title: 'Rechner' }} />
-            <Stack.Screen name="leitfaden" options={{ title: 'Leitfaden' }} />
-            <Stack.Screen name="anlagen" options={{ title: 'Anlagenverzeichnis' }} />
-            <Stack.Screen name="jahreswerte" options={{ title: 'Jahreswerte' }} />
-            <Stack.Screen name="vorauszahlungen" options={{ title: 'Vorauszahlungen' }} />
-            <Stack.Screen name="export" options={{ title: 'Export' }} />
-            <Stack.Screen name="kinder" options={{ title: 'Kinder' }} />
-            <Stack.Screen name="kapital" options={{ title: 'Kapitalerträge' }} />
-            <Stack.Screen name="angaben" options={{ title: 'Persönliche Angaben' }} />
-            <Stack.Screen name="lohnfaelle" options={{ title: 'Besondere Lohnfälle' }} />
-            <Stack.Screen name="steuer" options={{ title: 'Steuerberechnung' }} />
-          </Stack>
+          <ErinnerungenPlaner />
+          <AppSperre>
+            <Stack
+              screenOptions={{
+                headerStyle: { backgroundColor: f.paper },
+                headerTintColor: f.ink,
+                headerTitleStyle: { fontFamily: 'Fraunces_600SemiBold' },
+                contentStyle: { backgroundColor: f.paper },
+                headerBackTitle: 'Zurück',
+              }}
+            >
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="einrichtung" options={{ headerShown: false, gestureEnabled: false }} />
+              <Stack.Screen name="buchung" options={{ presentation: 'modal', title: 'Eintrag' }} />
+              <Stack.Screen name="papierkorb" options={{ title: 'Papierkorb' }} />
+              <Stack.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
+              <Stack.Screen name="objekt" options={{ title: 'Objekt' }} />
+              <Stack.Screen name="lohnsteuer" options={{ title: 'Lohnsteuerbescheinigung' }} />
+              <Stack.Screen name="serien" options={{ title: 'Wiederkehrende Einträge' }} />
+              <Stack.Screen name="belege" options={{ title: 'Belege' }} />
+              <Stack.Screen name="beleg" options={{ title: 'Beleg' }} />
+              <Stack.Screen name="beleg-zuordnen" options={{ title: 'Beleg zuordnen' }} />
+              <Stack.Screen name="fristen" options={{ title: 'Fristen' }} />
+              <Stack.Screen name="wochenmuster" options={{ title: 'Pendler und Homeoffice' }} />
+              <Stack.Screen name="rechner" options={{ title: 'Rechner' }} />
+              <Stack.Screen name="leitfaden" options={{ title: 'Leitfaden' }} />
+              <Stack.Screen name="anlagen" options={{ title: 'Anlagenverzeichnis' }} />
+              <Stack.Screen name="jahreswerte" options={{ title: 'Jahreswerte' }} />
+              <Stack.Screen name="vorauszahlungen" options={{ title: 'Vorauszahlungen' }} />
+              <Stack.Screen name="export" options={{ title: 'Export' }} />
+              <Stack.Screen name="kinder" options={{ title: 'Kinder' }} />
+              <Stack.Screen name="kapital" options={{ title: 'Kapitalerträge' }} />
+              <Stack.Screen name="angaben" options={{ title: 'Persönliche Angaben' }} />
+              <Stack.Screen name="lohnfaelle" options={{ title: 'Besondere Lohnfälle' }} />
+              <Stack.Screen name="steuer" options={{ title: 'Steuerberechnung' }} />
+              <Stack.Screen name="gesperrt" options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false, animation: 'none' }} />
+            </Stack>
+          </AppSperre>
         </AppZustandProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
