@@ -24,14 +24,16 @@ export function ErinnerungenPlaner() {
   const { erinnerungFristen, erinnerungVorauszahlungen, erinnerungBelege, erinnerungSicherung, letzteSicherung, mitSteuerberater } = einstellungen;
   useEffect(() => {
     if (!land || Platform.OS === 'web') return;
-    const plan = planeErinnerungen(heuteIso(), land, {
+    // einmal lesen, damit Datum und Uhrzeit zusammenpassen (Mitternacht)
+    const jetzt = new Date();
+    const plan = planeErinnerungen(heuteIso(jetzt), land, {
       fristen: erinnerungFristen,
       vorauszahlungen: erinnerungVorauszahlungen,
       belege: erinnerungBelege,
       mitBerater: mitSteuerberater,
       sicherung: erinnerungSicherung,
       letzteSicherung: letzteSicherung?.slice(0, 10) ?? null,
-    }, `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`);
+    }, `${String(jetzt.getHours()).padStart(2, '0')}:${String(jetzt.getMinutes()).padStart(2, '0')}`);
     erinnerungenEinplanen(plan)
       .then((ok) => {
         if (!ok) {
