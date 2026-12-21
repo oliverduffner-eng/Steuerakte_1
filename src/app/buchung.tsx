@@ -24,6 +24,7 @@ import { kategorieFinden, waehlbareKategorien } from '../domain/kategorien';
 import { RHYTHMUS_TEXT } from '../domain/serien';
 import type { BuchungEingabe, Einkunftsart, Objekt, PersonId, Rhythmus, Typ, Zuordnung } from '../domain/typen';
 import { zehnTageHinweis } from '../domain/zehnTage';
+import { elsterText } from '../domain/elster';
 import { gwgGrenzeBruttoCent, istUeberGwgGrenze } from '../domain/rechner';
 import { ladeObjekte } from '../db/objekte';
 import { legeSerieAn } from '../db/serien';
@@ -502,6 +503,9 @@ export default function BuchungSeite() {
           </Pressable>
           {fehler.kategorie ? <T art="klein" farbe={f.seal}>{fehler.kategorie}</T> : null}
           {kategorie && !katOffen ? <T art="klein">Was gehört dazu? {kategorie.wasGehoertDazu}</T> : null}
+          {kategorie && !katOffen && elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr) ? (
+            <T art="klein">In der Erklärung: {elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr)}</T>
+          ) : null}
           {katOffen ? (
             <View style={{ gap: 6 }}>
               {kategorien.map((k) => {

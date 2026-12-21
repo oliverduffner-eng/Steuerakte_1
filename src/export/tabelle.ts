@@ -3,6 +3,7 @@
  * Beträge als Zahlen in Euro (für Excel), intern aus Cent berechnet.
  */
 import { hatBeleg, sortiereBuchungen, wirksamerBetragCent } from '../domain/buchungen';
+import { elsterText } from '../domain/elster';
 import { personName } from '../domain/haushalt';
 import { kategorieAnzeige } from '../domain/kategorien';
 import type { Buchung, Einkunftsart, Haushalt, Objekt } from '../domain/typen';
@@ -61,7 +62,7 @@ export function zeilenFuer(
       personName(h, b.person),
       b.typ === 'einnahme' ? 'Einnahme' : 'Ausgabe',
       kategorieAnzeige(b.einkunftsart, b.kategorie),
-      '', // ELSTER-Zuordnung folgt in Phase 4 (SPEC 9.3)
+      elsterText(b.einkunftsart, b.kategorie, b.steuerjahr),
       b.beschreibung,
       euro(b.betragCent),
       b.anteilProzent / 100,
