@@ -98,7 +98,9 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
                   + (SELECT COUNT(*) FROM kind WHERE zuordnung IN ('B', 'gemeinsam'))
                   + (SELECT COUNT(*) FROM kapitalertrag WHERE person IN ('B', 'gemeinsam'))
                   + (SELECT COUNT(*) FROM lohnfall WHERE person = 'B')
-                  + (SELECT COUNT(*) FROM person_angaben WHERE person = 'B') AS n`,
+                  + (SELECT COUNT(*) FROM person_angaben WHERE person = 'B'
+                       AND (gdb > 0 OR merkzeichen_hbl = 1 OR merkzeichen_g = 1 OR merkzeichen_ag = 1 OR pflegt_pflegegrad > 0 OR alleinerziehend_monate > 0
+                            OR unterhalt_empfaenger_einkuenfte_cent <> 0 OR weitere_einkuenfte_cent <> 0)) AS n`,
             [],
           ),
         'Die Buchungen konnten nicht geprüft werden.',
@@ -177,6 +179,11 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
         }
         if (h.personen.length === 1) {
           await db.runAsync("DELETE FROM kleinunternehmer WHERE person = 'B'", []);
+          // Leere Reste der zweiten Person (ohne Wirkung auf die Steuer) mit entfernen
+          await db.runAsync("DELETE FROM person_angaben WHERE person = 'B'", []);
+          await db.runAsync("DELETE FROM vorauszahlung WHERE person IN ('B', 'gemeinsam')", []);
+          await db.runAsync("DELETE FROM abwesenheit WHERE person = 'B'", []);
+          await db.runAsync("DELETE FROM tag_ausnahme WHERE person = 'B'", []);
           await db.runAsync("DELETE FROM person WHERE id = 'B'", []);
         }
       });

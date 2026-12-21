@@ -43,6 +43,11 @@ describe('Modul V in der Datenbank', () => {
       await anlegen(u);
       await expect(speichereHaushalt(u, allein, 2026)).rejects.toThrow(/zweite Person/);
     }
+    // Leere Angaben (nur gespeichert, alles 0) sperren nicht und werden mit entfernt
+    const u = await bereit();
+    await speichereAngaben(u, LEERE_ANGABEN('B', 2026));
+    await speichereHaushalt(u, allein, 2026);
+    expect(await ladeAngaben(u.db, 2026)).toEqual([]);
   });
 
   it('Kind mit Monaten je Jahr speichern, ändern, löschen nur ohne Einträge', async () => {

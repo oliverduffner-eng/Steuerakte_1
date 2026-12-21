@@ -3,7 +3,8 @@ import { buchung } from '../../__tests__/hilfen';
 import type { Haushalt, Kapitalertrag, Kind, Lohnsteuerbescheinigung, PersonAngaben } from '../../typen';
 import { LEERE_ANGABEN } from '../../typen';
 import { behindertenPauschbetrag, berechneSteuer, einkommensteuerTarif, pflegePauschbetrag, vergleicheVeranlagung, zumutbareBelastung, type Steuerdaten } from '../steuer';
-import { grundtarifEuro } from '../tarif';
+import { grundtarifEuro, tarifCent } from '../tarif';
+import { berechnungswerte, jahreswerte } from '../../jahreswerte';
 
 const allein: Haushalt = { veranlagung: 'einzel', bundesland: 'NI', personen: [{ id: 'A', name: 'Beispiel A', kirchensteuerpflichtig: false }] };
 const paar: Haushalt = {
@@ -207,15 +208,53 @@ describe('Korrekturen nach Prüfung Runde 1', () => {
     expect(zeileIn(rz, 'ermaessigung', /Handwerker/)).toBe(euro(1200));
   });
 
-  it('Kapital: bei niedrigem Einkommen Tarif günstiger (inkl. Zuschläge), Quellensteuer angerechnet', () => {
+  it('Kapital: bei niedrigem Einkommen Tarif günstiger, Quellensteuer höchstens bis zur Tarifsteuer auf die Kapitalerträge', () => {
     const kleinA = lstb('A', { 3: euro(14000), 4: 0 });
     const kap: Kapitalertrag = {
       id: 'k', person: 'A', jahr: 2026, bank: 'Beispielbank', ertraegeCent: euro(3000), aktiengewinneCent: 0, aktienverlusteCent: 0, sonstigeVerlusteCent: 0,
-      kapestCent: euro(500), soliCent: euro(27.5), kistCent: 0, quellensteuerCent: euro(30), sparerGenutztCent: euro(1000),
+      kapestCent: euro(100), soliCent: 0, kistCent: 0, quellensteuerCent: euro(400), sparerGenutztCent: euro(1000),
     };
     const [r] = berechneSteuer(daten({ lstb: [kleinA], kapital: [kap] }), allein, 2026);
-    expect(r.stufen.find((s) => s.id === 'tarif')!.erklaerung).toMatch(/Kapitalerträge sind hier günstiger/);
-    expect(zeileIn(r, 'ermaessigung', /Quellensteuer/)).toBeGreaterThan(0);
+    // zvE ohne Kapital 14.000 − 1.230 − 36 = 12.734 €; Kapital 3.000 − 1.000 Sparer-PB = 2.000 €
+    expect(r.zveCent).toBe(euro(12734));
+    const tarif = r.stufen.find((s) => s.id === 'tarif')!;
+    expect(tarif.erklaerung).toMatch(/Kapitalerträge sind hier günstiger/);
+    expect(tarif.betragCent).toBe(tarifCent(2026, euro(14734), false));
+    const aufKapital = tarifCent(2026, euro(14734), false) - tarifCent(2026, euro(12734), false);
+    expect(aufKapital).toBeLessThan(euro(400));
+    expect(zeileIn(r, 'ermaessigung', /Quellensteuer/)).toBe(aufKapital);
+  });
+
+  it('Riester: beide mit Vertrag, Kind nur von B → Kinderzulage bei B', () => {
+    const kind: Kind = { id: 'k1', name: 'Beispielkind', geburtsdatum: '2015-05-01', zuordnung: 'B', kindergeldMonate: { 2026: 12 } };
+    const hochB = lstb('B', { 3: euro(60000), 4: euro(10000) });
+    const d = daten({
+      lstb: [normalA, hochB],
+      kinder: [kind],
+      buchungen: [
+        buchung({ einkunftsart: 'privat', person: 'A', kategorie: 'riester', betragCent: euro(1925) }),
+        buchung({ einkunftsart: 'privat', person: 'B', kategorie: 'riester', betragCent: euro(1625) }),
+      ],
+    });
+    const [ra, rb] = berechneSteuer(d, paar, 2026, 'einzel');
+    expect(zeileIn(ra, 'festsetzung', /Altersvorsorgezulage/)).toBe(euro(175));
+    expect(zeileIn(rb, 'festsetzung', /Altersvorsorgezulage/)).toBe(euro(475));
+    expect(zeileIn(rb, 'sonderausgaben', /Riester/)).toBe(euro(2100));
+  });
+
+  it('Kinderbetreuung: Einzelveranlagung von Ehegatten, gemeinsames Kind → halber Höchstbetrag', () => {
+    const kind: Kind = { id: 'k1', name: 'Beispielkind', geburtsdatum: '2021-05-01', zuordnung: 'gemeinsam', kindergeldMonate: { 2026: 12 } };
+    const d = daten({ lstb: [normalA, b], kinder: [kind], buchungen: [buchung({ einkunftsart: 'privat', person: 'A', kategorie: 'kinderbetreuung', kindId: 'k1', betragCent: euro(10000) })] });
+    const hoechst = jahreswerte(2026).kinderbetreuung.wert.hoechstbetragCent;
+    expect(zeileIn(berechneSteuer(d, paar, 2026, 'einzel')[0], 'sonderausgaben', /Kinderbetreuung/)).toBe(Math.floor(hoechst / 2));
+    expect(zeileIn(berechneSteuer(d, paar, 2026, 'zusammen')[0], 'sonderausgaben', /Kinderbetreuung/)).toBe(Math.min(hoechst, euro(8000)));
+  });
+
+  it('§ 33a: Einkünfte der unterstützten Person zählen nur einmal, auch wenn beide sie eintragen', () => {
+    const ang = (p: 'A' | 'B'): PersonAngaben => ({ ...LEERE_ANGABEN(p, 2026), unterhaltEmpfaengerEinkuenfteCent: euro(5000) });
+    const d = daten({ lstb: [normalA, b], angaben: [ang('A'), ang('B')], buchungen: [buchung({ einkunftsart: 'privat', person: 'A', kategorie: 'unterhalt_33a', betragCent: euro(20000) })] });
+    const ua = berechnungswerte(2026).unterhalt33a.wert;
+    expect(zeileIn(berechneSteuer(d, paar, 2026)[0], 'agb', /§ 33a/)).toBe(ua.hoechstCent - (euro(5000) - ua.anrechnungsfreiCent));
   });
 
   it('Kapital-KiSt nur auf das Konto der kirchensteuerpflichtigen Person', () => {
@@ -227,6 +266,10 @@ describe('Korrekturen nach Prüfung Runde 1', () => {
     const hoch = lstb('A', { 3: euro(150000), 4: euro(40000) });
     const nurB = berechneSteuer(daten({ lstb: [hoch], kapital: [kap('B')] }), h, 2026)[0];
     const nurA = berechneSteuer(daten({ lstb: [hoch], kapital: [kap('A')] }), h, 2026)[0];
-    expect(nurA.kistCent).toBeGreaterThan(nurB.kistCent);
+    const ohne = berechneSteuer(daten({ lstb: [hoch] }), h, 2026)[0];
+    // B nicht kirchensteuerpflichtig: keine KiSt auf seine Kapitalerträge
+    expect(nurB.kistCent).toBe(ohne.kistCent);
+    // A: 10.000 − 2.000 Sparer-PB = 8.000 €; Abgeltung 8.000 · 25 % / (1 + 0,25 · 0,09) = 1.955,99 €; KiSt 9 % = 176,03 €
+    expect(nurA.kistCent - ohne.kistCent).toBe(17603);
   });
 });

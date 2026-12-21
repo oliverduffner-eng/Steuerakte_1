@@ -266,13 +266,13 @@ function abzuege(d: Steuerdaten, h: Haushalt, e: Einheit, jahr: number, gdeVorSA
   const mitVertrag = h.personen.map((x) => x.id).filter((p) => avBeitragVon(p) > 0);
   let avSA = 0;
   let avZulage = 0;
+  // Jedes Kind gehört zur ersten Person mit Vertrag, deren Kind es ist (gemeinsam oder nur diese Person).
+  const zulageEmpfaenger = (k: Kind) => mitVertrag.find((p) => k.zuordnung === 'gemeinsam' || k.zuordnung === p);
   for (const p of e.personen.filter((x) => mitVertrag.includes(x))) {
     let zulage = az.grundCent;
-    if (mitVertrag[0] === p) {
-      zulage += d.kinder
-        .filter((k) => (k.kindergeldMonate[jahr] ?? 0) > 0 && (k.zuordnung === 'gemeinsam' || k.zuordnung === p))
-        .reduce((s, k) => s + (Number(k.geburtsdatum.slice(0, 4)) >= 2008 ? az.kindAb2008Cent : az.kindVor2008Cent), 0);
-    }
+    zulage += d.kinder
+      .filter((k) => (k.kindergeldMonate[jahr] ?? 0) > 0 && zulageEmpfaenger(k) === p)
+      .reduce((s, k) => s + (Number(k.geburtsdatum.slice(0, 4)) >= 2008 ? az.kindAb2008Cent : az.kindVor2008Cent), 0);
     avZulage += zulage;
     avSA += Math.min(avBeitragVon(p) + zulage, w.altersvorsorgeHoechstbetrag10aCent.wert);
   }
@@ -359,7 +359,7 @@ function abzuege(d: Steuerdaten, h: Haushalt, e: Einheit, jahr: number, gdeVorSA
         .filter((b) => b.kategorie === kat)
         .reduce((s, b) => s + Math.min(b.arbeitskostenCent ?? b.betragCent, b.betragCent) * anteil(b.person, e.personen, e.splitting), 0),
     );
-  // Einzelveranlagung von Ehegatten: Höchstbeträge je Haushalt, jedem zur Hälfte (§ 35a Abs. 5 Satz 4, § 26a Abs. 2 EStG)
+  // Einzelveranlagung von Ehegatten: Höchstbeträge je Haushalt, jedem zur Hälfte (§ 26a Abs. 2 Satz 1 EStG; BMF-Schreiben zu § 35a)
   const teiler = !e.splitting && h.personen.length > 1 ? 2 : 1;
   const erm = (betrag: number, sh: { satzProzent: number; hoechstbetragCent: number }) => Math.min(Math.floor((betrag * sh.satzProzent) / 10000), Math.floor(sh.hoechstbetragCent / teiler));
   const hn = erm(arbeitskosten('haushaltsnahe_dl'), w.haushaltsnah35a.wert);
@@ -513,15 +513,17 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
     const last = (mitKap: boolean) => {
       const k = mitKap ? kap.einkuenfteCent : 0;
       const t = einkommensteuerTarif(zve + k, tk);
-      const q = mitKap ? Math.min(kap.quellensteuerCent, t) : 0;
+      // höchstens die Tarifsteuer, die auf die Kapitalerträge entfällt (§ 32d Abs. 6 Satz 2)
+      const q = mitKap ? Math.min(kap.quellensteuerCent, t - einkommensteuerTarif(zve, tk)) : 0;
       const zz = zuschlaege(jahr, h, e, Math.max(0, einkommensteuerTarif(bmgOhneKfb + k, tk) - q));
       return t - q + zz.soli.soliCent + zz.kist + (mitKap ? 0 : kap.abgeltungCent + kap.soliCent + kap.kistCent);
     };
     if (last(true) < last(false)) {
+      const ohneKap = estTarif;
       estTarif = einkommensteuerTarif(zve + kap.einkuenfteCent, tk);
       abgeltung = 0;
       kapImTarif = true;
-      qstAnrechnung = Math.min(kap.quellensteuerCent, estTarif);
+      qstAnrechnung = Math.min(kap.quellensteuerCent, estTarif - ohneKap);
     }
   }
 
