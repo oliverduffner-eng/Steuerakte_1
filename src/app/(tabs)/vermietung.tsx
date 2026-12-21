@@ -12,6 +12,7 @@ import { afaGebaeude, fehltFuerAfa, pruefung15 } from '../../domain/rechner';
 import type { Buchung, Objekt } from '../../domain/typen';
 import { ladeBuchungenJahre } from '../../db/repository';
 import { objektErgebnis } from '../../domain/vuv';
+import { eigentumImJahr } from '../../domain/buchungen';
 import { useApp } from '../../ui/AppZustand';
 import { BuchungsListe } from '../../ui/BuchungsListe';
 import { fehlerText, useJahresdaten } from '../../ui/daten';
@@ -30,7 +31,7 @@ export default function VermietungSeite() {
       daten.objekte.filter(
         (o) =>
           (!o.archiviert || daten.buchungen.some((b) => b.objektId === o.id && b.steuerjahr === jahr)) &&
-          (personFilter === 'beide' || o.eigentum.some((e) => e.person === personFilter)),
+          (personFilter === 'beide' || eigentumImJahr(o, jahr).some((e) => e.person === personFilter)),
       ),
     [daten, jahr, personFilter],
   );
@@ -140,7 +141,8 @@ function ObjektKarte({
 }) {
   const f = useFarben();
   const e = objektErgebnis(o, daten, jahr);
-  const summeEigentum = o.eigentum.reduce((s, x) => s + x.anteilProzent, 0);
+  const eigentum = eigentumImJahr(o, jahr);
+  const summeEigentum = eigentum.reduce((s, x) => s + x.anteilProzent, 0);
   const anteile = [...e.jePerson.entries()];
   const afa = afaGebaeude(o, jahr);
   const afaGebucht = daten.some((b) => b.objektId === o.id && b.rechner === 'afa_gebaeude' && b.steuerjahr === jahr);
@@ -164,9 +166,9 @@ function ObjektKarte({
         <Zeile titel="Werbungskosten" wert={-e.ausgabenCent} />
         <View style={{ height: 1, backgroundColor: f.hairline }} />
         <Zeile titel={`Ergebnis ${jahr}`} wert={e.ergebnisCent} fett />
-        {o.eigentum.length > 1 || summeEigentum < VOLLER_ANTEIL
+        {eigentum.length > 1 || summeEigentum < VOLLER_ANTEIL
           ? anteile.map(([p, cent]) => (
-              <Zeile key={p} titel={`davon ${haushaltNamen(p)} (${formatProzent(o.eigentum.find((x) => x.person === p)?.anteilProzent ?? 0)})`} wert={cent} klein />
+              <Zeile key={p} titel={`davon ${haushaltNamen(p)} (${formatProzent(eigentum.find((x) => x.person === p)?.anteilProzent ?? 0)})`} wert={cent} klein />
             ))
           : null}
         {o.vermieteterAnteilProzent < VOLLER_ANTEIL ? (

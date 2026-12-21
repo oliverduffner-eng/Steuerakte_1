@@ -1,4 +1,5 @@
 /** Excel-Datei (SPEC 9.1) mit SheetJS: ein Blatt je Einkunftsart, Lohnsteuer und Übersicht. */
+import { eigentumImJahr } from '../domain/buchungen';
 import * as XLSX from 'xlsx';
 import { einkuenfteHaushalt, type Datenbestand } from '../domain/berechnung/einkuenfte';
 import { formatProzent } from '../domain/geld';
@@ -69,7 +70,7 @@ export function erstelleExcel(
   // Objekte
   const obj: Zelle[][] = d.objekte.map((o) => [
     o.name,
-    o.eigentum.map((x) => `${name(x.person)} ${formatProzent(x.anteilProzent)}`).join(', '),
+    eigentumImJahr(o, jahr).map((x) => `${name(x.person)} ${formatProzent(x.anteilProzent)}`).join(', '),
     o.vermieteterAnteilProzent / 100,
   ]);
   if (obj.length) XLSX.utils.book_append_sheet(wb, blatt(['Objekt', 'Eigentum', 'Vermietet %'], obj, [], [], [28, 36, 12]), 'Objekte');

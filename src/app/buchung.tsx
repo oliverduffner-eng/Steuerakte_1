@@ -7,7 +7,7 @@
 import { router, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
-import { hatFehler, pruefeBuchung, vuvZuordnung, type Fehlerliste } from '../domain/buchungen';
+import { eigentumImJahr, hatFehler, pruefeBuchung, vuvZuordnung, type Fehlerliste } from '../domain/buchungen';
 import { formatDeutschesDatum, heuteIso, parseDeutschesDatum, steuerjahrAusDatum, vortag } from '../domain/datum';
 import {
   angesetzterBetragCent,
@@ -499,7 +499,7 @@ export default function BuchungSeite() {
                       }}
                     >
                       <T art="textFett">{o.name}{o.archiviert ? ' (archiviert)' : ''}</T>
-                      <T art="klein">{eigentumText(o, haushalt)}</T>
+                      <T art="klein">{eigentumText(o, haushalt, steuerjahr ?? jahr)}</T>
                     </Pressable>
                   );
                 })
@@ -853,9 +853,10 @@ function standardAnteil(
   return (kategorie && gemerkt[anteilSchluessel(ea, kategorie)]) || VOLLER_ANTEIL;
 }
 
-function eigentumText(o: Objekt, h: { personen: { id: PersonId; name: string }[] }): string {
-  const teile = o.eigentum.map((e) => `${h.personen.find((p) => p.id === e.person)?.name ?? e.person} ${formatProzent(e.anteilProzent)}`);
-  const summe = o.eigentum.reduce((s, e) => s + e.anteilProzent, 0);
+function eigentumText(o: Objekt, h: { personen: { id: PersonId; name: string }[] }, jahr: number): string {
+  const eigentum = eigentumImJahr(o, jahr);
+  const teile = eigentum.map((e) => `${h.personen.find((p) => p.id === e.person)?.name ?? e.person} ${formatProzent(e.anteilProzent)}`);
+  const summe = eigentum.reduce((s, e) => s + e.anteilProzent, 0);
   if (summe < VOLLER_ANTEIL) teile.push(`Andere ${formatProzent(VOLLER_ANTEIL - summe)}`);
   return teile.join(' · ');
 }
