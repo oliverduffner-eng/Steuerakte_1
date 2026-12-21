@@ -25,7 +25,18 @@
       "expo-router",
       "expo-sqlite",
       "expo-font",
-      "expo-splash-screen",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#edeee7",
+          "dark": {
+            "backgroundColor": "#1c3336"
+          }
+        }
+      ],
       "expo-sharing",
       [
         "expo-image-picker",
