@@ -65,8 +65,11 @@ export function Knopf({
   beschaeftigt,
   style,
   hinweis,
+  beschriftung,
 }: {
   titel: string;
+  /** Vorlesetext, falls der sichtbare Titel nur ein Zeichen ist (VoiceOver/TalkBack) */
+  beschriftung?: string;
   onPress: () => void;
   art?: 'primaer' | 'sekundaer' | 'gefahr' | 'leise';
   farbe?: string;
@@ -86,7 +89,7 @@ export function Knopf({
       onPress={onPress}
       disabled={aus}
       accessibilityRole="button"
-      accessibilityLabel={titel}
+      accessibilityLabel={beschriftung ?? titel}
       accessibilityHint={hinweis}
       accessibilityState={{ disabled: !!aus, busy: !!beschaeftigt }}
       style={({ pressed }) => [

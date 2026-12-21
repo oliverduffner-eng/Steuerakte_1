@@ -15,6 +15,7 @@ import { ladeLohnsteuerbescheinigungen } from '../db/lohnsteuer';
 import { ladeObjekte } from '../db/objekte';
 import { ladeBuchungenJahre } from '../db/repository';
 import { erstelleBericht } from '../export/bericht';
+import { ladeWirtschaftsgueter } from '../db/anlagen';
 import { erstelleExcel, excelBytes } from '../export/excel';
 import { paketInhalt, paketZip } from '../export/paket';
 import { useApp } from '../ui/AppZustand';
@@ -65,22 +66,23 @@ export default function ExportSeite() {
     try {
       if (Platform.OS === 'web') throw new Error('Der Export funktioniert nur in der App auf dem Handy oder Tablet.');
       if (!(await Sharing.isAvailableAsync())) throw new Error('Teilen ist auf diesem Gerät nicht verfügbar.');
-      const [buchungen, lstb, objekte] = await Promise.all([
+      const [buchungen, lstb, objekte, anlagen] = await Promise.all([
         ladeBuchungenJahre(umgebung.db, [jahr]),
         ladeLohnsteuerbescheinigungen(umgebung.db, jahr),
         ladeObjekte(umgebung.db, true),
+        ladeWirtschaftsgueter(umgebung.db),
       ]);
       const d: Datenbestand = { buchungen, lstb, objekte };
       const module = einstellungen.aktiveModule;
       let datei: File;
       let hinweis = '';
       if (art === 'excel') {
-        datei = schreibeCache(`Steuerakte_${jahr}.xlsx`, excelBytes(erstelleExcel(d, haushalt, jahr, module)));
+        datei = schreibeCache(`Steuerakte_${jahr}.xlsx`, excelBytes(erstelleExcel(d, haushalt, jahr, module, anlagen)));
       } else if (art === 'pdf') {
         datei = schreibeCache(`Steuerakte_${jahr}.pdf`, await pdfBytes(erstelleBericht(d, haushalt, jahr, module, heuteIso())));
       } else {
         const belege = await ladeBelegeFuerJahre(umgebung.db, [jahr]);
-        const excel = excelBytes(erstelleExcel(d, haushalt, jahr, module));
+        const excel = excelBytes(erstelleExcel(d, haushalt, jahr, module, anlagen));
         const pdf = await pdfBytes(erstelleBericht(d, haushalt, jahr, module, heuteIso()));
         const inhalt = paketInhalt(jahr, excel, pdf, belege, buchungen, (name) => {
           const b = belegDatei(name);

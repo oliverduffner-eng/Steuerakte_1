@@ -1,5 +1,5 @@
 /**
- * Wochenmuster für Pendler- und Homeoffice-Pauschale (SPEC 8.3, ENTSCHEIDUNGEN.md E-44).
+ * Wochenmuster für Pendler- und Homeoffice-Pauschale (SPEC 8.3, ENTSCHEIDUNGEN.md E-46).
  * Aus Wochenmuster, Abwesenheiten, Feiertagen des Bundeslandes und einzeln umgestellten Tagen
  * zählt die App Bürotage und Homeoffice-Tage je Person und Jahr.
  * Grundsatz: je Tag entweder Pendler- oder Homeoffice-Pauschale. Ausnahme: Steht dauerhaft
@@ -108,6 +108,8 @@ export function tageDesJahres(
 export interface WochenmusterErgebnis {
   buerotage: number;
   homeofficeTage: number;
+  /** Bürotage ohne gültiges Muster (im Kalender umgestellt): zählen mit 0 km */
+  buerotageOhneMuster: number;
   /** Bürotage, an denen zusätzlich die HO-Pauschale gilt (kein anderer Arbeitsplatz) */
   hoAnBuerotagen: number;
   fahrtCent: number;
@@ -125,7 +127,7 @@ export interface WochenmusterErgebnis {
  * Pauschalen aus den gezählten Tagen. Entfernungspauschale je Bürotag nach der Entfernung des
  * an diesem Tag gültigen Musters. Höchstbetrag 4.500 € gilt nicht, soweit ein eigener oder
  * überlassener Pkw genutzt wird: angesetzt wird höchstens der größere Wert aus 4.500 € und
- * dem Pkw-Anteil (§ 9 Abs. 2 Satz 2 Nr. 4 Satz 2 EStG). TODO Oli prüfen (gemischte Muster).
+ * dem Pkw-Anteil (§ 9 Abs. 1 Satz 3 Nr. 4 Satz 2 EStG). TODO Oli prüfen (gemischte Muster).
  */
 export function berechneWochenmuster(jahr: number, tage: readonly TagInfo[]): WochenmusterErgebnis {
   const w = jahreswerte(jahr);
@@ -134,12 +136,14 @@ export function berechneWochenmuster(jahr: number, tage: readonly TagInfo[]): Wo
   let buero = 0;
   let hoTage = 0;
   let hoAnBuero = 0;
+  let ohneMuster = 0;
   let mitPkw = 0;
   let ohnePkw = 0;
   const kmZaehler = new Map<number, number>();
   for (const t of tage) {
     if (t.art === 'B') {
       buero += 1;
+      if (!t.muster) ohneMuster += 1;
       const km = t.muster?.entfernungKm ?? 0;
       const satz = Math.min(km, 20) * ep.bis20KmCent + Math.max(0, km - 20) * ep.ab21KmCent;
       if (t.muster?.eigenerPkw === false) ohnePkw += satz;
@@ -160,6 +164,7 @@ export function berechneWochenmuster(jahr: number, tage: readonly TagInfo[]): Wo
   return {
     buerotage: buero,
     homeofficeTage: hoTage,
+    buerotageOhneMuster: ohneMuster,
     hoAnBuerotagen: hoAnBuero,
     fahrtCent: fahrt,
     fahrtUngekapptCent: ungekappt,

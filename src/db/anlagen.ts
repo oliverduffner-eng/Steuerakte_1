@@ -99,48 +99,65 @@ export async function loescheWirtschaftsgut(u: Umgebung, id: string): Promise<vo
 }
 
 interface Soll {
+  jahr: number;
   rechner: Extract<Rechner, 'afa_anlage' | 'afa_gebaeude'>;
   schluessel: { wirtschaftsgutId?: string; objektId?: string };
   eingabe: BuchungEingabe;
 }
 
+/** Jahre, für die es schon automatisch erzeugte AfA-Einträge gibt. */
+async function jahreMitAfa(db: Db): Promise<number[]> {
+  const z = await lese(
+    () => db.getAllAsync<{ steuerjahr: number }>("SELECT DISTINCT steuerjahr FROM buchung WHERE rechner IN ('afa_anlage', 'afa_gebaeude') AND geloescht_am IS NULL", []),
+    'Die AfA-Einträge konnten nicht geladen werden.',
+  );
+  return z.map((x) => x.steuerjahr);
+}
+
 /**
- * Erzeugt bzw. aktualisiert die AfA-Einträge eines Jahres (31.12.) aus Anlagenverzeichnis und Objekten.
- * Ist die AfA 0 (z. B. abgeschrieben), wandert ein vorhandener Eintrag in den Papierkorb.
- * Gibt die Zahl der angelegten oder geänderten Einträge zurück.
+ * Erzeugt bzw. aktualisiert die AfA-Einträge (31.12.) aus Anlagenverzeichnis und Objekten:
+ * für das angegebene Jahr und für alle Jahre, in denen es schon AfA-Einträge gibt (E-49: Änderungen
+ * an Wirtschaftsgut oder Objekt wirken auf alle erzeugten Jahre). Ohne Jahr nur die vorhandenen Jahre.
+ * Ist die AfA 0 (z. B. abgeschrieben) oder fehlen beim Objekt Kaufdaten, wandert ein vorhandener
+ * Eintrag in den Papierkorb. Archivierte Objekte (z. B. verkauft) bleiben unberührt: keine neuen
+ * Einträge, vorhandene bleiben stehen (E-53). Gibt die Zahl der angelegten oder geänderten Einträge zurück.
  */
-export async function erzeugeAfa(u: Umgebung, jahr: number): Promise<{ geaendert: number; ohneDaten: string[] }> {
+export async function erzeugeAfa(u: Umgebung, jahr?: number): Promise<{ geaendert: number; ohneDaten: string[] }> {
   const gueter = await ladeWirtschaftsgueter(u.db);
   const objekte = await ladeObjekte(u.db, true);
+  const jahre = [...new Set([...(await jahreMitAfa(u.db)), ...(jahr === undefined ? [] : [jahr])])].sort();
   const soll: Soll[] = [];
-  const ohneDaten: string[] = [];
-  const datum = `${jahr}-12-31`;
-  for (const w of gueter) {
-    const betrag = afaAnlage(w, jahr);
-    soll.push({
-      rechner: 'afa_anlage',
-      schluessel: { wirtschaftsgutId: w.id },
-      eingabe: {
-        einkunftsart: w.einkunftsart, person: w.person, typ: 'ausgabe', datum, steuerjahr: jahr, kategorie: 'afa', betragCent: betrag,
-        anteilProzent: w.anteilProzent, steuerfrei: false, beschreibung: `AfA ${w.bezeichnung} (${w.nutzungsdauerJahre} J.)`, belegVerweis: '',
-      },
-    });
-  }
-  for (const o of objekte) {
-    const a = afaGebaeude(o, jahr);
-    if (!a) {
-      if (!o.archiviert) ohneDaten.push(o.name);
-      continue;
+  const ohneDaten = new Set<string>();
+  for (const j of jahre) {
+    const datum = `${j}-12-31`;
+    for (const w of gueter) {
+      const betrag = afaAnlage(w, j);
+      soll.push({
+        rechner: 'afa_anlage',
+        jahr: j,
+        schluessel: { wirtschaftsgutId: w.id },
+        eingabe: {
+          einkunftsart: w.einkunftsart, person: w.person, typ: 'ausgabe', datum, steuerjahr: j, kategorie: 'afa', betragCent: betrag,
+          anteilProzent: w.anteilProzent, steuerfrei: false, beschreibung: `AfA ${w.bezeichnung} (${w.nutzungsdauerJahre} J.)`, belegVerweis: '',
+        },
+      });
     }
-    soll.push({
-      rechner: 'afa_gebaeude',
-      schluessel: { objektId: o.id },
-      eingabe: {
-        einkunftsart: 'vuv', person: vuvZuordnung(o), objektId: o.id, typ: 'ausgabe', datum, steuerjahr: jahr, kategorie: 'afa',
-        betragCent: a.afaJahrCent, anteilProzent: o.vermieteterAnteilProzent, steuerfrei: false, beschreibung: a.beschreibung, belegVerweis: '',
-      },
-    });
+    for (const o of objekte) {
+      if (o.archiviert) continue;
+      const a = afaGebaeude(o, j);
+      if (!a) ohneDaten.add(o.name);
+      soll.push({
+        rechner: 'afa_gebaeude',
+        jahr: j,
+        schluessel: { objektId: o.id },
+        eingabe: {
+          einkunftsart: 'vuv', person: vuvZuordnung(o), objektId: o.id, typ: 'ausgabe', datum, steuerjahr: j, kategorie: 'afa',
+          betragCent: a ? a.afaJahrCent : 0, anteilProzent: o.vermieteterAnteilProzent, steuerfrei: false, beschreibung: a ? a.beschreibung : 'AfA Gebäude', belegVerweis: '',
+        },
+      });
+    }
   }
+  const datumVon = (s: Soll) => `${s.jahr}-12-31`;
   return exklusiv(u.db, async () => {
     let geaendert = 0;
     try {
@@ -150,7 +167,7 @@ export async function erzeugeAfa(u: Umgebung, jahr: number): Promise<{ geaendert
           const wert = s.schluessel.wirtschaftsgutId ?? s.schluessel.objektId!;
           const vorhanden = await u.db.getAllAsync<{ id: string; betrag_cent: number; anteil_prozent: number; person: string; beschreibung: string }>(
             `SELECT id, betrag_cent, anteil_prozent, person, beschreibung FROM buchung WHERE rechner = ? AND ${feld} = ? AND steuerjahr = ? AND geloescht_am IS NULL`,
-            [s.rechner, wert, jahr],
+            [s.rechner, wert, s.jahr],
           );
           const jetzt = u.jetzt();
           const e = s.eingabe;
@@ -167,7 +184,7 @@ export async function erzeugeAfa(u: Umgebung, jahr: number): Promise<{ geaendert
               await schreibe(
                 u.db,
                 'UPDATE buchung SET betrag_cent = ?, anteil_prozent = ?, person = ?, beschreibung = ?, einkunftsart = ?, datum = ?, geaendert_am = ? WHERE id = ?',
-                [e.betragCent, e.anteilProzent, e.person, e.beschreibung, e.einkunftsart, datum, jetzt, v.id],
+                [e.betragCent, e.anteilProzent, e.person, e.beschreibung, e.einkunftsart, datumVon(s), jetzt, v.id],
                 1,
                 'Ein AfA-Eintrag konnte nicht aktualisiert werden.',
               );
@@ -186,6 +203,6 @@ export async function erzeugeAfa(u: Umgebung, jahr: number): Promise<{ geaendert
       if (err instanceof SpeicherFehler) throw err;
       throw new SpeicherFehler('Die AfA-Einträge konnten nicht erzeugt werden.', err);
     }
-    return { geaendert, ohneDaten };
+    return { geaendert, ohneDaten: [...ohneDaten] };
   });
 }

@@ -39,6 +39,14 @@ describe('Wochenmuster', () => {
     expect(t.find((x) => x.datum === '2026-01-01')).toMatchObject({ art: 'B', grund: 'ausnahme', feiertag: 'Neujahr' });
   });
 
+  it('Bürotag ohne gültiges Muster wird gezählt und gemeldet (0 km)', () => {
+    const t = tageDesJahres(2026, 'A', 'NI', [m({ gueltigAb: '2026-02-01' })], [], [{ person: 'A', datum: '2026-01-13', art: 'B' }]);
+    const r = berechneWochenmuster(2026, t);
+    expect(r.buerotageOhneMuster).toBe(1);
+    const mitMuster = berechneWochenmuster(2026, tageDesJahres(2026, 'A', 'NI', [m()], [], []));
+    expect(mitMuster.buerotageOhneMuster).toBe(0);
+  });
+
   it('Musterwechsel im Jahr und Staffel 2025 (0,30 € bis 20 km, 0,38 € ab 21)', () => {
     const muster = [m({ gueltigAb: '2025-01-01', tage: 'BBBBBFF', entfernungKm: 30 }), m({ id: 'm2', gueltigAb: '2025-07-01', tage: 'HHHHHFF' })];
     expect(musterAm('2025-06-30', muster)?.id).toBe('m1');

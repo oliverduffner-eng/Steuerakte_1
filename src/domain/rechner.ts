@@ -3,7 +3,7 @@
  * Entscheidungen und Fundstellen: ENTSCHEIDUNGEN.md, E-45 bis E-50.
  */
 import { formatEuro, formatProzent } from './geld';
-import { jahreswerte } from './jahreswerte';
+import { istUnterstuetztesJahr, jahreswerte } from './jahreswerte';
 import type { Buchung, Einkunftsart, Objekt, PersonId } from './typen';
 
 /* ---------- Kontoführung, Telefon, Verpflegung ---------- */
@@ -31,28 +31,50 @@ export function telefonPauschal(jahr: number, monatsrechnungCent: number, monate
   };
 }
 
+export interface Mahlzeiten {
+  fruehstueck?: number;
+  mittag?: number;
+  abend?: number;
+}
+
 /**
  * Verpflegungsmehraufwand (§ 9 Abs. 4a EStG): Tage mit mehr als 8 Stunden Abwesenheit sowie
  * An- und Abreisetage mehrtägiger Reisen je kleine Pauschale, volle 24-Stunden-Tage große Pauschale.
  * Kürzung für gestellte Mahlzeiten (§ 9 Abs. 4a Satz 8): 20 % der großen Pauschale fürs Frühstück,
- * je 40 % für Mittag- und Abendessen. Bei doppelter Haushaltsführung nur die ersten drei Monate.
+ * je 40 % für Mittag- und Abendessen. Die Kürzung darf die Pauschale des Tages nicht übersteigen
+ * (Satz 8 a. E.). Deshalb werden Mahlzeiten je Tagesart erfasst und je Tagesart begrenzt (E-53);
+ * an 24-Stunden-Tagen erreicht die Kürzung höchstens genau die Pauschale.
+ * Bei doppelter Haushaltsführung nur die ersten drei Monate.
  */
 export function verpflegung(
   jahr: number,
-  t: { tage8h: number; anAbreise: number; tage24h: number; fruehstueck?: number; mittag?: number; abend?: number },
+  t: { tage8h: number; anAbreise: number; tage24h: number; mahlzeitenKurz?: Mahlzeiten; mahlzeiten24h?: Mahlzeiten },
 ) {
-  for (const n of [t.tage8h, t.anAbreise, t.tage24h, t.fruehstueck ?? 0, t.mittag ?? 0, t.abend ?? 0]) {
+  const mk = t.mahlzeitenKurz ?? {};
+  const mg = t.mahlzeiten24h ?? {};
+  for (const n of [t.tage8h, t.anAbreise, t.tage24h, mk.fruehstueck ?? 0, mk.mittag ?? 0, mk.abend ?? 0, mg.fruehstueck ?? 0, mg.mittag ?? 0, mg.abend ?? 0]) {
     if (!Number.isInteger(n) || n < 0 || n > 366) throw new Error('Bitte ganze Tage zwischen 0 und 366 eingeben.');
   }
+  const kurzeTage = t.tage8h + t.anAbreise;
+  if (Math.max(mk.fruehstueck ?? 0, mk.mittag ?? 0, mk.abend ?? 0) > kurzeTage) {
+    throw new Error('An kurzen Tagen (über 8 Std., An-/Abreise) kann es höchstens eine Mahlzeit jeder Art je Tag geben.');
+  }
+  if (Math.max(mg.fruehstueck ?? 0, mg.mittag ?? 0, mg.abend ?? 0) > t.tage24h) {
+    throw new Error('An 24-Stunden-Tagen kann es höchstens eine Mahlzeit jeder Art je Tag geben.');
+  }
   const v = jahreswerte(jahr).verpflegung.wert;
-  const brutto = (t.tage8h + t.anAbreise) * v.ueber8hCent + t.tage24h * v.tag24hCent;
-  const kuerzung =
-    (t.fruehstueck ?? 0) * Math.round(v.tag24hCent * 0.2) + ((t.mittag ?? 0) + (t.abend ?? 0)) * Math.round(v.tag24hCent * 0.4);
-  const betrag = Math.max(0, brutto - kuerzung);
+  const fr = Math.round(v.tag24hCent * 0.2);
+  const ma = Math.round(v.tag24hCent * 0.4);
+  const kuerz = (m: Mahlzeiten) => (m.fruehstueck ?? 0) * fr + ((m.mittag ?? 0) + (m.abend ?? 0)) * ma;
+  const bruttoKurz = kurzeTage * v.ueber8hCent;
+  const bruttoGross = t.tage24h * v.tag24hCent;
+  const brutto = bruttoKurz + bruttoGross;
+  const kuerzung = Math.min(kuerz(mk), bruttoKurz) + Math.min(kuerz(mg), bruttoGross);
+  const betrag = brutto - kuerzung;
   return {
     betragCent: betrag,
-    rechenweg: `${t.tage8h + t.anAbreise} × ${formatEuro(v.ueber8hCent)} + ${t.tage24h} × ${formatEuro(v.tag24hCent)} = ${formatEuro(brutto)}${kuerzung ? ` − Kürzung Mahlzeiten ${formatEuro(kuerzung)} = ${formatEuro(betrag)}` : ''}`,
-    beschreibung: `Verpflegungsmehraufwand ${t.tage8h + t.anAbreise + t.tage24h} Tage`,
+    rechenweg: `${kurzeTage} × ${formatEuro(v.ueber8hCent)} + ${t.tage24h} × ${formatEuro(v.tag24hCent)} = ${formatEuro(brutto)}${kuerzung ? ` − Kürzung Mahlzeiten ${formatEuro(kuerzung)} = ${formatEuro(betrag)}` : ''}`,
+    beschreibung: `Verpflegungsmehraufwand ${kurzeTage + t.tage24h} Tage`,
   };
 }
 
@@ -84,8 +106,9 @@ export function gwgGrenzeBruttoCent(jahr: number): number {
   return Math.round((jahreswerte(jahr).gwgGrenzeNettoCent.wert * 119) / 100);
 }
 
-/** Muss ein Arbeitsmittel ins Anlagenverzeichnis? (Kosten brutto über 952 €) */
+/** Muss ein Arbeitsmittel ins Anlagenverzeichnis? (Kosten brutto über 952 €). Für Jahre ohne Werte: nein. */
 export function istUeberGwgGrenze(jahr: number, kostenBruttoCent: number): boolean {
+  if (!istUnterstuetztesJahr(jahr)) return false;
   return kostenBruttoCent > gwgGrenzeBruttoCent(jahr);
 }
 
@@ -107,18 +130,25 @@ function monat(iso: string): number {
   return Number(iso.slice(5, 7));
 }
 
+/** Klassen, für die das BMF-Wahlrecht „Nutzungsdauer 1 Jahr“ gilt (digitale Wirtschaftsgüter). */
+export const DIGITALE_KLASSEN: readonly string[] = ['computer', 'peripherie', 'software'];
+
 /**
  * Lineare AfA eines Jahres für ein Wirtschaftsgut (§ 7 Abs. 1 EStG), auf die vollen Kosten
  * (der berufliche Anteil wird über `anteilProzent` der Buchung angewandt).
- * Erstes Jahr monatsgenau (Satz 4). Nutzungsdauer 1 Jahr: ganz im Anschaffungsjahr (BMF 22.02.2022).
+ * Erstes Jahr monatsgenau (Satz 4). Nutzungsdauer 1 Jahr bei digitalen Wirtschaftsgütern: ganz im
+ * Anschaffungsjahr (BMF 22.02.2022); sonst auch bei 1 Jahr monatsgenau (E-53).
  * Jahr des Ausscheidens: monatsgenau bis einschließlich Abgangsmonat. Cent-Rundung je Jahr,
  * im letzten Jahr der Rest, damit die Summe genau die Kosten ergibt.
  */
-export function afaAnlage(w: Pick<Wirtschaftsgut, 'kostenCent' | 'nutzungsdauerJahre' | 'anschaffungsdatum' | 'ausgeschiedenAm'>, jahr: number): number {
+export function afaAnlage(
+  w: Pick<Wirtschaftsgut, 'kostenCent' | 'nutzungsdauerJahre' | 'anschaffungsdatum' | 'ausgeschiedenAm'> & { art?: string },
+  jahr: number,
+): number {
   const startJahr = Number(w.anschaffungsdatum.slice(0, 4));
   if (jahr < startJahr) return 0;
   if (w.ausgeschiedenAm && jahr > Number(w.ausgeschiedenAm.slice(0, 4))) return 0;
-  if (w.nutzungsdauerJahre === 1) return jahr === startJahr ? w.kostenCent : 0;
+  if (w.nutzungsdauerJahre === 1 && (w.art === undefined || DIGITALE_KLASSEN.includes(w.art))) return jahr === startJahr ? w.kostenCent : 0;
   const monateGesamt = w.nutzungsdauerJahre * 12;
   // Monate der Nutzung bis Ende des Vorjahres bzw. bis Ende dieses Jahres (gedeckelt auf Nutzungsdauer)
   const monateBis = (j: number) => {

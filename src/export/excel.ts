@@ -4,7 +4,8 @@ import { einkuenfteHaushalt, type Datenbestand } from '../domain/berechnung/eink
 import { formatProzent } from '../domain/geld';
 import type { Einkunftsart, Haushalt } from '../domain/typen';
 import { zeilenFuerJahr } from '../domain/lohnsteuer';
-import { BLATT_NAME, euro, SPALTEN, zeilenFuer, type Zelle } from './tabelle';
+import type { Wirtschaftsgut } from '../domain/rechner';
+import { ANLAGEN_SPALTEN, anlagenZeilen, BLATT_NAME, euro, SPALTEN, zeilenFuer, type Zelle } from './tabelle';
 
 const EURO_FORMAT = '#,##0.00 "€"';
 const DATUM_FORMAT = 'dd.mm.yyyy';
@@ -25,7 +26,13 @@ function blatt(kopf: readonly string[], zeilen: Zelle[][], euroSpalten: number[]
   return ws;
 }
 
-export function erstelleExcel(d: Datenbestand, h: Haushalt, jahr: number, module: readonly Einkunftsart[]): XLSX.WorkBook {
+export function erstelleExcel(
+  d: Datenbestand,
+  h: Haushalt,
+  jahr: number,
+  module: readonly Einkunftsart[],
+  anlagen: readonly Wirtschaftsgut[] = [],
+): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
   const e = einkuenfteHaushalt(d, h, jahr);
   const name = (id: string) => h.personen.find((p) => p.id === id)?.name ?? id;
@@ -66,6 +73,12 @@ export function erstelleExcel(d: Datenbestand, h: Haushalt, jahr: number, module
     o.vermieteterAnteilProzent / 100,
   ]);
   if (obj.length) XLSX.utils.book_append_sheet(wb, blatt(['Objekt', 'Eigentum', 'Vermietet %'], obj, [], [], [28, 36, 12]), 'Objekte');
+
+  // Anlagenverzeichnis (SPEC 9.1)
+  const anl = anlagenZeilen(anlagen, jahr, h);
+  if (anl.length) {
+    XLSX.utils.book_append_sheet(wb, blatt(ANLAGEN_SPALTEN, anl, [4, 8, 9, 10], [3, 11], [28, 12, 14, 12, 12, 10, 10, 40, 12, 12, 12, 12]), 'Anlagen');
+  }
   return wb;
 }
 

@@ -1,5 +1,5 @@
 /** Vorauszahlungen je Quartal (Wunsch Oli, 20.12.2026): ESt, Soli, KiSt laut Vorauszahlungsbescheid. */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { formatDeutschesDatum } from '../domain/datum';
 import { vorauszahlungstermine } from '../domain/fristen';
@@ -8,6 +8,7 @@ import type { Zuordnung } from '../domain/typen';
 import { ladeVorauszahlungen, speichereVorauszahlungen, summeVorauszahlungen, type Vorauszahlung } from '../db/vorauszahlungen';
 import { useApp } from '../ui/AppZustand';
 import { fehlerText } from '../ui/daten';
+import { bestaetige } from '../ui/loeschFrage';
 import { Feld, Karte, Knopf, Meldung, Segment, T } from '../ui/komponenten';
 import { useFarben } from '../ui/theme';
 
@@ -23,7 +24,10 @@ export default function VorauszahlungenSeite() {
   const f = useFarben();
   const { umgebung, haushalt, jahr, datenGeaendert } = useApp();
   const zusammen = haushalt?.veranlagung === 'zusammen' && haushalt.personen.length > 1;
-  const [person, setPerson] = useState<Zuordnung>(zusammen ? 'gemeinsam' : 'A');
+  // Erst nach Laden des Haushalts steht fest, ob „gemeinsam“ der Standard ist.
+  const [personWahl, setPersonWahl] = useState<Zuordnung | null>(null);
+  const person: Zuordnung = personWahl ?? (zusammen ? 'gemeinsam' : 'A');
+  const geladen = useRef<string>(JSON.stringify(leer()));
   const [alle, setAlle] = useState<Vorauszahlung[]>([]);
   const [entwurf, setEntwurf] = useState<Entwurf>(leer);
   const [meldung, setMeldung] = useState<{ text: string; art: 'fehler' | 'info' } | null>(null);
@@ -39,6 +43,7 @@ export default function VorauszahlungenSeite() {
         for (const v of l.filter((x) => x.person === person)) {
           e[v.quartal] = { est: v.estCent ? centZuEingabe(v.estCent) : '', soli: v.soliCent ? centZuEingabe(v.soliCent) : '', kist: v.kistCent ? centZuEingabe(v.kistCent) : '' };
         }
+        geladen.current = JSON.stringify(e);
         setEntwurf(e);
       })
       .catch((e) => !ab && setMeldung({ text: fehlerText(e), art: 'fehler' }));
@@ -67,6 +72,7 @@ export default function VorauszahlungenSeite() {
     setSpeichert(true);
     try {
       await speichereVorauszahlungen(umgebung.db, liste);
+      geladen.current = JSON.stringify(entwurf);
       setAlle(await ladeVorauszahlungen(umgebung.db, jahr));
       datenGeaendert();
       setMeldung({ text: 'Vorauszahlungen gespeichert.', art: 'info' });
@@ -75,6 +81,11 @@ export default function VorauszahlungenSeite() {
     } finally {
       setSpeichert(false);
     }
+  };
+
+  const personWechseln = async (p: Zuordnung) => {
+    if (JSON.stringify(entwurf) !== geladen.current && !(await bestaetige('Änderungen verwerfen?', 'Die Eingaben für diese Person sind noch nicht gespeichert.', 'Verwerfen'))) return;
+    setPersonWahl(p);
   };
 
   const summe = summeVorauszahlungen(alle, person);
@@ -86,7 +97,7 @@ export default function VorauszahlungenSeite() {
         <T art="titel">Vorauszahlungen {jahr}</T>
         <T art="klein">Beträge laut Vorauszahlungsbescheid. Sie werden bei der Steuerberechnung (ab Phase 5) angerechnet.</T>
         {!zusammen && haushalt.personen.length > 1 ? (
-          <Segment optionen={haushalt.personen.map((p) => ({ wert: p.id as Zuordnung, titel: p.name }))} wert={person} onChange={setPerson} />
+          <Segment optionen={haushalt.personen.map((p) => ({ wert: p.id as Zuordnung, titel: p.name }))} wert={person} onChange={personWechseln} />
         ) : null}
         {meldung ? <Meldung text={meldung.text} art={meldung.art} /> : null}
         {QUARTALE.map((q, i) => (

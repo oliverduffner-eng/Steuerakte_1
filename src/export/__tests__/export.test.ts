@@ -6,7 +6,8 @@ import { buchung, objekt, paar } from '../../domain/__tests__/hilfen';
 import { erstelleBericht, html } from '../bericht';
 import { erstelleExcel, excelBytes } from '../excel';
 import { paketInhalt, paketZip } from '../paket';
-import { excelTag, summen, zeilenFuer } from '../tabelle';
+import { anlagenZeilen, excelTag, summen, zeilenFuer } from '../tabelle';
+import type { Wirtschaftsgut } from '../../domain/rechner';
 
 const lstb: Lohnsteuerbescheinigung = { id: 'l1', person: 'A', jahr: 2026, arbeitgeber: 'Beispiel GmbH', zeilen: { '3': 4500000, '4': 600000 } };
 const b1 = buchung({ id: 'x1', kategorie: 'arbeitsmittel', betragCent: 123450, anteilProzent: 5000, datum: '2026-04-15', beschreibung: 'Beispiel Laptop' });
@@ -61,6 +62,33 @@ describe('Tabelle', () => {
     expect(zeilenFuer([b1], 'arbeitnehmer', 2026, paar, [])[0][10]).toBe('nein');
     expect(zeilenFuer([{ ...b1, belegVerweis: 'Ordner 2' }], 'arbeitnehmer', 2026, paar, [])[0][10]).toBe('ja');
     expect(zeilenFuer([{ ...b1, belegAnzahl: 1 }], 'arbeitnehmer', 2026, paar, [])[0][10]).toBe('ja');
+  });
+});
+
+describe('Blatt „Anlagen“ (SPEC 9.1)', () => {
+  // Beispiel: erfundenes Smartphone
+  const handy: Wirtschaftsgut = {
+    id: 'w1', einkunftsart: 'arbeitnehmer', person: 'A', bezeichnung: 'Beispiel-Smartphone', art: 'smartphone', anschaffungsdatum: '2025-04-10',
+    kostenCent: 120000, anteilProzent: 5000, nutzungsdauerJahre: 5, begruendung: '',
+  };
+  it('AfA des Jahres, beruflicher Anteil und Restwert', () => {
+    const z = anlagenZeilen([handy], 2026, paar)[0];
+    expect(z[0]).toBe('Beispiel-Smartphone');
+    expect(z[4]).toBe(1200);
+    expect(z[8]).toBe(240); // 1.200 € / 5 Jahre
+    expect(z[9]).toBe(120); // 50 %
+    expect(z[10]).toBe(1200 - 180 - 240); // 2025: 9/60 = 180 €
+    expect(String(z[7])).toMatch(/AfA-Tabelle/);
+  });
+  it('nicht vor Anschaffung und nicht nach Abgang', () => {
+    expect(anlagenZeilen([handy], 2024, paar)).toHaveLength(0);
+    expect(anlagenZeilen([{ ...handy, ausgeschiedenAm: '2026-06-30' }], 2027, paar)).toHaveLength(0);
+    expect(anlagenZeilen([{ ...handy, ausgeschiedenAm: '2026-06-30' }], 2026, paar)[0][10]).toBe(0);
+  });
+  it('erscheint als eigenes Blatt in der Excel-Datei', () => {
+    const wb = XLSX.read(excelBytes(erstelleExcel(d, paar, 2026, ['arbeitnehmer'], [handy])), { type: 'array' });
+    expect(wb.SheetNames).toContain('Anlagen');
+    expect(wb.Sheets.Anlagen.E2.v).toBe(1200);
   });
 });
 

@@ -12,8 +12,24 @@ describe('kleine Rechner', () => {
   it('Verpflegung mit Kürzung für Mahlzeiten', () => {
     expect(verpflegung(2026, { tage8h: 3, anAbreise: 2, tage24h: 2 }).betragCent).toBe(5 * 1400 + 2 * 2800);
     // Frühstück 5,60 €, Mittagessen 11,20 €
-    expect(verpflegung(2026, { tage8h: 0, anAbreise: 2, tage24h: 1, fruehstueck: 2, mittag: 1 }).betragCent).toBe(2 * 1400 + 2800 - 2 * 560 - 1120);
-    expect(verpflegung(2026, { tage8h: 1, anAbreise: 0, tage24h: 0, mittag: 1, abend: 1 }).betragCent).toBe(0);
+    expect(verpflegung(2026, { tage8h: 0, anAbreise: 2, tage24h: 1, mahlzeitenKurz: { fruehstueck: 2 }, mahlzeiten24h: { mittag: 1 } }).betragCent).toBe(
+      2 * 1400 + 2800 - 2 * 560 - 1120,
+    );
+    expect(verpflegung(2026, { tage8h: 1, anAbreise: 0, tage24h: 0, mahlzeitenKurz: { mittag: 1, abend: 1 } }).betragCent).toBe(0);
+  });
+  it('Verpflegung: Kürzung eines kurzen Tages mindert keine anderen Tage (§ 9 Abs. 4a Satz 8)', () => {
+    // 8-Std.-Tag mit allen drei Mahlzeiten (22,40 € Kürzung, höchstens 14 €) und zwei 24-Std.-Tage ohne Mahlzeiten
+    expect(verpflegung(2026, { tage8h: 1, anAbreise: 0, tage24h: 2, mahlzeitenKurz: { fruehstueck: 1, mittag: 1, abend: 1 } }).betragCent).toBe(2 * 2800);
+    // 24-Std.-Tag mit allen Mahlzeiten: Kürzung genau 28 €
+    expect(verpflegung(2026, { tage8h: 1, anAbreise: 0, tage24h: 1, mahlzeiten24h: { fruehstueck: 1, mittag: 1, abend: 1 } }).betragCent).toBe(1400);
+  });
+  it('Verpflegung: mehr Mahlzeiten einer Art als Tage → Fehler', () => {
+    expect(() => verpflegung(2026, { tage8h: 1, anAbreise: 0, tage24h: 0, mahlzeitenKurz: { mittag: 2 } })).toThrow(/höchstens eine Mahlzeit/);
+    expect(() => verpflegung(2026, { tage8h: 0, anAbreise: 0, tage24h: 1, mahlzeiten24h: { abend: 2 } })).toThrow(/höchstens eine Mahlzeit/);
+  });
+  it('GWG-Hinweis bei Jahren ohne Werte: kein Absturz', () => {
+    expect(istUeberGwgGrenze(2020, 200000)).toBe(false);
+    expect(istUeberGwgGrenze(2021, 200000)).toBe(false);
   });
   it('GWG-Grenze brutto 952 €', () => {
     expect(gwgGrenzeBruttoCent(2026)).toBe(95200);
@@ -37,6 +53,11 @@ describe('AfA Anlagenverzeichnis', () => {
     const nb = { kostenCent: 149900, nutzungsdauerJahre: 1, anschaffungsdatum: '2026-11-30' };
     expect(afaAnlage(nb, 2026)).toBe(149900);
     expect(afaAnlage(nb, 2027)).toBe(0);
+    // Nutzungsdauer 1 Jahr bei nicht digitalen Wirtschaftsgütern: monatsgenau (§ 7 Abs. 1 Satz 4 EStG)
+    const sonst = { ...nb, art: 'sonstiges' };
+    expect(afaAnlage({ ...nb, art: 'computer' }, 2026)).toBe(149900);
+    expect(afaAnlage(sonst, 2026) + afaAnlage(sonst, 2027)).toBe(149900);
+    expect(afaAnlage(sonst, 2027)).toBeGreaterThan(0);
   });
   it('Ausgeschieden: AfA bis einschließlich Abgangsmonat', () => {
     const w = { ...handy, ausgeschiedenAm: '2027-06-10' };

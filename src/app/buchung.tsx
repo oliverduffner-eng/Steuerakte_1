@@ -39,6 +39,8 @@ import {
   ladeBuchung,
   legeBuchungAn,
   speichereEinstellung,
+  aendereNurBelege,
+  rechnerHerkunft,
 } from '../db/repository';
 import { useApp } from '../ui/AppZustand';
 import { Rechenhilfe } from '../ui/Rechenhilfe';
@@ -94,6 +96,8 @@ export default function BuchungSeite() {
   const [jahrOffen, setJahrOffen] = useState(false);
   const [endeFehler, setEndeFehler] = useState<string | undefined>(undefined);
   const anfang = useRef<string>('');
+  // Automatisch erzeugter Eintrag (Wochenmuster, AfA): nur Belege änderbar
+  const [rechner, setRechner] = useState<string | null>(null);
   const letzteHilfeBeschreibung = useRef<string>('');
   /** Zurück zur Liste; ohne Verlauf (z. B. Web-Vorschau nach Neuladen) zur Startseite. */
   const schliessen = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -142,6 +146,7 @@ export default function BuchungSeite() {
           };
           if (!ab) {
             anfang.current = JSON.stringify(start);
+            if (bearbeitenId && b.rechner) setRechner(b.rechner);
             setForm(start);
           }
         } else {
@@ -311,6 +316,25 @@ export default function BuchungSeite() {
 
   const speichern = async () => {
     setFehler({});
+    if (bearbeitenId && rechner) {
+      if (JSON.stringify(form) !== anfang.current) {
+        setFehler({ formular: `Dieser Eintrag stammt aus ${rechnerHerkunft(rechner)}. Ändere Betrag und Daten dort; hier kannst du nur Belege anhängen oder lösen.` });
+        return;
+      }
+      setSpeichert(true);
+      try {
+        const vorher = anfangBelege.current ? anfangBelege.current.split(',') : [];
+        const ids = belege.map((b) => b.id);
+        await aendereNurBelege(umgebung, bearbeitenId, { dazu: ids.filter((id) => !vorher.includes(id)), weg: vorher.filter((id) => !ids.includes(id)) });
+      } catch (err) {
+        setFehler({ formular: err instanceof Error ? err.message : String(err) });
+        setSpeichert(false);
+        return;
+      }
+      datenGeaendert();
+      setAbschluss('zurueck');
+      return;
+    }
     const e = eingabe();
     if (!e) return;
     setSpeichert(true);
@@ -399,6 +423,7 @@ export default function BuchungSeite() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: f.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         {fehler.formular ? <Meldung text={fehler.formular} /> : null}
+        {rechner ? <Meldung art="info" text={`Automatisch erzeugt aus ${rechnerHerkunft(rechner)}. Betrag und Daten änderst du dort; hier kannst du Belege anhängen.`} /> : null}
 
         {mitTyp ? (
           <Segment
@@ -584,7 +609,7 @@ export default function BuchungSeite() {
           />
         ) : null}
 
-        {(einkunftsart === 'arbeitnehmer' || einkunftsart === 'par18') && form.kategorie === 'arbeitsmittel' && betragCent !== null && istUeberGwgGrenze(steuerjahr ?? jahr, betragCent) ? (
+        {!bearbeitenId && (einkunftsart === 'arbeitnehmer' || einkunftsart === 'par18') && form.kategorie === 'arbeitsmittel' && betragCent !== null && istUeberGwgGrenze(steuerjahr ?? jahr, betragCent) ? (
           <Karte>
             <T art="klein">
               Über {formatEuro(gwgGrenzeBruttoCent(steuerjahr ?? jahr))} (GWG-Grenze brutto) wird das Gerät über die Nutzungsdauer abgeschrieben, nicht auf einmal. Lege es stattdessen im Anlagenverzeichnis an; die App erzeugt dann jedes Jahr die AfA.
@@ -596,7 +621,14 @@ export default function BuchungSeite() {
               onPress={() =>
                 router.replace({
                   pathname: '/anlagen',
-                  params: { bezeichnung: form.beschreibung, kosten: String(betragCent), datum: isoDatum ?? '', einkunftsart, person: form.person === 'B' ? 'B' : 'A' },
+                  params: {
+                    bezeichnung: form.beschreibung,
+                    kosten: String(betragCent),
+                    datum: isoDatum ?? '',
+                    einkunftsart,
+                    person: form.person === 'B' ? 'B' : 'A',
+                    anteil: anteilWert !== null ? String(anteilWert) : '',
+                  },
                 })
               }
             />

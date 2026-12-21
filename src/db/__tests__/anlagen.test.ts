@@ -1,7 +1,8 @@
 import { erzeugeAfa, ladeWirtschaftsgueter, loescheWirtschaftsgut, speichereWirtschaftsgut } from '../anlagen';
 import { migriere } from '../migrationen';
 import { speichereObjekt } from '../objekte';
-import { ladeBuchungen, ladePapierkorb, speichereHaushalt } from '../repository';
+import { aendereBuchung, aendereNurBelege, ausPapierkorbHolen, inPapierkorb, ladeBuchungen, ladePapierkorb, speichereHaushalt } from '../repository';
+import { duplikatVorlage } from '../repository';
 import { SpeicherFehler } from '../schnittstelle';
 import { neueTestDb, testUmgebung } from './testDb';
 import type { Haushalt } from '../../domain/typen';
@@ -42,7 +43,7 @@ describe('Anlagenverzeichnis und AfA-Einträge', () => {
 
   it('abgeschrieben → Eintrag in den Papierkorb; Löschen des Wirtschaftsguts → AfA in den Papierkorb', async () => {
     const u = await bereit();
-    const id = await speichereWirtschaftsgut(u, { ...handy, nutzungsdauerJahre: 1 });
+    const id = await speichereWirtschaftsgut(u, { ...handy, art: 'computer', nutzungsdauerJahre: 1 });
     await erzeugeAfa(u, 2026);
     await erzeugeAfa(u, 2027);
     expect(await ladeBuchungen(u.db, 2027, 'arbeitnehmer')).toEqual([]);
@@ -69,5 +70,80 @@ describe('Anlagenverzeichnis und AfA-Einträge', () => {
     expect(r.ohneDaten).toEqual(['Ohne Kaufdaten']);
     const l = await ladeBuchungen(u.db, 2026, 'vuv');
     expect(l.map((b) => [b.objektId, b.person, b.betragCent, b.anteilProzent, b.rechner])).toEqual([[o, 'gemeinsam', 123750, 6000, 'afa_gebaeude']]);
+  });
+
+  const haus = {
+    name: 'Beispielhaus', art: 'haus' as const, eigentum: [{ person: 'A' as const, anteilProzent: 10000 }], vermieteterAnteilProzent: 10000,
+    kaufdatum: '2025-01-15', fertigstellungsjahr: 1995, kaufpreisCent: 30000000, anschaffungsnebenkostenCent: 0, gebaeudeanteilProzent: 8000,
+    gebaeudeanteilQuelle: 'kaufvertrag' as const, notiz: '', archiviert: false,
+  };
+
+  it('Änderung am Wirtschaftsgut wirkt auf alle schon erzeugten Jahre (Notebook 2025 → 2026)', async () => {
+    const u = await bereit();
+    const nb = { ...handy, bezeichnung: 'Beispiel-Notebook', art: 'computer', nutzungsdauerJahre: 1, kostenCent: 149900, anschaffungsdatum: '2025-11-30' };
+    const id = await speichereWirtschaftsgut(u, nb);
+    await erzeugeAfa(u, 2025);
+    await erzeugeAfa(u, 2026);
+    expect((await ladeBuchungen(u.db, 2025, 'arbeitnehmer')).map((b) => b.betragCent)).toEqual([149900]);
+    expect(await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).toEqual([]);
+    await speichereWirtschaftsgut(u, { ...nb, id, anschaffungsdatum: '2026-01-10' });
+    // ohne Jahr: nur die Jahre, in denen es schon AfA gab (2025)
+    await erzeugeAfa(u);
+    expect(await ladeBuchungen(u.db, 2025, 'arbeitnehmer')).toEqual([]);
+    await erzeugeAfa(u, 2026);
+    expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).map((b) => b.betragCent)).toEqual([149900]);
+  });
+
+  it('Gebäude: geänderte Kaufdaten wirken auf alle Jahre; fehlen Daten, wandern Einträge in den Papierkorb; archiviert bleibt unberührt', async () => {
+    const u = await bereit();
+    const o = await speichereObjekt(u, haus, paar, 2026);
+    await erzeugeAfa(u, 2025);
+    await erzeugeAfa(u, 2026);
+    // 300.000 × 80 % = 240.000; 2 % = 4.800 €; 2025: 12 Monate
+    expect((await ladeBuchungen(u.db, 2025, 'vuv')).map((b) => b.betragCent)).toEqual([480000]);
+    await speichereObjekt(u, { ...haus, kaufpreisCent: 40000000 }, paar, 2026, o);
+    await erzeugeAfa(u);
+    expect((await ladeBuchungen(u.db, 2025, 'vuv')).map((b) => b.betragCent)).toEqual([640000]);
+    expect((await ladeBuchungen(u.db, 2026, 'vuv')).map((b) => b.betragCent)).toEqual([640000]);
+    await speichereObjekt(u, { ...haus, kaufpreisCent: undefined }, paar, 2026, o);
+    const r = await erzeugeAfa(u);
+    expect(r.ohneDaten).toEqual(['Beispielhaus']);
+    expect(await ladeBuchungen(u.db, 2025, 'vuv')).toEqual([]);
+    expect(await ladeBuchungen(u.db, 2026, 'vuv')).toEqual([]);
+    // archiviert (verkauft): keine neuen Einträge, vorhandene bleiben
+    await speichereObjekt(u, haus, paar, 2026, o);
+    await erzeugeAfa(u, 2026);
+    await speichereObjekt(u, { ...haus, archiviert: true }, paar, 2026, o);
+    await erzeugeAfa(u, 2027);
+    expect(await ladeBuchungen(u.db, 2027, 'vuv')).toEqual([]);
+    expect((await ladeBuchungen(u.db, 2026, 'vuv')).map((b) => b.betragCent)).toEqual([480000]);
+  });
+
+  it('automatisch erzeugte Einträge: Formular darf sie nicht ändern, Belege schon', async () => {
+    const u = await bereit();
+    await speichereWirtschaftsgut(u, handy);
+    await erzeugeAfa(u, 2026);
+    const [b] = await ladeBuchungen(u.db, 2026, 'arbeitnehmer');
+    await expect(aendereBuchung(u, b.id, { ...duplikatVorlage(b), betragCent: 1 }, paar)).rejects.toThrow(/Rechner „AfA erzeugen“/);
+    await aendereNurBelege(u, b.id, { dazu: [], weg: [] });
+    expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer'))[0].betragCent).toBe(17985);
+  });
+
+  it('höchstens ein aktiver automatischer Eintrag je Jahr; Wiederherstellen eines alten wird klar abgelehnt', async () => {
+    const u = await bereit();
+    await speichereWirtschaftsgut(u, handy);
+    await erzeugeAfa(u, 2026);
+    const [alt] = await ladeBuchungen(u.db, 2026, 'arbeitnehmer');
+    await inPapierkorb(u, alt.id);
+    await erzeugeAfa(u, 2026);
+    expect(await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).toHaveLength(1);
+    await expect(ausPapierkorbHolen(u, alt.id)).rejects.toThrow(/neueren automatisch erzeugten Eintrag/);
+    // Die Datenbank selbst verhindert Dubletten
+    await expect(
+      u.db.runAsync(
+        "INSERT INTO buchung (id, einkunftsart, person, typ, datum, steuerjahr, kategorie, betrag_cent, anteil_prozent, steuerfrei, beschreibung, beleg_verweis, rechner, wirtschaftsgut_id, erstellt_am, geaendert_am) SELECT 'x', einkunftsart, person, typ, datum, steuerjahr, kategorie, betrag_cent, anteil_prozent, steuerfrei, beschreibung, beleg_verweis, rechner, wirtschaftsgut_id, erstellt_am, geaendert_am FROM buchung WHERE geloescht_am IS NULL",
+        [],
+      ),
+    ).rejects.toThrow();
   });
 });

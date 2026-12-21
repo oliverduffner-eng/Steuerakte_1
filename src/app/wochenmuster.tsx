@@ -15,7 +15,8 @@ import {
   ladeAbwesenheiten, ladeTagAusnahmen, ladeWochenmuster, loescheAbwesenheit, loescheWochenmuster, setzeTagAusnahme, speichereAbwesenheit, speichereWochenmuster, uebernehmeWochenmuster,
 } from '../db/wochenmuster';
 import { useApp } from '../ui/AppZustand';
-import { fehlerText } from '../ui/daten';
+import { fehlerText, useJahresdaten } from '../ui/daten';
+import { bestaetige } from '../ui/loeschFrage';
 import { Feld, Karte, KeineBeratung, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { akzent, TIPPFLAECHE, useFarben } from '../ui/theme';
 
@@ -39,6 +40,7 @@ export default function WochenmusterSeite() {
   const f = useFarben();
   const farbe = akzent(f, 'arbeitnehmer').flaeche;
   const { umgebung, haushalt, jahr, personFilter, datenGeaendert } = useApp();
+  const { daten } = useJahresdaten();
   const [person, setPerson] = useState<PersonId>(personFilter === 'B' ? 'B' : 'A');
   const [muster, setMuster] = useState<Wochenmuster[]>([]);
   const [abw, setAbw] = useState<Abwesenheit[]>([]);
@@ -129,7 +131,7 @@ export default function WochenmusterSeite() {
         });
         datenGeaendert();
       }, `Übernommen: Fahrtkosten ${formatEuro(ergebnis.fahrtCent)}, Homeoffice ${formatEuro(ergebnis.homeofficeCent)} (Einträge vom 31.12.${jahr}).`);
-    const frage = `Für ${jahr} je einen Eintrag „Fahrtkosten“ und „Homeoffice“ anlegen bzw. aktualisieren? Von Hand erfasste Fahrtkosten bleiben bestehen; bitte prüfen, dass nichts doppelt zählt.`;
+    const frage = `Für ${jahr} je einen Eintrag „Fahrtkosten“ und „Homeoffice“ anlegen bzw. aktualisieren?${vonHandText ? `\n\n${vonHandText}` : ''}`;
     if (Platform.OS === 'web') {
       if (globalThis.confirm?.(frage)) los();
       return;
@@ -141,7 +143,14 @@ export default function WochenmusterSeite() {
   };
 
   const eigeneMuster = muster.filter((m) => m.person === person);
-  const eigeneAbw = abw.filter((a) => a.person === person && (a.von.startsWith(String(jahr)) || a.bis.startsWith(String(jahr))));
+  const eigeneAbw = abw.filter((a) => a.person === person && a.von <= `${jahr}-12-31` && a.bis >= `${jahr}-01-01`);
+  // Von Hand erfasste Fahrt-/Homeoffice-Einträge (nicht aus dem Wochenmuster): Gefahr der Doppelzählung
+  const vonHand = daten.buchungen.filter(
+    (b) => !b.geloeschtAm && !b.rechner && b.steuerjahr === jahr && b.einkunftsart === 'arbeitnehmer' && b.person === person && (b.kategorie === 'fahrt' || b.kategorie === 'homeoffice'),
+  );
+  const vonHandText = vonHand.length
+    ? `Von Hand erfasst für ${jahr}: ${vonHand.map((b) => `${b.kategorie === 'fahrt' ? 'Fahrtkosten' : 'Homeoffice'} ${formatEuro(b.betragCent)}${b.beschreibung ? ` („${b.beschreibung}“)` : ''}`).join(', ')}. Diese Einträge zählen zusätzlich zum Wochenmuster. Lösche sie, wenn sie dieselben Tage betreffen.`
+    : null;
   const monatTage = tage.filter((t) => Number(t.datum.slice(5, 7)) === monat + 1);
   const leerVorne = monatTage.length ? (new Date(Date.UTC(jahr, monat, 1)).getUTCDay() + 6) % 7 : 0;
   const zelleFarbe = (a: TagArt) => (a === 'B' ? farbe : a === 'H' ? f.slate : f.paperRaised);
@@ -167,6 +176,13 @@ export default function WochenmusterSeite() {
           <T art="klein">{ergebnis.rechenwegFahrt}</T>
           <T art="textFett">Homeoffice-Pauschale {formatEuro(ergebnis.homeofficeCent)}</T>
           <T art="klein">{ergebnis.rechenwegHomeoffice}</T>
+          {ergebnis.buerotageOhneMuster ? (
+            <Meldung
+              art="fehler"
+              text={`${ergebnis.buerotageOhneMuster} ${ergebnis.buerotageOhneMuster === 1 ? 'Bürotag liegt' : 'Bürotage liegen'} außerhalb jedes Musters und ${ergebnis.buerotageOhneMuster === 1 ? 'zählt' : 'zählen'} mit 0 km. Lege für diese Zeit ein Muster mit der Entfernung an.`}
+            />
+          ) : null}
+          {vonHandText ? <Meldung art="info" text={vonHandText} /> : null}
           <Knopf titel="Als Einträge übernehmen" symbol="check" farbe={farbe} onPress={uebernehmen} deaktiviert={laeuft || eigeneMuster.length === 0} />
         </Karte>
 
@@ -190,7 +206,11 @@ export default function WochenmusterSeite() {
                   style={{ flex: 1 }}
                   onPress={() => setEntwurf({ id: m.id, tage: m.tage, km: String(m.entfernungKm), ab: formatDeutschesDatum(m.gueltigAb), bis: m.gueltigBis ? formatDeutschesDatum(m.gueltigBis) : '', keinAnderer: m.keinAndererArbeitsplatz, pkw: m.eigenerPkw })}
                 />
-                <Knopf titel="Löschen" art="leise" farbe={f.seal} style={{ flex: 1 }} onPress={() => tun(() => loescheWochenmuster(umgebung.db, m.id), 'Muster gelöscht.')} />
+                <Knopf titel="Löschen" art="leise" farbe={f.seal} style={{ flex: 1 }} onPress={async () => {
+                    if (await bestaetige('Muster löschen?', 'Das Wochenmuster wird endgültig gelöscht. Bereits übernommene Einträge bleiben, bis du erneut übernimmst.')) {
+                      tun(() => loescheWochenmuster(umgebung.db, m.id), 'Muster gelöscht.');
+                    }
+                  }} />
               </View>
             </View>
           ))}
@@ -248,7 +268,9 @@ export default function WochenmusterSeite() {
               <T style={{ flex: 1 }}>
                 {formatDeutschesDatum(a.von)} – {formatDeutschesDatum(a.bis)} · {a.art === 'urlaub' ? 'Urlaub' : a.art === 'krank' ? 'krank' : 'sonstiges'}
               </T>
-              <Knopf titel="Löschen" art="leise" farbe={f.seal} onPress={() => tun(() => loescheAbwesenheit(umgebung.db, a.id))} />
+              <Knopf titel="Löschen" art="leise" farbe={f.seal} onPress={async () => {
+                  if (await bestaetige('Abwesenheit löschen?', `${formatDeutschesDatum(a.von)} – ${formatDeutschesDatum(a.bis)} wird endgültig gelöscht.`)) tun(() => loescheAbwesenheit(umgebung.db, a.id));
+                }} />
             </View>
           ))}
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -269,11 +291,11 @@ export default function WochenmusterSeite() {
 
         <Karte>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Knopf titel="‹" art="leise" onPress={() => setMonat((monat + 11) % 12)} hinweis="Vormonat" />
+            <Knopf titel="‹" beschriftung="Vormonat" art="leise" onPress={() => setMonat((monat + 11) % 12)} />
             <T art="ueberschrift">
               {MONATE[monat]} {jahr}
             </T>
-            <Knopf titel="›" art="leise" onPress={() => setMonat((monat + 1) % 12)} hinweis="Nächster Monat" />
+            <Knopf titel="›" beschriftung="Nächster Monat" art="leise" onPress={() => setMonat((monat + 1) % 12)} />
           </View>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
             {WT.map((w) => (

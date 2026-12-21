@@ -12,6 +12,7 @@ import type { PersonId } from '../domain/typen';
 import { erzeugeAfa, ladeWirtschaftsgueter, loescheWirtschaftsgut, speichereWirtschaftsgut } from '../db/anlagen';
 import { useApp } from '../ui/AppZustand';
 import { fehlerText } from '../ui/daten';
+import { bestaetige } from '../ui/loeschFrage';
 import { Feld, Karte, KeineBeratung, Knopf, Meldung, Segment, T } from '../ui/komponenten';
 import { akzent, useFarben } from '../ui/theme';
 
@@ -31,7 +32,7 @@ interface Entwurf {
 
 export default function AnlagenSeite() {
   const f = useFarben();
-  const p = useLocalSearchParams<{ bezeichnung?: string; kosten?: string; datum?: string; einkunftsart?: string; person?: string }>();
+  const p = useLocalSearchParams<{ bezeichnung?: string; kosten?: string; datum?: string; einkunftsart?: string; person?: string; anteil?: string }>();
   const { umgebung, haushalt, jahr, datenGeaendert, einstellungen } = useApp();
   const [liste, setListe] = useState<Wirtschaftsgut[]>([]);
   const [meldung, setMeldung] = useState<{ text: string; art: 'fehler' | 'info' } | null>(null);
@@ -43,7 +44,7 @@ export default function AnlagenSeite() {
     art: 'computer',
     datum: p.datum ? formatDeutschesDatum(p.datum) : '',
     kosten: p.kosten ? centZuEingabe(Number(p.kosten)) : '',
-    anteil: '100',
+    anteil: p.anteil && /^\d+$/.test(p.anteil) ? formatProzent(Number(p.anteil)).replace(' %', '') : '100',
     nd: '1',
     begruendung: '',
     abgang: '',
@@ -90,8 +91,13 @@ export default function AnlagenSeite() {
       });
       setEntwurf(null);
       await laden();
+      // Bereits erzeugte AfA-Jahre sofort nachziehen (E-49)
+      const r = await erzeugeAfa(umgebung);
       datenGeaendert();
-      setMeldung({ text: `Gespeichert. Mit „AfA für ${jahr} erzeugen“ entsteht der Eintrag.`, art: 'info' });
+      setMeldung({
+        text: `Gespeichert.${r.geaendert ? ` ${r.geaendert} vorhandene AfA-Einträge angepasst.` : ''} Mit „AfA für ${jahr} erzeugen“ entsteht der Eintrag für ${jahr}.`,
+        art: 'info',
+      });
     } catch (e) {
       setMeldung({ text: fehlerText(e), art: 'fehler' });
     } finally {
@@ -101,6 +107,7 @@ export default function AnlagenSeite() {
 
   const loeschen = async (w: Wirtschaftsgut) => {
     if (laeuft) return;
+    if (!(await bestaetige(`„${w.bezeichnung}“ löschen?`, 'Das Wirtschaftsgut wird aus dem Anlagenverzeichnis entfernt. Seine AfA-Einträge wandern in den Papierkorb.'))) return;
     setLaeuft(true);
     try {
       await loescheWirtschaftsgut(umgebung, w.id);
@@ -121,7 +128,7 @@ export default function AnlagenSeite() {
     try {
       const r = await erzeugeAfa(umgebung, jahr);
       datenGeaendert();
-      setMeldung({ text: r.geaendert ? `${r.geaendert} AfA-Eintrag/Einträge für ${jahr} angelegt oder aktualisiert.` : 'Die AfA-Einträge waren schon aktuell.', art: 'info' });
+      setMeldung({ text: r.geaendert ? `${r.geaendert} AfA-Eintrag/Einträge angelegt oder aktualisiert.` : 'Die AfA-Einträge waren schon aktuell.', art: 'info' });
     } catch (e) {
       setMeldung({ text: fehlerText(e), art: 'fehler' });
     } finally {

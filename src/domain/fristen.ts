@@ -19,20 +19,21 @@ export interface Frist {
 
 /** Abgabefrist ohne Berater: 31.07. des Folgejahres; VZ 2023: 31.08.2024 (→ 02.09.2024). */
 export function abgabefrist(jahr: number, land: Bundesland): Frist {
-  const roh = jahr === 2023 ? '2024-08-31' : `${jahr + 1}-07-31`;
+  // Übergangsfristen nach Art. 97 § 36 Abs. 3 EGAO: VZ 2022 bis 30.09.2023, VZ 2023 bis 31.08.2024
+  const roh = jahr === 2022 ? '2023-09-30' : jahr === 2023 ? '2024-08-31' : `${jahr + 1}-07-31`;
   return {
     art: 'abgabe',
     jahr,
     datum: naechsterWerktag(roh, land),
     titel: `Steuererklärung ${jahr} abgeben (ohne Steuerberater)`,
-    grundlage: jahr === 2023 ? '§ 149 Abs. 2 AO i. V. m. Art. 97 § 36 Abs. 3 EGAO' : '§ 149 Abs. 2 Satz 1 AO',
+    grundlage: jahr === 2022 || jahr === 2023 ? '§ 149 Abs. 2 AO i. V. m. Art. 97 § 36 Abs. 3 EGAO' : '§ 149 Abs. 2 Satz 1 AO',
   };
 }
 
-/** Abgabefrist mit Berater: letzter Februartag des übernächsten Jahres; Übergang VZ 2023/2024. */
+/** Abgabefrist mit Berater: letzter Februartag des übernächsten Jahres; Übergang VZ 2022 bis 2024. */
 export function abgabefristBerater(jahr: number, land: Bundesland): Frist {
   const ende = (j: number) => `${j}-02-${(j % 4 === 0 && j % 100 !== 0) || j % 400 === 0 ? 29 : 28}`;
-  const roh = jahr === 2023 ? '2025-06-02' : jahr === 2024 ? '2026-04-30' : ende(jahr + 2);
+  const roh = jahr === 2022 ? '2024-07-31' : jahr === 2023 ? '2025-06-02' : jahr === 2024 ? '2026-04-30' : ende(jahr + 2);
   return {
     art: 'abgabeBerater',
     jahr,

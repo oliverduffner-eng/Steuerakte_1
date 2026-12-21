@@ -1,6 +1,28 @@
 import { feiertage, istFeiertag, naechsterWerktag, ostersonntag, wochentag } from '../feiertage';
 import { abgabefrist, abgabefristBerater, freiwilligFrist, kommendeFristen, tageBis, vorauszahlungstermine } from '../fristen';
 
+describe('Feiertage einzelner Länder', () => {
+  it('Frauentag Berlin ab 2019, Mecklenburg-Vorpommern ab 2023', () => {
+    expect(istFeiertag('2023-03-08', 'BE')).toBe(true);
+    expect(istFeiertag('2023-03-08', 'MV')).toBe(true);
+    expect(istFeiertag('2026-03-08', 'MV')).toBe(true);
+    expect(istFeiertag('2023-03-08', 'HH')).toBe(false);
+  });
+  it('Weltkindertag Thüringen, Mariä Himmelfahrt Saarland', () => {
+    expect(istFeiertag('2026-09-20', 'TH')).toBe(true);
+    expect(istFeiertag('2026-09-20', 'SN')).toBe(false);
+    expect(istFeiertag('2026-08-15', 'SL')).toBe(true);
+    expect(istFeiertag('2026-08-15', 'BY')).toBe(false); // nur gemeindeweise, E-43
+  });
+});
+
+describe('Übergangsfrist VZ 2022', () => {
+  it('30.09.2023 war ein Samstag → 02.10.2023; mit Berater 31.07.2024', () => {
+    expect(abgabefrist(2022, 'NI').datum).toBe('2023-10-02');
+    expect(abgabefristBerater(2022, 'NI').datum).toBe('2024-07-31');
+  });
+});
+
 describe('Feiertage', () => {
   it('Ostersonntag', () => {
     expect(ostersonntag(2023)).toBe('2023-04-09');

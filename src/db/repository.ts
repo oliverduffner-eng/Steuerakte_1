@@ -428,8 +428,20 @@ export async function fuegeBuchungEin(
 
 /** Ändert eine vorhandene, nicht gelöschte Buchung. */
 /** Ändert eine Buchung. `belegIds` (falls angegeben) ersetzt die Beleg-Verknüpfungen. */
+/** Text für automatisch erzeugte Einträge: wo man sie ändert. */
+export function rechnerHerkunft(r: string): string {
+  return r.startsWith('wochenmuster') ? 'dem Wochenmuster (Arbeitnehmer → Pendler/Homeoffice)' : 'dem Rechner „AfA erzeugen“ (Anlagenverzeichnis bzw. Kaufdaten des Objekts)';
+}
+
 export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe, h: Haushalt, belege?: BelegAenderung): Promise<void> {
   return exklusiv(u.db, async () => {
+    const herkunft = await lese(
+      () => u.db.getFirstAsync<{ rechner: string | null }>('SELECT rechner FROM buchung WHERE id = ?', [id]),
+      'Der Eintrag konnte nicht geprüft werden.',
+    );
+    if (herkunft?.rechner) {
+      throw new SpeicherFehler(`Dieser Eintrag stammt aus ${rechnerHerkunft(herkunft.rechner)} und wird dort berechnet. Ändere ihn dort; hier kannst du nur Belege anhängen oder lösen.`);
+    }
     await pruefeOderWirf(u.db, e, h);
     const konflikt = await lese(
       () =>
@@ -480,7 +492,21 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
   });
 }
 
-/** Verschiebt in den Papierkorb (nichts wird endgültig gelöscht). */
+/** Nur die Belege eines Eintrags ändern (z. B. bei automatisch erzeugten Einträgen). */
+export async function aendereNurBelege(u: Umgebung, id: string, belege: BelegAenderung): Promise<void> {
+  return exklusiv(u.db, async () => {
+    try {
+      await u.db.withTransactionAsync(async () => {
+        await schreibe(u.db, 'UPDATE buchung SET geaendert_am = ? WHERE id = ? AND geloescht_am IS NULL', [u.jetzt(), id], 1, 'Der Eintrag wurde nicht gefunden. Wurde er inzwischen gelöscht?');
+        await aendereBelege(u.db, id, belege);
+      });
+    } catch (err) {
+      if (err instanceof SpeicherFehler) throw err;
+      throw new SpeicherFehler('Die Belege konnten nicht gespeichert werden.', err);
+    }
+  });
+}
+
 /**
  * Legt eine Buchung in den Papierkorb. Mit `mitBelegen` wandern auch ihre Belege in den
  * Papierkorb, aber nur solche, die an keinem anderen (nicht gelöschten) Eintrag hängen.
@@ -522,7 +548,20 @@ export async function ausPapierkorbHolen(u: Umgebung, id: string): Promise<void>
   return exklusiv(u.db, async () => {
     try {
       await u.db.withTransactionAsync(async () => {
-        const b = await u.db.getFirstAsync<{ geloescht_am: string | null }>('SELECT geloescht_am FROM buchung WHERE id = ?', [id]);
+        const b = await u.db.getFirstAsync<{ geloescht_am: string | null; rechner: string | null }>('SELECT geloescht_am, rechner FROM buchung WHERE id = ?', [id]);
+        if (b?.rechner) {
+          const doppelt = await u.db.getFirstAsync<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM buchung a JOIN buchung ich ON ich.id = ?
+             WHERE a.id <> ich.id AND a.geloescht_am IS NULL AND a.rechner = ich.rechner AND a.person = ich.person AND a.steuerjahr = ich.steuerjahr
+               AND IFNULL(a.objekt_id, '') = IFNULL(ich.objekt_id, '') AND IFNULL(a.wirtschaftsgut_id, '') = IFNULL(ich.wirtschaftsgut_id, '')`,
+            [id],
+          );
+          if ((doppelt?.n ?? 0) > 0) {
+            throw new SpeicherFehler(
+              `Für dieses Jahr gibt es schon einen neueren automatisch erzeugten Eintrag aus ${rechnerHerkunft(b.rechner)}. Der alte Eintrag bleibt im Papierkorb, damit nichts doppelt zählt.`,
+            );
+          }
+        }
         const jetzt = u.jetzt();
         await schreibe(
           u.db,
