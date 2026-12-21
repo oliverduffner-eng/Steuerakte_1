@@ -38,6 +38,8 @@ describe('Modul V in der Datenbank', () => {
         speichereKapitalertrag(u, { person: 'B', jahr: 2026, bank: 'Beispielbank', ertraegeCent: 100, aktiengewinneCent: 0, aktienverlusteCent: 0, sonstigeVerlusteCent: 0, kapestCent: 0, soliCent: 0, kistCent: 0, quellensteuerCent: 0, sparerGenutztCent: 0 }),
       (u: Awaited<ReturnType<typeof bereit>>) => speichereLohnfall(u, { person: 'B', jahr: 2026, art: 'elterngeld', betragCent: 100, beschreibung: '' }),
       (u: Awaited<ReturnType<typeof bereit>>) => speichereAngaben(u, { ...LEERE_ANGABEN('B', 2026), gdb: 50 }),
+      (u: Awaited<ReturnType<typeof bereit>>) => speichereAngaben(u, { ...LEERE_ANGABEN('B', 2026), weitereEinkuenfteCent: -100 }),
+      (u: Awaited<ReturnType<typeof bereit>>) => speichereKind(u, { name: 'Beispielkind', geburtsdatum: '2021-06-01', zuordnung: 'B', kindergeldMonate: {} }),
     ]) {
       const u = await bereit();
       await anlegen(u);

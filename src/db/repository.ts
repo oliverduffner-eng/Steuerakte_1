@@ -94,6 +94,8 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
                   + (SELECT COUNT(*) FROM lohnsteuerbescheinigung WHERE person = 'B')
                   + (SELECT COUNT(*) FROM vorauszahlung WHERE person IN ('B', 'gemeinsam') AND est_cent + soli_cent + kist_cent > 0)
                   + (SELECT COUNT(*) FROM wochenmuster WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM abwesenheit WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM tag_ausnahme WHERE person = 'B')
                   + (SELECT COUNT(*) FROM wirtschaftsgut WHERE person = 'B')
                   + (SELECT COUNT(*) FROM kind WHERE zuordnung IN ('B', 'gemeinsam'))
                   + (SELECT COUNT(*) FROM kapitalertrag WHERE person IN ('B', 'gemeinsam'))
@@ -107,7 +109,7 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
       );
       if ((anzahl?.n ?? 0) > 0) {
         throw new SpeicherFehler(
-          'Die zweite Person hat noch Daten (Einträge auch im Papierkorb, Serien, Lohnsteuerbescheinigungen, Vorauszahlungen, Wochenmuster, Anlagen, Kinder, Kapitalerträge, Lohnfälle oder Angaben), oder es gibt gemeinsame Einträge. Bitte diese zuerst löschen oder einer anderen Person zuordnen.',
+          'Die zweite Person hat noch Daten (Einträge auch im Papierkorb, Serien, Lohnsteuerbescheinigungen, Vorauszahlungen, Wochenmuster und Kalender, Anlagen, Kinder, Kapitalerträge, Lohnfälle oder Angaben), oder es gibt gemeinsame Einträge. Bitte diese zuerst löschen oder einer anderen Person zuordnen.',
         );
       }
       const eigentum = await lese(
@@ -182,8 +184,6 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
           // Leere Reste der zweiten Person (ohne Wirkung auf die Steuer) mit entfernen
           await db.runAsync("DELETE FROM person_angaben WHERE person = 'B'", []);
           await db.runAsync("DELETE FROM vorauszahlung WHERE person IN ('B', 'gemeinsam')", []);
-          await db.runAsync("DELETE FROM abwesenheit WHERE person = 'B'", []);
-          await db.runAsync("DELETE FROM tag_ausnahme WHERE person = 'B'", []);
           await db.runAsync("DELETE FROM person WHERE id = 'B'", []);
         }
       });
