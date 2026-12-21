@@ -45,15 +45,22 @@ describe('Erinnerungen planen', () => {
     expect(l.map((e) => e.id)).toEqual(['abgabe-2026-7', 'abgabe-2027-28', 'abgabe-2027-7']);
   });
 
-  it('freiwillige Erklärung 2022 endet 31.12.2026 → vorbei; 2023 (31.12.2027) 8 Wochen vorher; Jahresende 01.12.2027', () => {
-    const l = planeErinnerungen('2026-12-21', 'BY', { ...aus, fristen: true }).filter((e) => !e.id.startsWith('abgabe'));
-    expect(l.map((e) => [e.id, e.datum])).toEqual([['jahresende-2027', '2027-12-01'], ['freiwillig-2023', '2027-11-05']].sort((a, b) => (a[1] < b[1] ? -1 : 1)));
+  it('freiwillige Erklärung: Vorlauf vorbei, Frist nicht → nächster Sonntag', () => {
+    const l = planeErinnerungen('2026-12-21', 'BY', { ...aus, fristen: true }).filter((e) => e.id === 'freiwillig-2022');
+    expect(l.map((e) => e.datum)).toEqual(['2026-12-27']);
+    expect(l[0].text).toContain('31.12.2026');
+  });
+  it('freiwillige Erklärung 2022 endet 31.12.2026 → Nachhol-Termin; 2023 (31.12.2027) 8 Wochen vorher; Jahresende 01.12.2027', () => {
+    const l = planeErinnerungen('2026-12-21', 'BY', { ...aus, fristen: true }).filter((e) => !e.id.startsWith('abgabe') && e.id !== 'freiwillig-2022');
+    expect(l.map((e) => [e.id, e.datum])).toEqual([['freiwillig-2023', '2027-11-05'], ['jahresende-2027', '2027-12-01']]);
   });
 
-  it('Datensicherung: 30 Tage nach der letzten, überfällig oder nie → morgen', () => {
+  it('Datensicherung: 30 Tage nach der letzten, überfällig oder nie → nächster Sonntag', () => {
     const s = (letzte: string | null) => planeErinnerungen('2026-12-21', 'BY', { ...aus, sicherung: true, letzteSicherung: letzte }).map((e) => e.datum);
     expect(s('2026-12-10')).toEqual(['2027-01-09']);
-    expect(s('2026-10-01')).toEqual(['2026-12-22']);
-    expect(s(null)).toEqual(['2026-12-22']);
+    // überfällig oder nie: fester Termin am nächsten Sonntag (27.12.2026), damit tägliches Öffnen ihn nicht verschiebt
+    expect(s('2026-10-01')).toEqual(['2026-12-27']);
+    expect(s(null)).toEqual(['2026-12-27']);
+    expect(planeErinnerungen('2026-12-22', 'BY', { ...aus, sicherung: true, letzteSicherung: null }).map((e) => e.datum)).toEqual(['2026-12-27']);
   });
 });

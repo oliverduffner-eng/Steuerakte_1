@@ -48,6 +48,15 @@ export function neuesteAutomatischeSicherung(): File | null {
   return dateien[0] ?? null;
 }
 
+/** Löscht frühere Sicherungs-Kopien im Cache (keine Steuerdaten unnötig liegen lassen). */
+export function cacheSicherungenAufraeumen(): void {
+  if (Platform.OS === 'web') return;
+  const cache = new Directory(Paths.cache);
+  for (const x of cache.list()) {
+    if (x instanceof File && /^Steuerakte-Sicherung_.*\.zip$/.test(x.name)) x.delete();
+  }
+}
+
 /** Teilt eine Datei aus dem App-Speicher (z. B. die automatische Sicherung), damit sie erreichbar ist. */
 export async function dateiTeilen(f: File): Promise<void> {
   nurAufGeraet();
@@ -63,15 +72,12 @@ export async function sicherungErstellenUndTeilen(u: Umgebung): Promise<{ fehlen
     const b = belegDatei(name);
     return b.exists ? b.bytesSync() : null;
   });
+  // Frühere Kopien erst jetzt löschen: Android liest die geteilte Datei oft erst nach dem Teilen-Menü.
+  cacheSicherungenAufraeumen();
   const name = `Steuerakte-Sicherung_${zeitstempel()}.zip`;
   const f = new File(Paths.cache, name);
   schreibe(f, zip);
-  try {
-    await dateiTeilen(f);
-  } finally {
-    // Keine unverschlüsselte Kopie aller Steuerdaten im Cache liegen lassen
-    if (f.exists) f.delete();
-  }
+  await dateiTeilen(f);
   return { fehlend, datei: name };
 }
 

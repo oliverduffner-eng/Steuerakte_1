@@ -3,7 +3,7 @@
  */
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { formatDeutschesDatum, heuteIso } from '../domain/datum';
 import { haushaltHatFehler, pruefeHaushalt, type HaushaltFehler } from '../domain/haushalt';
@@ -65,14 +65,29 @@ export default function Einstellungen() {
 
   // Nach dem Wiederherstellen (oder anderem Neuladen) die Formulare auf den neuen Stand setzen,
   // damit „Speichern“ nicht den alten Haushalt zurückschreibt.
+  // Nur nach einer Wiederherstellung, nicht bei jedem Neuladen (sonst gingen halbe Eingaben verloren).
+  const nachWiederherstellung = useRef(false);
   useEffect(() => {
+    if (!nachWiederherstellung.current) return;
+    nachWiederherstellung.current = false;
     setEntwurf(entwurfAus(haushalt));
     setFehler({});
-  }, [haushalt]);
-  useEffect(() => {
     setModule(einstellungen.aktiveModule);
-  }, [einstellungen.aktiveModule]);
-  const [autoSicherung, setAutoSicherung] = useState(() => neuesteAutomatischeSicherung());
+  }, [haushalt, einstellungen.aktiveModule]);
+  const autoSicherungLesen = () => {
+    try {
+      return neuesteAutomatischeSicherung();
+    } catch (e) {
+      setMeldung({ text: `Automatische Sicherungen nicht lesbar: ${e instanceof Error ? e.message : String(e)}`, art: 'fehler' });
+      return null;
+    }
+  };
+  const [autoSicherung, setAutoSicherung] = useState<ReturnType<typeof neuesteAutomatischeSicherung>>(null);
+  useEffect(() => {
+    setAutoSicherung(autoSicherungLesen());
+    // nur beim Öffnen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const sperreUmschalten = async (an: boolean) => {
     setMeldung(null);
@@ -150,7 +165,8 @@ export default function Einstellungen() {
     setSpeichert('wiederherstellen');
     try {
       const { automatischeSicherung } = await sicherungEinspielen(umgebung, g);
-      setAutoSicherung(neuesteAutomatischeSicherung());
+      setAutoSicherung(autoSicherungLesen());
+      nachWiederherstellung.current = true;
       setMeldung({ text: `Sicherung eingespielt. Der vorherige Stand liegt zur Sicherheit als ${automatischeSicherung} in der App (unten „Vorherigen Stand teilen“).`, art: 'info' });
       datenGeaendert();
       try {

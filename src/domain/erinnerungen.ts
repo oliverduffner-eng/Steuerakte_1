@@ -51,6 +51,12 @@ function wochentag(iso: string): number {
   return new Date(Date.UTC(j, m - 1, d)).getUTCDay(); // 0 = Sonntag
 }
 
+/** Nächster Sonntag ab `iso` (einschließlich). Fester Nachhol-Termin: würde „morgen“ geplant,
+ * schöbe jeder App-Start die Erinnerung einen Tag weiter und sie käme nie. */
+function sonntagAb(iso: string): string {
+  return plusTage(iso, (7 - wochentag(iso)) % 7);
+}
+
 const deutsch = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 
 /**
@@ -83,7 +89,8 @@ export function planeErinnerungen(heute: string, land: Bundesland, o: Erinnerung
       const f = freiwilligFrist(j, land);
       liste.push({
         id: `freiwillig-${j}`,
-        datum: plusTage(f.datum, -FREIWILLIG_VORLAUF),
+        // Vorlauf schon vorbei, Frist aber nicht: am nächsten Sonntag nachholen
+        datum: plusTage(f.datum, -FREIWILLIG_VORLAUF) < morgen && f.datum >= morgen ? sonntagAb(morgen) : plusTage(f.datum, -FREIWILLIG_VORLAUF),
         uhrzeit: '09:00',
         titel: `Freiwillige Erklärung ${j}: letzte Chance`,
         text: `Eine freiwillige Steuererklärung für ${j} ist nur noch bis ${deutsch(f.datum)} möglich. Falls schon abgegeben: ignorieren.`,
@@ -100,10 +107,10 @@ export function planeErinnerungen(heute: string, land: Bundesland, o: Erinnerung
     }
   }
   if (o.sicherung) {
-    const faellig = o.letzteSicherung ? plusTage(o.letzteSicherung, SICHERUNG_TAGE) : morgen;
+    const faellig = o.letzteSicherung ? plusTage(o.letzteSicherung, SICHERUNG_TAGE) : '0000-00-00';
     liste.push({
       id: 'sicherung',
-      datum: faellig < morgen ? morgen : faellig,
+      datum: faellig < morgen ? sonntagAb(morgen) : faellig,
       uhrzeit: '18:00',
       titel: 'Datensicherung',
       text: o.letzteSicherung ? 'Deine letzte Sicherung ist älter als 30 Tage. Einstellungen → Sicherung erstellen.' : 'Du hast noch keine Datensicherung. Einstellungen → Sicherung erstellen.',
