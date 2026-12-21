@@ -86,6 +86,11 @@ export default function RootLayout() {
             <Stack.Screen name="jahreswerte" options={{ title: 'Jahreswerte' }} />
             <Stack.Screen name="vorauszahlungen" options={{ title: 'Vorauszahlungen' }} />
             <Stack.Screen name="export" options={{ title: 'Export' }} />
+            <Stack.Screen name="kinder" options={{ title: 'Kinder' }} />
+            <Stack.Screen name="kapital" options={{ title: 'Kapitalerträge' }} />
+            <Stack.Screen name="angaben" options={{ title: 'Persönliche Angaben' }} />
+            <Stack.Screen name="lohnfaelle" options={{ title: 'Besondere Lohnfälle' }} />
+            <Stack.Screen name="steuer" options={{ title: 'Steuerberechnung' }} />
           </Stack>
         </AppZustandProvider>
       </SafeAreaProvider>

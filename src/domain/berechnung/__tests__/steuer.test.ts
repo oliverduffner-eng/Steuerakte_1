@@ -137,3 +137,14 @@ describe('Bausteine', () => {
     expect(z.soliCent).toBeLessThan(r.soliCent);
   });
 });
+
+describe('Grenzsteuersatz mit Progressionsvorbehalt', () => {
+  it('Satz inkl. Zuschlägen ist nie kleiner als der reine ESt-Satz und beide berücksichtigen den PV', () => {
+    const ohne = berechneSteuer(daten({ lstb: [normalA] }), allein, 2026)[0];
+    const mit = berechneSteuer(daten({ lstb: [normalA], lohnfaelle: [{ id: 'x', person: 'A', jahr: 2026, art: 'elterngeld', betragCent: euro(5000), beschreibung: '' }] }), allein, 2026)[0];
+    expect(mit.grenzsteuersatz).toBeGreaterThanOrEqual(mit.grenzsteuersatzEst);
+    // Von Hand: Y = 39.680 + 5.000; T(Y) = 8.729, T'(Y) = 33,28 %; Grenzsatz = T/Y · (1 − zvE/Y) + T'(Y) · zvE/Y ≈ 31,7 %
+    expect(Math.abs(mit.grenzsteuersatzEst - 3174)).toBeLessThan(20);
+    expect(mit.grenzsteuersatzEst).not.toBe(ohne.grenzsteuersatzEst);
+  });
+});

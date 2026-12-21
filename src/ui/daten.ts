@@ -10,6 +10,8 @@ import { ladeKleinunternehmer, ladeLohnsteuerbescheinigungen } from '../db/lohns
 import { ladeObjekte } from '../db/objekte';
 import { ladeBuchungenJahre } from '../db/repository';
 import { zaehleEingangskorb } from '../db/belege';
+import { ladeSteuerdaten } from '../db/modulV';
+import type { Steuerdaten } from '../domain/berechnung/steuer';
 import { useApp } from './AppZustand';
 
 export interface Jahresdaten {
@@ -79,4 +81,28 @@ export function useEingangskorb(): number | null {
     }, [laden]),
   );
   return n;
+}
+
+/** Alles für die Steuerberechnung und „Was fehlt noch?“ (Phase 5). */
+export function useSteuerdaten() {
+  const { umgebung, jahr, datenStand } = useApp();
+  const [daten, setDaten] = useState<Steuerdaten | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const laden = useCallback(async () => {
+    try {
+      setDaten(await ladeSteuerdaten(umgebung.db, jahr));
+      setFehler(null);
+    } catch (e) {
+      setFehler(fehlerText(e));
+    }
+  }, [umgebung.db, jahr]);
+  useEffect(() => {
+    laden();
+  }, [laden, datenStand]);
+  useFocusEffect(
+    useCallback(() => {
+      laden();
+    }, [laden]),
+  );
+  return { daten, fehler, laden };
 }

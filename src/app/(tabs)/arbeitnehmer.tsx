@@ -30,6 +30,7 @@ export default function ArbeitnehmerSeite() {
               <Knopf titel="Pendler/Homeoffice" art="sekundaer" symbol="calendar" farbe={farbe.flaeche} onPress={() => router.push('/wochenmuster')} style={{ flex: 1 }} />
               <Knopf titel="Rechner" art="sekundaer" symbol="percent" farbe={farbe.flaeche} onPress={() => router.push('/rechner')} style={{ flex: 1 }} />
             </View>
+            <Knopf titel="Besondere Lohnfälle (Abfindung, Elterngeld …)" art="leise" symbol="briefcase" farbe={farbe.flaeche} onPress={() => router.push('/lohnfaelle')} />
           </View>
         }
         leerText={`Noch keine Werbungskosten für ${jahr}. Tippe auf Plus, um den ersten Eintrag anzulegen.`}

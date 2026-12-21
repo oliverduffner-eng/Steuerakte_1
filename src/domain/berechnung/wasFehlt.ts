@@ -1,0 +1,146 @@
+/**
+ * „Was fehlt noch?“ (Wunsch Oli, 20.12.2026): Hinweise auf fehlende Unterlagen und
+ * typische vergessene Abzüge. Reine Funktion, jede Regel mit Fundstelle.
+ * `wichtig` = für eine vollständige Erklärung nötig; `tipp` = möglicher zusätzlicher Abzug.
+ */
+import { hatBeleg } from '../buchungen';
+import { formatEuro } from '../geld';
+import { fehltFuerAfa } from '../rechner';
+import type { Einkunftsart, Haushalt, PersonId } from '../typen';
+import { einkuenftePerson } from './einkuenfte';
+import type { Steuerdaten } from './steuer';
+
+export type HinweisZiel = '/lohnsteuer' | '/wochenmuster' | '/vermietung' | '/kinder' | '/kapital' | '/privat' | '/arbeitnehmer' | '/belege';
+
+export interface FehltHinweis {
+  id: string;
+  art: 'wichtig' | 'tipp';
+  text: string;
+  fundstelle: string;
+  ziel?: HinweisZiel;
+}
+
+/** Grenze der Pflichtveranlagung für Einkünfte ohne Lohnsteuerabzug und Lohnersatzleistungen (§ 46 Abs. 2 Nr. 1 EStG). */
+const PFLICHT_GRENZE_CENT = 41000;
+
+const PV_ARTEN = new Set(['steuerfrei_dba', 'elterngeld', 'krankengeld', 'alg1', 'kurzarbeitergeld', 'lohnersatz_sonstiges']);
+
+export function wasFehltNoch(d: Steuerdaten, h: Haushalt, jahr: number, aktiveModule: readonly Einkunftsart[]): FehltHinweis[] {
+  const l: FehltHinweis[] = [];
+  const zwei = h.personen.length > 1;
+  const name = (p: PersonId) => h.personen.find((x) => x.id === p)?.name ?? p;
+  const fuer = (p: PersonId) => (zwei ? ` (${name(p)})` : '');
+  const jahrBuchungen = d.buchungen.filter((b) => !b.geloeschtAm && b.steuerjahr === jahr);
+
+  for (const p of h.personen.map((x) => x.id)) {
+    const e = einkuenftePerson(d, jahr, p);
+    const anBuchungen = jahrBuchungen.filter((b) => b.einkunftsart === 'arbeitnehmer' && b.person === p);
+    const hatLstb = d.lstb.some((x) => x.person === p && x.jahr === jahr);
+
+    // 1 Lohnsteuerbescheinigung
+    if (aktiveModule.includes('arbeitnehmer') && !hatLstb) {
+      l.push({
+        id: `lstb-${p}`,
+        art: 'wichtig',
+        text: `Lohnsteuerbescheinigung ${jahr}${fuer(p)} fehlt. Ohne sie fehlen Arbeitslohn und einbehaltene Lohnsteuer; die Berechnung ist dann nicht aussagekräftig.`,
+        fundstelle: '§ 41b EStG',
+        ziel: '/lohnsteuer',
+      });
+    }
+
+    // 2 Werbungskosten unter dem Pauschbetrag
+    if (e.hatArbeitnehmer && e.arbeitnehmer.vergleich.bisPauschbetragCent > 0) {
+      l.push({
+        id: `pb-${p}`,
+        art: 'tipp',
+        text: `Werbungskosten${fuer(p)}: noch ${formatEuro(e.arbeitnehmer.vergleich.bisPauschbetragCent)} bis zum Arbeitnehmer-Pauschbetrag von ${formatEuro(e.arbeitnehmer.vergleich.pauschbetragCent)}. Erst darüber wirkt jeder weitere Euro.`,
+        fundstelle: '§ 9a Satz 1 Nr. 1 Buchst. a EStG',
+        ziel: '/arbeitnehmer',
+      });
+    }
+
+    // 3 Weder Fahrten noch Homeoffice
+    if (hatLstb && !anBuchungen.some((b) => b.kategorie === 'fahrt' || b.kategorie === 'homeoffice' || b.kategorie === 'arbeitszimmer')) {
+      l.push({
+        id: `wege-${p}`,
+        art: 'tipp',
+        text: `Noch keine Fahrten zur Arbeit und keine Homeoffice-Tage erfasst${fuer(p)}. Das Wochenmuster rechnet beides fürs ganze Jahr aus.`,
+        fundstelle: '§ 9 Abs. 1 Satz 3 Nr. 4 und Abs. 5 i. V. m. § 4 Abs. 5 Satz 1 Nr. 6c EStG',
+        ziel: '/wochenmuster',
+      });
+    }
+
+    // 4 Pflichtveranlagung
+    const pv = d.lohnfaelle.filter((x) => x.person === p && x.jahr === jahr && PV_ARTEN.has(x.art)).reduce((s, x) => s + x.betragCent, 0);
+    const nebenCent =
+      e.vuvCent + e.par18.gewinnCent + d.lohnfaelle.filter((x) => x.person === p && x.jahr === jahr && x.art === 'ohne_lstb').reduce((s, x) => s + x.betragCent, 0);
+    if (hatLstb && (pv > PFLICHT_GRENZE_CENT || nebenCent > PFLICHT_GRENZE_CENT)) {
+      l.push({
+        id: `pflicht-${p}`,
+        art: 'wichtig',
+        text: `Abgabepflicht${fuer(p)}: ${pv > PFLICHT_GRENZE_CENT ? 'Lohnersatzleistungen' : 'Einkünfte ohne Lohnsteuerabzug'} über ${formatEuro(PFLICHT_GRENZE_CENT)}. Die Erklärung muss bis zur Frist abgegeben werden.`,
+        fundstelle: '§ 46 Abs. 2 Nr. 1 EStG',
+      });
+    }
+  }
+
+  // 5 Vermietung: Daten für die AfA oder AfA-Eintrag fehlt
+  if (aktiveModule.includes('vuv')) {
+    for (const o of d.objekte.filter((x) => !x.archiviert)) {
+      if (o.kaufdatum && Number(o.kaufdatum.slice(0, 4)) > jahr) continue;
+      if (fehltFuerAfa(o)) {
+        l.push({ id: `afa-daten-${o.id}`, art: 'wichtig', text: `${o.name}: ${fehltFuerAfa(o)}`, fundstelle: '§ 7 Abs. 4 EStG', ziel: '/vermietung' });
+      } else if (!jahrBuchungen.some((b) => b.einkunftsart === 'vuv' && b.objektId === o.id && b.kategorie === 'afa')) {
+        l.push({ id: `afa-${o.id}`, art: 'wichtig', text: `${o.name}: Die AfA für ${jahr} ist noch nicht erzeugt (im Objekt antippen).`, fundstelle: '§ 7 Abs. 4 EStG', ziel: '/vermietung' });
+      }
+    }
+  }
+
+  // 6 Kinderbetreuung
+  const betreuung = jahrBuchungen.some((b) => b.kategorie === 'kinderbetreuung');
+  const unter14 = d.kinder.filter((k) => jahr - Number(k.geburtsdatum.slice(0, 4)) < 14 && (k.kindergeldMonate[jahr] ?? 0) > 0);
+  if (unter14.length > 0 && !betreuung) {
+    l.push({
+      id: 'betreuung',
+      art: 'tipp',
+      text: `Kinder unter 14: Kosten für Kita, Hort oder Tagesmutter? ${jahr >= 2025 ? '80 %' : 'Zwei Drittel'} davon sind als Sonderausgaben absetzbar (ohne Verpflegung).`,
+      fundstelle: '§ 10 Abs. 1 Nr. 5 EStG',
+      ziel: '/privat',
+    });
+  }
+
+  // 7 Haushaltsnahe Dienstleistungen / Handwerker
+  if (!jahrBuchungen.some((b) => b.kategorie === 'haushaltsnahe_dl' || b.kategorie === 'handwerker' || b.kategorie === 'minijob_haushalt')) {
+    l.push({
+      id: '35a',
+      art: 'tipp',
+      text: 'Nebenkosten- oder Hausgeldabrechnung prüfen: Hausmeister, Treppenreinigung, Gartenpflege, Schornsteinfeger und Handwerker mindern die Steuer direkt (Arbeitskosten, nicht bar bezahlt).',
+      fundstelle: '§ 35a EStG',
+      ziel: '/privat',
+    });
+  }
+
+  // 8 Kapitalerträge
+  if (d.kapital.filter((k) => k.jahr === jahr).length === 0) {
+    l.push({
+      id: 'kap',
+      art: 'tipp',
+      text: `Kapitalerträge: Jahressteuerbescheinigung eintragen, wenn Kapitalertragsteuer einbehalten wurde (Freistellungsauftrag zu klein) oder dein Steuersatz unter 25 % liegt.`,
+      fundstelle: '§ 32d Abs. 4 und 6 EStG',
+      ziel: '/kapital',
+    });
+  }
+
+  // 9 Einträge ohne Beleg (Rechner-Einträge brauchen keinen)
+  const ohneBeleg = jahrBuchungen.filter((b) => !b.rechner && !hatBeleg(b)).length;
+  if (ohneBeleg > 0) {
+    l.push({
+      id: 'belege',
+      art: 'tipp',
+      text: `${ohneBeleg} ${ohneBeleg === 1 ? 'Eintrag hat' : 'Einträge haben'} noch keinen Beleg. Das Finanzamt kann Belege anfordern.`,
+      fundstelle: '§ 97 AO',
+    });
+  }
+
+  return l.sort((a, b) => (a.art === b.art ? 0 : a.art === 'wichtig' ? -1 : 1));
+}

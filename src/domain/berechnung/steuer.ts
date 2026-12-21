@@ -517,14 +517,18 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
   };
   ergebnis.gesamtCent = ergebnis.estCent + ergebnis.soliCent + ergebnis.kistCent;
 
-  // Sätze
-  const gesamtAuf = (x: number) => {
-    const t = einkommensteuerTarif(x, tk);
-    const zz = zuschlaege(jahr, h, e, t);
-    return t + zz.soli.soliCent + zz.kist;
+  // Sätze: Wirkung von 1.000 € mehr zvE. ESt auf das tatsächliche zvE (mit PV, Fünftelregelung), Soli/KiSt auf ihre Bemessungsgrundlage.
+  const zveTarif = zve + (kapImTarif ? kap.einkuenfteCent : 0);
+  // 1.000 € Schritt: Die Steuer wird auf volle Euro abgerundet; bei 100 € wäre der Rundungsfehler bis zu 1 Prozentpunkt.
+  const schritt = 100000;
+  const estDelta = einkommensteuerTarif(zveTarif + schritt, tk) - einkommensteuerTarif(zveTarif, tk);
+  const zuschlagAuf = (x: number) => {
+    const zz = zuschlaege(jahr, h, e, einkommensteuerTarif(x, tk));
+    return zz.soli.soliCent + zz.kist;
   };
-  const schritt = 10000; // 100 €
-  const grenz = zve > 0 ? Math.round(((gesamtAuf(zveBmg + schritt) - gesamtAuf(zveBmg)) / schritt) * 10000) : 0;
+  const zDelta = zuschlagAuf(zveBmg + schritt) - zuschlagAuf(zveBmg);
+  const grenz = zve > 0 ? Math.round(((estDelta + zDelta) / schritt) * 10000) : 0;
+  const grenzEst = zveTarif <= 0 ? 0 : r.pv || r.fuenftel ? Math.round((estDelta / schritt) * 10000) : grenzsteuersatz(jahr, zveTarif, e.splitting);
 
   const wertStatus = schlechtesterStatus([tarifFormel(jahr).status, bw.kinderfreibetrag.status, bw.basisvorsorgeHoechstCent.status, jahreswerte(jahr).soliFreigrenzeCent.status]);
   if (wertStatus === 'entwurf') hinweise.push(`Für ${jahr} gelten teilweise Werte aus einem Gesetzentwurf.`);
@@ -583,7 +587,7 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
     anrechnung,
     ergebnis,
     grenzsteuersatz: grenz,
-    grenzsteuersatzEst: grenzsteuersatz(jahr, zveBmg, e.splitting),
+    grenzsteuersatzEst: grenzEst,
     durchschnittssteuersatz: pz(estTarif, zve),
     persoenlicherSteuersatz: pz(estTarif - ermaessigung, r.summeEinkuenfte),
     hinweise,

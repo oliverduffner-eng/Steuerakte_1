@@ -1,7 +1,7 @@
 /**
  * Reiter I Übersicht (SPEC 6.1, 6.2): Jahresaufstellung je Person und Haushalt,
  * Einkünfte je Einkunftsart, Balkendiagramme nach Kategorie, Einträge ohne Beleg.
- * Die Steuerberechnung (6.3) folgt in Phase 5.
+ * Steuerschätzung (6.3) mit Sätzen, Vergleich der Veranlagungsformen und „Was fehlt noch?“.
  */
 import { router } from 'expo-router';
 import React from 'react';
@@ -12,7 +12,8 @@ import { formatEuro } from '../../domain/geld';
 import { kategorieAnzeige } from '../../domain/kategorien';
 import type { Buchung, Einkunftsart, PersonenFilter } from '../../domain/typen';
 import { useApp } from '../../ui/AppZustand';
-import { useEingangskorb, useJahresdaten } from '../../ui/daten';
+import { useEingangskorb, useJahresdaten, useSteuerdaten } from '../../ui/daten';
+import { SteuerKarte, WasFehltKarte } from '../../ui/SteuerKarte';
 import { BelegAufnahme } from '../../ui/Belege';
 import { FristenKarte } from '../../ui/FristenKarte';
 import { Karte, KeineBeratung, Knopf, Meldung, T, Trennlinie } from '../../ui/komponenten';
@@ -24,6 +25,7 @@ export default function Uebersicht() {
   const { einstellungen, personFilter, haushalt, jahr, serienFehler } = useApp();
   const { daten, fehler } = useJahresdaten();
   const eingangskorb = useEingangskorb();
+  const steuer = useSteuerdaten();
   if (!haushalt) return null;
   const aktiv = (m: Einkunftsart) => einstellungen.aktiveModule.includes(m);
   const e = einkuenfteHaushalt(daten, haushalt, jahr);
@@ -41,6 +43,10 @@ export default function Uebersicht() {
         {serienFehler.map((t) => (
           <Meldung key={t} text={`Wiederkehrender Eintrag: ${t}`} />
         ))}
+
+        {steuer.fehler ? <Meldung text={steuer.fehler} /> : null}
+        <SteuerKarte daten={steuer.daten} haushalt={haushalt} jahr={jahr} personFilter={personFilter} />
+        <WasFehltKarte daten={steuer.daten} haushalt={haushalt} jahr={jahr} aktiveModule={einstellungen.aktiveModule} />
 
         <FristenKarte />
 
@@ -82,8 +88,7 @@ export default function Uebersicht() {
             </>
           ) : null}
           <T art="klein">
-            Verluste werden mit positiven Einkünften verrechnet. Die Steuer selbst (Grenz- und Durchschnittssteuersatz,
-            Erstattung) berechnet die App ab Phase 5.
+            Verluste werden mit positiven Einkünften verrechnet.
           </T>
         </Karte>
 
