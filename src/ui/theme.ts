@@ -29,7 +29,7 @@ const HELL: Farben = {
   ink: '#1c3336',
   inkSoft: '#4d6265',
   hairline: '#cac3ae',
-  gold: '#9c6f2b',
+  gold: '#976b29', // etwas dunkler als SPEC (#9c6f2b), damit weiße Schrift auf Gold WCAG AA (4,5:1) erreicht
   goldText: '#7a5622',
   forest: '#3f6b4b',
   slate: '#34546e',
