@@ -106,6 +106,8 @@ export interface AppEinstellungen {
   zuletztGewaehlterAnteil: Record<string, number>;
   /** Erklärung mit Steuerberater: längere Abgabefrist (§ 149 Abs. 3 AO) */
   mitSteuerberater: boolean;
+  /** Zeitpunkt der letzten erstellten Datensicherung (ISO), null = noch nie */
+  letzteSicherung: string | null;
 }
 
 export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
@@ -114,6 +116,7 @@ export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
   zuletztGewaehlteKategorie: {},
   zuletztGewaehlterAnteil: {},
   mitSteuerberater: false,
+  letzteSicherung: null,
 };
 
 export interface Eigentumsanteil {
