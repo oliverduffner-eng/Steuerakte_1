@@ -24,6 +24,7 @@ import { kategorieFinden, waehlbareKategorien } from '../domain/kategorien';
 import { RHYTHMUS_TEXT } from '../domain/serien';
 import type { BuchungEingabe, Einkunftsart, Objekt, PersonId, Rhythmus, Typ, Zuordnung } from '../domain/typen';
 import { zehnTageHinweis } from '../domain/zehnTage';
+import { gwgGrenzeBruttoCent, istUeberGwgGrenze } from '../domain/rechner';
 import { ladeObjekte } from '../db/objekte';
 import { legeSerieAn } from '../db/serien';
 import { ladeBeleg, ladeBelegeZuBuchung } from '../db/belege';
@@ -53,6 +54,7 @@ interface Formular {
   typ: Typ;
   objektId: string;
   zuFreibetrag: '' | 'uebungsleiter' | 'ehrenamt';
+  jaehrlichUeblich: boolean;
   wiederholen: boolean;
   rhythmus: Rhythmus;
   ende: string; // TT.MM.JJJJ oder leer
@@ -123,6 +125,7 @@ export default function BuchungSeite() {
             typ: v.typ,
             objektId: v.objektId ?? '',
             zuFreibetrag: v.zuFreibetrag ?? '',
+            jaehrlichUeblich: !!v.jaehrlichUeblich,
             wiederholen: false,
             rhythmus: 'monatlich',
             ende: '',
@@ -157,6 +160,7 @@ export default function BuchungSeite() {
             typ,
             objektId,
             zuFreibetrag: '',
+            jaehrlichUeblich: false,
             wiederholen: false,
             rhythmus: 'monatlich',
             ende: '',
@@ -285,6 +289,7 @@ export default function BuchungSeite() {
       person,
       objektId: einkunftsart === 'vuv' ? form.objektId || undefined : undefined,
       zuFreibetrag: einkunftsart === 'par18' && typ === 'ausgabe' && form.zuFreibetrag ? form.zuFreibetrag : undefined,
+      jaehrlichUeblich: einkunftsart === 'vuv' && form.kategorie === 'erhaltung' && form.jaehrlichUeblich ? true : undefined,
       typ,
       datum: isoDatum!,
       steuerjahr: steuerjahr!,
@@ -557,6 +562,34 @@ export default function BuchungSeite() {
             Ausgaben für eine steuerfreie Tätigkeit wirken nur, soweit sie die steuerfreien Einnahmen übersteigen (§ 3 Nr. 26
             Satz 2 und Nr. 26a Satz 3 EStG). Die App rechnet das in der Übersicht aus.
           </T>
+        ) : null}
+
+        {einkunftsart === 'vuv' && form.kategorie === 'erhaltung' ? (
+          <Schalter
+            titel="Jährlich übliche Erhaltungsarbeit"
+            wert={form.jaehrlichUeblich}
+            onChange={(w) => setze({ jaehrlichUeblich: w })}
+            hinweis="Zum Beispiel Wartung der Heizung. Zählt nicht zur 15-%-Grenze in den ersten drei Jahren nach dem Kauf (§ 6 Abs. 1 Nr. 1a Satz 2 EStG)."
+          />
+        ) : null}
+
+        {(einkunftsart === 'arbeitnehmer' || einkunftsart === 'par18') && form.kategorie === 'arbeitsmittel' && betragCent !== null && istUeberGwgGrenze(steuerjahr ?? jahr, betragCent) ? (
+          <Karte>
+            <T art="klein">
+              Über {formatEuro(gwgGrenzeBruttoCent(steuerjahr ?? jahr))} (GWG-Grenze brutto) wird das Gerät über die Nutzungsdauer abgeschrieben, nicht auf einmal. Lege es stattdessen im Anlagenverzeichnis an; die App erzeugt dann jedes Jahr die AfA.
+            </T>
+            <Knopf
+              titel="Ins Anlagenverzeichnis"
+              art="sekundaer"
+              farbe={farbe}
+              onPress={() =>
+                router.replace({
+                  pathname: '/anlagen',
+                  params: { bezeichnung: form.beschreibung, kosten: String(betragCent), datum: isoDatum ?? '', einkunftsart, person: form.person === 'B' ? 'B' : 'A' },
+                })
+              }
+            />
+          </Karte>
         ) : null}
 
         {einkunftsart === 'arbeitnehmer' && (form.kategorie === 'fahrt' || form.kategorie === 'homeoffice') ? (
