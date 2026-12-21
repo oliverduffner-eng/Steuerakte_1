@@ -90,6 +90,8 @@ export type BuchungEingabe = Pick<
   | 'objektId'
   | 'zuFreibetrag'
   | 'jaehrlichUeblich'
+  | 'arbeitskostenCent'
+  | 'kindId'
   | 'betragCent'
   | 'anteilProzent'
   | 'steuerfrei'

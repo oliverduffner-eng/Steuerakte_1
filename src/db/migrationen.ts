@@ -257,6 +257,76 @@ CREATE UNIQUE INDEX buchung_rechner_eindeutig ON buchung (rechner, IFNULL(objekt
   WHERE rechner IS NOT NULL AND geloescht_am IS NULL;
 `,
   },
+  {
+    nummer: 5,
+    beschreibung: 'Modul V: Kinder, Kapitalerträge, besondere Lohnfälle, persönliche Angaben; Serien mit Kind und Arbeitskosten',
+    sql: `
+CREATE TABLE kind (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  geburtsdatum TEXT NOT NULL,
+  zuordnung TEXT NOT NULL CHECK (zuordnung IN ('A', 'B', 'gemeinsam')),
+  erstellt_am TEXT NOT NULL,
+  geaendert_am TEXT NOT NULL
+);
+
+CREATE TABLE kind_jahr (
+  kind_id TEXT NOT NULL REFERENCES kind (id) ON DELETE CASCADE,
+  jahr INTEGER NOT NULL,
+  monate INTEGER NOT NULL CHECK (monate BETWEEN 0 AND 12),
+  PRIMARY KEY (kind_id, jahr)
+);
+
+CREATE TABLE kapitalertrag (
+  id TEXT PRIMARY KEY,
+  person TEXT NOT NULL CHECK (person IN ('A', 'B', 'gemeinsam')),
+  jahr INTEGER NOT NULL,
+  bank TEXT NOT NULL,
+  ertraege_cent INTEGER NOT NULL DEFAULT 0,
+  aktiengewinne_cent INTEGER NOT NULL DEFAULT 0 CHECK (aktiengewinne_cent >= 0),
+  aktienverluste_cent INTEGER NOT NULL DEFAULT 0 CHECK (aktienverluste_cent >= 0),
+  sonstige_verluste_cent INTEGER NOT NULL DEFAULT 0 CHECK (sonstige_verluste_cent >= 0),
+  kapest_cent INTEGER NOT NULL DEFAULT 0 CHECK (kapest_cent >= 0),
+  soli_cent INTEGER NOT NULL DEFAULT 0 CHECK (soli_cent >= 0),
+  kist_cent INTEGER NOT NULL DEFAULT 0 CHECK (kist_cent >= 0),
+  quellensteuer_cent INTEGER NOT NULL DEFAULT 0 CHECK (quellensteuer_cent >= 0),
+  sparer_genutzt_cent INTEGER NOT NULL DEFAULT 0 CHECK (sparer_genutzt_cent >= 0),
+  erstellt_am TEXT NOT NULL,
+  geaendert_am TEXT NOT NULL
+);
+
+CREATE TABLE lohnfall (
+  id TEXT PRIMARY KEY,
+  person TEXT NOT NULL CHECK (person IN ('A', 'B')),
+  jahr INTEGER NOT NULL,
+  art TEXT NOT NULL CHECK (art IN ('abfindung', 'mehrjaehrig', 'ohne_lstb', 'steuerfrei_dba', 'elterngeld', 'krankengeld', 'alg1', 'kurzarbeitergeld', 'lohnersatz_sonstiges')),
+  betrag_cent INTEGER NOT NULL CHECK (betrag_cent > 0),
+  beschreibung TEXT NOT NULL DEFAULT '',
+  erstellt_am TEXT NOT NULL,
+  geaendert_am TEXT NOT NULL
+);
+
+CREATE TABLE person_angaben (
+  person TEXT NOT NULL CHECK (person IN ('A', 'B')),
+  jahr INTEGER NOT NULL,
+  gdb INTEGER NOT NULL DEFAULT 0 CHECK (gdb BETWEEN 0 AND 100),
+  merkzeichen_hbl INTEGER NOT NULL DEFAULT 0 CHECK (merkzeichen_hbl IN (0, 1)),
+  merkzeichen_g INTEGER NOT NULL DEFAULT 0 CHECK (merkzeichen_g IN (0, 1)),
+  merkzeichen_ag INTEGER NOT NULL DEFAULT 0 CHECK (merkzeichen_ag IN (0, 1)),
+  pflegt_pflegegrad INTEGER NOT NULL DEFAULT 0 CHECK (pflegt_pflegegrad BETWEEN 0 AND 5),
+  alleinerziehend_monate INTEGER NOT NULL DEFAULT 0 CHECK (alleinerziehend_monate BETWEEN 0 AND 12),
+  krankengeld_anspruch INTEGER NOT NULL DEFAULT 1 CHECK (krankengeld_anspruch IN (0, 1)),
+  unterhalt_empfaenger_einkuenfte_cent INTEGER NOT NULL DEFAULT 0 CHECK (unterhalt_empfaenger_einkuenfte_cent >= 0),
+  weitere_einkuenfte_cent INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (person, jahr)
+);
+
+ALTER TABLE serie ADD COLUMN kind_id TEXT;
+ALTER TABLE serie ADD COLUMN arbeitskosten_cent INTEGER CHECK (arbeitskosten_cent IS NULL OR arbeitskosten_cent >= 0);
+CREATE INDEX kapitalertrag_jahr ON kapitalertrag (jahr);
+CREATE INDEX lohnfall_jahr ON lohnfall (jahr);
+`,
+  },
 ];
 
 export async function aktuelleVersion(db: Db): Promise<number> {

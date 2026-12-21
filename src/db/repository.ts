@@ -396,8 +396,9 @@ export async function fuegeBuchungEin(
   await schreibe(
     u.db,
     `INSERT INTO buchung (id, einkunftsart, person, objekt_id, typ, datum, steuerjahr, kategorie, betrag_cent, anteil_prozent,
-       steuerfrei, zu_freibetrag, jaehrlich_ueblich, rechner, wirtschaftsgut_id, serie_id, beschreibung, beleg_verweis, erstellt_am, geaendert_am)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       steuerfrei, zu_freibetrag, jaehrlich_ueblich, rechner, wirtschaftsgut_id, serie_id, beschreibung, beleg_verweis, erstellt_am, geaendert_am,
+       arbeitskosten_cent, kind_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       e.einkunftsart,
@@ -419,6 +420,8 @@ export async function fuegeBuchungEin(
       e.belegVerweis.trim(),
       jetzt,
       jetzt,
+      e.arbeitskostenCent ?? null,
+      e.kindId ?? null,
     ],
     1,
     'Der Eintrag konnte nicht gespeichert werden.',
@@ -460,7 +463,8 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
         await schreibe(
           u.db,
           `UPDATE buchung SET einkunftsart = ?, person = ?, objekt_id = ?, typ = ?, datum = ?, steuerjahr = ?, kategorie = ?,
-             betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, jaehrlich_ueblich = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?
+             betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, jaehrlich_ueblich = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?,
+             arbeitskosten_cent = ?, kind_id = ?
            WHERE id = ? AND geloescht_am IS NULL`,
           [
             e.einkunftsart,
@@ -478,6 +482,8 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
             e.beschreibung.trim(),
             e.belegVerweis.trim(),
             u.jetzt(),
+            e.arbeitskostenCent ?? null,
+            e.kindId ?? null,
             id,
           ],
           1,
@@ -636,6 +642,8 @@ export function duplikatVorlage(b: Buchung): BuchungEingabe {
     steuerfrei: b.steuerfrei,
     zuFreibetrag: b.zuFreibetrag,
     jaehrlichUeblich: b.jaehrlichUeblich,
+    arbeitskostenCent: b.arbeitskostenCent,
+    kindId: b.kindId,
     beschreibung: b.beschreibung,
     belegVerweis: b.belegVerweis,
   };
