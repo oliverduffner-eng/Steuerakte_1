@@ -28,6 +28,8 @@ export interface Kategorie {
   nurAutomatisch?: boolean;
   /** Ein Satz „Was gehört dazu?“ mit Beispielen. */
   wasGehoertDazu: string;
+  /** Warnung, die im Formular deutlich angezeigt wird */
+  warnung?: string;
   rechtsgrundlage: string;
   /** Nur Modul V: Gruppe für die Berechnung (SPEC 5.4) */
   gruppe?: 'vorsorge' | 'sonderausgaben' | 'agb' | '35a';
@@ -129,6 +131,8 @@ const ARBEITNEHMER_ROH: KategorieRoh[] = [
     id: 'arbeitgeber_erstattung',
     anzeige: 'Steuerfreie Erstattung durch Arbeitgeber',
     wirkung: 'minderung' as const,
+    warnung:
+      'Achtung: Nur eintragen, wenn die erstatteten Kosten hier auch als Werbungskosten erfasst sind, und nicht, was schon auf der Lohnsteuerbescheinigung steht (Zeilen 17, 18, 20, 21). Sonst wird doppelt gekürzt.',
     wasGehoertDazu:
       'Was dein Arbeitgeber dir für Werbungskosten steuerfrei erstattet hat, z. B. Reisekosten, Umzugskosten oder Kosten der doppelten Haushaltsführung. Mindert die Werbungskosten, deshalb nur eintragen, wenn du die erstatteten Kosten auch hier erfasst hast. Fahrtkostenzuschüsse und Jobtickets stehen meist schon auf der Lohnsteuerbescheinigung (Zeilen 17 und 18) und gehören nicht hierher.',
     rechtsgrundlage: '§ 3 Nr. 13 und 16, § 3c Abs. 1 EStG',

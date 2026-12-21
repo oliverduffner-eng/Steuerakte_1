@@ -552,6 +552,7 @@ export default function BuchungSeite() {
           </Pressable>
           {fehler.kategorie ? <T art="klein" farbe={f.seal}>{fehler.kategorie}</T> : null}
           {kategorie && !katOffen ? <T art="klein">Was gehört dazu? {kategorie.wasGehoertDazu}</T> : null}
+          {kategorie?.warnung && !katOffen ? <Meldung text={kategorie.warnung} /> : null}
           {kategorie && !katOffen && elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr) ? (
             <T art="klein">In der Erklärung: {elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr)}</T>
           ) : null}

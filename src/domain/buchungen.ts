@@ -91,8 +91,28 @@ export function pruefeBuchung(e: BuchungEingabe, haushalt: Haushalt, objekte: re
 }
 
 /** Zuordnung einer V+V-Buchung: alleiniger Eigentümer oder „gemeinsam“ (ENTSCHEIDUNGEN.md, E-21). */
-export function vuvZuordnung(o: Pick<Objekt, 'eigentum'>): Buchung['person'] {
-  return o.eigentum.length === 1 ? o.eigentum[0].person : 'gemeinsam';
+/** Zuordnung der Buchungen eines Objekts: eine Person nur, wenn sie in allen Zeiträumen Alleineigentümer war. */
+export function vuvZuordnung(o: Pick<Objekt, 'eigentum' | 'eigentumFrueher'>): Buchung['person'] {
+  const zeitraeume = [o.eigentum, ...(o.eigentumFrueher ?? []).map((z) => z.eigentum)];
+  const personen = new Set(zeitraeume.flatMap((e) => e.map((x) => x.person)));
+  return zeitraeume.every((e) => e.length === 1) && personen.size === 1 ? o.eigentum[0].person : 'gemeinsam';
+}
+
+/** Eigentumsanteile, die im Jahr gelten (E-32). */
+export function eigentumImJahr(o: Pick<Objekt, 'eigentum' | 'eigentumFrueher'>, jahr: number): Objekt['eigentum'] {
+  const z = [...(o.eigentumFrueher ?? [])].sort((a, b) => a.bisJahr - b.bisJahr).find((x) => jahr <= x.bisJahr);
+  return z ? z.eigentum : o.eigentum;
+}
+
+/**
+ * Neue Anteile ab einem Jahr: Die bisher in `abJahr − 1` geltenden Anteile werden als früherer Zeitraum festgehalten.
+ * `abJahr` null: die neuen Anteile gelten für alle Jahre (frühere Zeiträume entfallen).
+ */
+export function eigentumAbJahr(alt: Pick<Objekt, 'eigentum' | 'eigentumFrueher'>, abJahr: number | null): Objekt['eigentumFrueher'] {
+  if (abJahr === null) return [];
+  const bis = abJahr - 1;
+  const frueher = (alt.eigentumFrueher ?? []).filter((z) => z.bisJahr < bis);
+  return [...frueher, { bisJahr: bis, eigentum: eigentumImJahr(alt, bis) }].sort((a, b) => a.bisJahr - b.bisJahr);
 }
 
 /** Beleg vorhanden: verknüpftes Foto/PDF oder Angabe, wo das Original liegt. */

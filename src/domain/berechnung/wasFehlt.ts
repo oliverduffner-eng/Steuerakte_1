@@ -88,6 +88,7 @@ export function wasFehltNoch(d: Steuerdaten, h: Haushalt, jahr: number, aktiveMo
   if (aktiveModule.includes('vuv')) {
     for (const o of d.objekte.filter((x) => !x.archiviert)) {
       if (o.kaufdatum && Number(o.kaufdatum.slice(0, 4)) > jahr) continue;
+      if (o.verkauftAm && Number(o.verkauftAm.slice(0, 4)) < jahr) continue;
       if (fehltFuerAfa(o)) {
         l.push({ id: `afa-daten-${o.id}`, art: 'wichtig', text: `${o.name}: ${fehltFuerAfa(o)}`, fundstelle: '§ 7 Abs. 4 EStG', ziel: '/vermietung' });
       } else if (!jahrBuchungen.some((b) => b.einkunftsart === 'vuv' && b.objektId === o.id && b.kategorie === 'afa')) {

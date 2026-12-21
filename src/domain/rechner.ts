@@ -206,20 +206,29 @@ export function afaGebaeude(o: Objekt, jahr: number): GebaeudeAfa | null {
   const jahres = Math.round((bmg * satz) / 10000);
   const start = Number(o.kaufdatum!.slice(0, 4));
   const ersteMonate = 13 - monat(o.kaufdatum!);
-  const bisJahr = (j: number) => {
+  const ohneVerkauf = (j: number) => {
     if (j < start) return 0;
     const summe = Math.round((jahres * ersteMonate) / 12) + (j - start) * jahres;
     return Math.min(summe, bmg);
   };
-  const afa = bisJahr(jahr) - bisJahr(jahr - 1);
-  const erstes = jahr === start && ersteMonate < 12;
+  // Verkauf: im Verkaufsjahr zeitanteilig bis einschließlich Verkaufsmonat, danach nichts mehr (R 7.4 Abs. 8 EStR)
+  const vj = o.verkauftAm ? Number(o.verkauftAm.slice(0, 4)) : undefined;
+  const letzteMonate = o.verkauftAm ? (vj === start ? monat(o.verkauftAm) - monat(o.kaufdatum!) + 1 : monat(o.verkauftAm)) : 12;
+  const bisJahr = (j: number) => {
+    if (vj === undefined || j < vj) return ohneVerkauf(j);
+    const vorher = vj === start ? 0 : ohneVerkauf(vj - 1);
+    return Math.min(vorher + Math.round((jahres * letzteMonate) / 12), bmg);
+  };
+  const afa = vj !== undefined && jahr > vj ? 0 : bisJahr(jahr) - bisJahr(jahr - 1);
+  const erstes = jahr === start && ersteMonate < 12 && jahr !== vj;
+  const verkaufsjahr = jahr === vj;
   return {
     bemessungsgrundlageCent: bmg,
     satzProzent: satz,
     jahresAfaCent: jahres,
     afaJahrCent: afa,
-    rechenweg: `(${formatEuro(o.kaufpreisCent ?? 0)} + ${formatEuro(o.anschaffungsnebenkostenCent ?? 0)}) × Gebäudeanteil ${formatProzent(o.gebaeudeanteilProzent ?? 0)} = ${formatEuro(bmg)}; × ${formatProzent(satz)} = ${formatEuro(jahres)} im Jahr${erstes ? `; ${jahr}: ${ersteMonate}/12 = ${formatEuro(afa)}` : ''}`,
-    beschreibung: `AfA Gebäude ${formatProzent(satz)}${erstes ? ` (${ersteMonate} Monate)` : ''}`,
+    rechenweg: `(${formatEuro(o.kaufpreisCent ?? 0)} + ${formatEuro(o.anschaffungsnebenkostenCent ?? 0)}) × Gebäudeanteil ${formatProzent(o.gebaeudeanteilProzent ?? 0)} = ${formatEuro(bmg)}; × ${formatProzent(satz)} = ${formatEuro(jahres)} im Jahr${erstes ? `; ${jahr}: ${ersteMonate}/12 = ${formatEuro(afa)}` : ''}${verkaufsjahr ? `; ${jahr} (Verkauf): ${letzteMonate}/12 = ${formatEuro(afa)}` : ''}${vj !== undefined && jahr > vj ? `; nach dem Verkauf ${vj} keine AfA` : ''}`,
+    beschreibung: `AfA Gebäude ${formatProzent(satz)}${erstes ? ` (${ersteMonate} Monate)` : ''}${verkaufsjahr ? ` (${letzteMonate} Monate, Verkauf)` : ''}`,
   };
 }
 

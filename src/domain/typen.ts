@@ -135,6 +135,13 @@ export interface Objekt {
   anschaffungsnebenkostenCent?: number;
   gebaeudeanteilProzent?: number;
   gebaeudeanteilQuelle?: 'kaufvertrag' | 'bmf_arbeitshilfe' | 'gutachten';
+  /**
+   * Frühere Eigentumsanteile (Olis Entscheidung 21.12.2026, E-32): jeder Zeitraum gilt bis einschließlich `bisJahr`,
+   * aufsteigend sortiert; `eigentum` gilt für alle Jahre danach.
+   */
+  eigentumFrueher?: { bisJahr: number; eigentum: Eigentumsanteil[] }[];
+  /** Verkauf (Übergang Nutzen und Lasten): AfA endet monatsgenau, danach keine AfA mehr */
+  verkauftAm?: string;
   notiz: string;
   archiviert: boolean;
 }

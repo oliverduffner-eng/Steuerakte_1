@@ -4,7 +4,7 @@
  * Teilweise Eigennutzung: Das Formular schlägt bei Ausgaben den vermieteten
  * Anteil als Anteil vor (ENTSCHEIDUNGEN.md, E-22).
  */
-import { wirksamerBetragCent } from './buchungen';
+import { eigentumImJahr, wirksamerBetragCent } from './buchungen';
 import { istGueltigesIsoDatum } from './datum';
 import { MAX_BETRAG_CENT, VOLLER_ANTEIL } from './geld';
 import type { Buchung, Haushalt, Objekt, PersonId } from './typen';
@@ -32,7 +32,19 @@ export function pruefeObjekt(o: Omit<Objekt, 'id'>, h: Haushalt, aktuellesJahr: 
   if (!Number.isInteger(o.vermieteterAnteilProzent) || o.vermieteterAnteilProzent < 1 || o.vermieteterAnteilProzent > VOLLER_ANTEIL) {
     f.vermieteterAnteil = 'Der vermietete Anteil muss zwischen 0,01 % und 100 % liegen.';
   }
+  for (const z of o.eigentumFrueher ?? []) {
+    const s = z.eigentum.reduce((x, e) => x + e.anteilProzent, 0);
+    if (!Number.isInteger(z.bisJahr) || z.bisJahr < 1900 || z.bisJahr > aktuellesJahr + 5) f.eigentum = 'Frühere Eigentumsanteile: Jahr ungültig.';
+    else if (z.eigentum.length === 0 || z.eigentum.some((e) => !ids.includes(e.person) || !Number.isInteger(e.anteilProzent) || e.anteilProzent <= 0) || s > VOLLER_ANTEIL) {
+      f.eigentum = `Frühere Eigentumsanteile bis ${z.bisJahr} sind ungültig.`;
+    }
+  }
+  if (new Set((o.eigentumFrueher ?? []).map((z) => z.bisJahr)).size !== (o.eigentumFrueher ?? []).length) f.eigentum = 'Frühere Eigentumsanteile: jedes Jahr nur einmal.';
   if (o.kaufdatum !== undefined && !istGueltigesIsoDatum(o.kaufdatum)) f.kauf = 'Kaufdatum ungültig.';
+  if (o.verkauftAm !== undefined) {
+    if (!istGueltigesIsoDatum(o.verkauftAm)) f.kauf = 'Verkaufsdatum ungültig.';
+    else if (o.kaufdatum !== undefined && o.verkauftAm < o.kaufdatum) f.kauf = 'Das Verkaufsdatum liegt vor dem Kaufdatum.';
+  }
   if (o.fertigstellungsjahr !== undefined && (!Number.isInteger(o.fertigstellungsjahr) || o.fertigstellungsjahr < 1800 || o.fertigstellungsjahr > aktuellesJahr + 5)) f.kauf = 'Baujahr ungültig.';
   for (const c of [o.kaufpreisCent, o.anschaffungsnebenkostenCent]) {
     if (c !== undefined && (!Number.isSafeInteger(c) || c < 0 || c > MAX_BETRAG_CENT)) f.kauf = 'Betrag ungültig.';
@@ -65,7 +77,7 @@ export function objektErgebnis(o: Objekt, buchungen: readonly Buchung[], jahr: n
     einnahmenCent: einnahmen,
     ausgabenCent: ausgaben,
     ergebnisCent: ergebnis,
-    jePerson: verteileAufPersonen(ergebnis, o),
+    jePerson: verteileAufPersonen(ergebnis, { eigentum: eigentumImJahr(o, jahr) }),
   };
 }
 

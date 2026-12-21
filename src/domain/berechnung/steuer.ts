@@ -92,6 +92,21 @@ function anteil(z: Zuordnung, personen: readonly PersonId[], splitting: boolean)
   return personen.includes(z) ? 1 : 0;
 }
 
+/**
+ * Altersvorsorgezulage ab 2027 (Altersvorsorgereformgesetz, BGBl. 2026 I Nr. 156): Grundzulage 50 % der ersten 360 €
+ * Eigenbeitrag und 25 % der weiteren bis 1.800 € (höchstens 540 €); Kinderzulage je Kind bis 300 €, zusammen höchstens
+ * in Höhe des Eigenbeitrags. TODO Oli prüfen: Bemessung der Kinderzulage am Eigenbeitrag.
+ */
+export function altersvorsorgezulage2027(
+  beitragCent: number,
+  kinder: number,
+  w: { stufe1BisCent: number; stufe1Prozent: number; stufe2BisCent: number; stufe2Prozent: number; kindHoechstCent: number },
+): number {
+  const b = Math.max(0, beitragCent);
+  const grund = Math.floor((Math.min(b, w.stufe1BisCent) * w.stufe1Prozent) / 10000) + Math.floor((Math.max(0, Math.min(b, w.stufe2BisCent) - w.stufe1BisCent) * w.stufe2Prozent) / 10000);
+  return grund + Math.min(kinder * w.kindHoechstCent, b);
+}
+
 /** Zumutbare Belastung, stufenweise (§ 33 Abs. 3 EStG; BFH VI R 75/14). */
 export function zumutbareBelastung(jahr: number, gdeCent: number, zusammen: boolean, kinder: number): number {
   const z = berechnungswerte(jahr).zumutbar.wert;
@@ -268,13 +283,20 @@ function abzuege(d: Steuerdaten, h: Haushalt, e: Einheit, jahr: number, gdeVorSA
   let avZulage = 0;
   // Jedes Kind gehört zur ersten Person mit Vertrag, deren Kind es ist (gemeinsam oder nur diese Person).
   const zulageEmpfaenger = (k: Kind) => mitVertrag.find((p) => k.zuordnung === 'gemeinsam' || k.zuordnung === p);
+  const neu = bw.altersvorsorgeZulage2027.wert;
   for (const p of e.personen.filter((x) => mitVertrag.includes(x))) {
-    let zulage = az.grundCent;
-    zulage += d.kinder
-      .filter((k) => (k.kindergeldMonate[jahr] ?? 0) > 0 && zulageEmpfaenger(k) === p)
-      .reduce((s, k) => s + (Number(k.geburtsdatum.slice(0, 4)) >= 2008 ? az.kindAb2008Cent : az.kindVor2008Cent), 0);
-    avZulage += zulage;
-    avSA += Math.min(avBeitragVon(p) + zulage, w.altersvorsorgeHoechstbetrag10aCent.wert);
+    const kinder = d.kinder.filter((k) => (k.kindergeldMonate[jahr] ?? 0) > 0 && zulageEmpfaenger(k) === p);
+    const beitrag = avBeitragVon(p);
+    if (neu) {
+      // ab 2027: Zulage nach Beitrag; Abzug höchstens 1.800 € zuzüglich Zulage (§ 10a Abs. 1 n. F.)
+      const zulage = altersvorsorgezulage2027(beitrag, kinder.length, neu);
+      avZulage += zulage;
+      avSA += Math.min(beitrag, w.altersvorsorgeHoechstbetrag10aCent.wert) + zulage;
+    } else {
+      const zulage = az.grundCent + kinder.reduce((s, k) => s + (Number(k.geburtsdatum.slice(0, 4)) >= 2008 ? az.kindAb2008Cent : az.kindVor2008Cent), 0);
+      avZulage += zulage;
+      avSA += Math.min(beitrag + zulage, w.altersvorsorgeHoechstbetrag10aCent.wert);
+    }
   }
   if (mitVertrag.length) {
     hinweise.push('Riester/Altersvorsorge: angenommen, der Mindesteigenbeitrag ist erreicht und Grund- sowie Kinderzulagen stehen voll zu; Kinderzulagen bei einer Person.');
@@ -467,13 +489,19 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
 
   // 5 Kinderfreibeträge: je Kind und Elternteil; Zusammenveranlagung/gemeinsames Kind: beide Hälften
   const kfbW = bw.kinderfreibetrag.wert;
-  let kfb = 0;
-  let kindergeld = 0;
-  for (const k of r.kinderMonate) {
-    const haelften = k.kind.zuordnung === 'gemeinsam' ? (e.splitting ? 2 : 1) : 1;
-    kfb += Math.floor(((kfbW.saechlichCent + kfbW.beaCent) * haelften * k.monate) / 12);
-    kindergeld += Math.floor((bw.kindergeldJeMonatCent.wert * k.monate * haelften) / 2);
-  }
+  // je Kind, das älteste zuerst (Reihenfolge der Günstigerprüfung, R 31 Abs. 1 EStR)
+  const jeKind = [...r.kinderMonate]
+    .sort((a, b) => a.kind.geburtsdatum.localeCompare(b.kind.geburtsdatum))
+    .map((k) => {
+      const haelften = k.kind.zuordnung === 'gemeinsam' ? (e.splitting ? 2 : 1) : 1;
+      return {
+        name: k.kind.name,
+        kfb: Math.floor(((kfbW.saechlichCent + kfbW.beaCent) * haelften * k.monate) / 12),
+        kindergeld: Math.floor((bw.kindergeldJeMonatCent.wert * k.monate * haelften) / 2),
+      };
+    });
+  const kfb = jeKind.reduce((s, k) => s + k.kfb, 0);
+  const kindergeld = jeKind.reduce((s, k) => s + k.kindergeld, 0);
   if (r.kinderMonate.some((k) => k.kind.zuordnung !== 'gemeinsam')) {
     hinweise.push('Kind nur einer Person: Die App rechnet mit dem halben Kinderfreibetrag und dem halben Kindergeld (keine Übertragung).');
   }
@@ -495,11 +523,22 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
   }
   const einkommen = einkommenOhneAV - avAbzug;
 
-  // Günstigerprüfung Kinder (§ 31): KFB nur, wenn die Steuerersparnis höher ist als das Kindergeld
-  const estOhneKfb = estFuer(einkommen, false);
-  const estMitKfb = estFuer(einkommen, true);
-  const kfbGuenstiger = kfb > 0 && estOhneKfb - estMitKfb > kindergeld;
-  const zve = Math.max(0, einkommen - (kfbGuenstiger ? kfb : 0));
+  // Günstigerprüfung Kinder (§ 31) je Kind, beginnend mit dem ältesten (R 31 Abs. 1 EStR):
+  // Freibetrag nur, wenn die zusätzliche Steuerersparnis höher ist als das Kindergeld für dieses Kind.
+  let kfbAbzug = 0;
+  let kindergeldHinzu = 0;
+  const kinderZeilen: Zeile[] = [];
+  for (const k of jeKind) {
+    const ersparnis = estFuer(einkommen - kfbAbzug, false) - estFuer(einkommen - kfbAbzug - k.kfb, false);
+    const guenstiger = ersparnis > k.kindergeld;
+    if (guenstiger) {
+      kfbAbzug += k.kfb;
+      kindergeldHinzu += k.kindergeld;
+    }
+    kinderZeilen.push({ text: `${k.name}: Freibeträge ${formatEuro(k.kfb)}, Kindergeld ${formatEuro(k.kindergeld)} → ${guenstiger ? 'Freibeträge günstiger' : 'Kindergeld günstiger'}`, betragCent: guenstiger ? -k.kfb : 0 });
+  }
+  const kfbGuenstiger = kfbAbzug > 0;
+  const zve = Math.max(0, einkommen - kfbAbzug);
 
   // 6 Tarif, Kapitalerträge mit Günstigerprüfung (§ 32d Abs. 6)
   const kap = kapital(d, e, jahr, h);
@@ -531,7 +570,7 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
   const ermaessigung = Math.min(ab.ermaessigung35a + ab.parteispendeErmaessigung + qstAnrechnung, estTarif);
   if (qstAnrechnung) ab.zeilen35a.push({ text: 'Ausländische Quellensteuer (§ 34c)', betragCent: qstAnrechnung });
   const estNachErm = estTarif - ermaessigung;
-  const hinzurechnung = (kfbGuenstiger ? kindergeld : 0) + avHinzu;
+  const hinzurechnung = kindergeldHinzu + avHinzu;
   const est = estNachErm + hinzurechnung + abgeltung;
 
   // 8 Soli und KiSt: Bemessungsgrundlage immer mit Kinderfreibeträgen, ohne Kindergeld-Hinzurechnung
@@ -574,6 +613,9 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
 
   const wertStatus = schlechtesterStatus([tarifFormel(jahr).status, bw.kinderfreibetrag.status, bw.basisvorsorgeHoechstCent.status, jahreswerte(jahr).soliFreigrenzeCent.status]);
   if (wertStatus === 'entwurf') hinweise.push(`Für ${jahr} gelten teilweise Werte aus einem Gesetzentwurf.`);
+  if (e.personen.some((p) => summeZeile(d.lstb, p, jahr, '8') > 0)) {
+    hinweise.push('Versorgungsbezüge (Zeile 8): Versorgungsfreibetrag und Zuschlag zum Versorgungsfreibetrag (§ 19 Abs. 2 EStG) rechnet die App noch nicht ab; die Steuer ist dadurch etwas zu hoch geschätzt.');
+  }
   if (jahr === 2027) hinweise.push('Basisvorsorge-Höchstbetrag und Kindergeld 2027 stehen noch nicht fest; gerechnet mit den Werten 2026.');
   if (r.fuenftel) hinweise.push('Abfindung/mehrjähriger Lohn: Fünftelregelung angewandt (§ 34 EStG).');
   if (r.pv) hinweise.push(`Progressionsvorbehalt mit ${formatEuro(r.pv)} steuerfreien Leistungen (§ 32b EStG).`);
@@ -590,8 +632,10 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
     { id: 'einkommen', titel: 'Einkommen', betragCent: einkommen, erklaerung: 'Gesamtbetrag der Einkünfte minus Sonderausgaben und außergewöhnliche Belastungen.', zeilen: [] },
     {
       id: 'zve', titel: 'Zu versteuerndes Einkommen', betragCent: zve,
-      erklaerung: kfb ? (kfbGuenstiger ? 'Die Kinderfreibeträge sind günstiger als das Kindergeld: Sie werden abgezogen und das Kindergeld wird der Steuer hinzugerechnet.' : 'Das Kindergeld ist günstiger als die Kinderfreibeträge; sie werden nicht abgezogen.') : 'Ohne Kinder entspricht es dem Einkommen.',
-      zeilen: kfb ? [{ text: `Kinderfreibeträge ${formatEuro(kfb)}, Kindergeld ${formatEuro(kindergeld)}`, betragCent: kfbGuenstiger ? -kfb : 0 }] : [],
+      erklaerung: kfb
+        ? 'Für jedes Kind wird geprüft, ob die Kinderfreibeträge mehr Steuer sparen als das Kindergeld. Wenn ja, werden sie abgezogen und das Kindergeld der Steuer hinzugerechnet.'
+        : 'Ohne Kinder entspricht es dem Einkommen.',
+      zeilen: kinderZeilen,
     },
     {
       id: 'tarif', titel: e.splitting ? 'Einkommensteuer (Splittingtarif)' : 'Einkommensteuer (Grundtarif)', betragCent: estTarif,
@@ -603,7 +647,7 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
       id: 'festsetzung', titel: 'Festzusetzende Einkommensteuer', betragCent: est,
       erklaerung: 'Tarifliche Steuer minus Ermäßigungen, plus Kindergeld bzw. Altersvorsorgezulage, wenn der Freibetrag günstiger war, plus Abgeltungsteuer.',
       zeilen: [
-        ...(kfbGuenstiger ? [{ text: 'Hinzurechnung Kindergeld', betragCent: kindergeld }] : []),
+        ...(kfbGuenstiger ? [{ text: 'Hinzurechnung Kindergeld', betragCent: kindergeldHinzu }] : []),
         ...(avHinzu ? [{ text: 'Hinzurechnung Altersvorsorgezulage', betragCent: avHinzu }] : []),
         ...(abgeltung ? [{ text: 'Abgeltungsteuer auf Kapitalerträge', betragCent: abgeltung }] : []),
       ],

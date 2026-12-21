@@ -1,3 +1,4 @@
+import { ladeObjekte } from '../objekte';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,7 +63,7 @@ describe('Migrationen', () => {
       [],
     );
     expect(tabellen.map((t) => t.name)).toEqual([
-      'abwesenheit', 'beleg', 'beleg_datei', 'buchung', 'buchung_beleg', 'einstellung', 'haushalt', 'kapitalertrag', 'kind', 'kind_jahr', 'kleinunternehmer', 'lohnfall', 'lohnsteuerbescheinigung', 'lstb_zeile', 'objekt', 'objekt_eigentum', 'person', 'person_angaben', 'serie', 'tag_ausnahme', 'vorauszahlung', 'wirtschaftsgut', 'wochenmuster',
+      'abwesenheit', 'beleg', 'beleg_datei', 'buchung', 'buchung_beleg', 'einstellung', 'haushalt', 'kapitalertrag', 'kind', 'kind_jahr', 'kleinunternehmer', 'lohnfall', 'lohnsteuerbescheinigung', 'lstb_zeile', 'objekt', 'objekt_eigentum', 'objekt_eigentum_frueher', 'person', 'person_angaben', 'serie', 'tag_ausnahme', 'vorauszahlung', 'wirtschaftsgut', 'wochenmuster',
     ]);
   });
 
@@ -90,6 +91,24 @@ describe('Migrationen', () => {
     const l = await ladeBuchungen(db, 2026, 'arbeitnehmer');
     expect(l).toHaveLength(1);
     expect(l[0].rechner).toBeUndefined();
+  });
+
+  it('Migration 5 → 6 mit vorhandenem Objekt: Verkaufsdatum leer, keine früheren Anteile', async () => {
+    const db = neueTestDb();
+    await migriere(db, MIGRATIONEN.slice(0, 5));
+    const u = testUmgebung(db);
+    await speichereHaushalt(u, paar, 2026);
+    await db.runAsync(
+      `INSERT INTO objekt (id, name, art, vermieteter_anteil_prozent, notiz, archiviert, erstellt_am, geaendert_am)
+       VALUES ('o', 'Beispielwohnung', 'wohnung', 10000, '', 0, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+      [],
+    );
+    await db.runAsync("INSERT INTO objekt_eigentum (objekt_id, person, anteil_prozent) VALUES ('o', 'A', 10000)", []);
+    expect(await migriere(db)).toBe(MIGRATIONEN.length);
+    const [o] = await ladeObjekte(db, true);
+    expect(o.verkauftAm).toBeUndefined();
+    expect(o.eigentumFrueher).toEqual([]);
+    expect(o.eigentum).toEqual([{ person: 'A', anteilProzent: 10000 }]);
   });
 
   it('fehlerhafte Migration wird komplett zurückgerollt', async () => {

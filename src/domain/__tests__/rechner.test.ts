@@ -83,6 +83,16 @@ describe('AfA Gebäude', () => {
     expect(afaGebaeude(o, 2076)!.afaJahrCent).toBe(371250);
     expect(afaGebaeude(o, 2077)!.afaJahrCent).toBe(0);
   });
+  it('Verkauf: AfA im Verkaufsjahr bis einschließlich Verkaufsmonat, danach 0 (R 7.4 Abs. 8 EStR)', () => {
+    const o = objekt({ kaufdatum: '2026-10-01', fertigstellungsjahr: 1995, kaufpreisCent: 30000000, anschaffungsnebenkostenCent: 3000000, gebaeudeanteilProzent: 7500, verkauftAm: '2030-05-20' });
+    expect(afaGebaeude(o, 2029)!.afaJahrCent).toBe(495000);
+    expect(afaGebaeude(o, 2030)!.afaJahrCent).toBe(206250); // 5/12 von 4.950 €
+    expect(afaGebaeude(o, 2030)!.beschreibung).toContain('5 Monate, Verkauf');
+    expect(afaGebaeude(o, 2031)!.afaJahrCent).toBe(0);
+    // Kauf und Verkauf im selben Jahr: Oktober bis Dezember = 3 Monate
+    expect(afaGebaeude({ ...o, verkauftAm: '2026-12-31' }, 2026)!.afaJahrCent).toBe(123750);
+    expect(afaGebaeude({ ...o, verkauftAm: '2026-11-15' }, 2026)!.afaJahrCent).toBe(82500); // 2/12
+  });
   it('fehlende Angaben', () => {
     expect(fehltFuerAfa(objekt())).toBe('Für die AfA fehlt: Kaufdatum, Baujahr, Kaufpreis, Gebäudeanteil.');
     expect(afaGebaeude(objekt(), 2026)).toBeNull();

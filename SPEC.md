@@ -81,7 +81,7 @@ Speicher: `expo-sqlite`, Migrationen nummeriert. Beträge in Cent (Integer), Pro
 type Einkunftsart = "arbeitnehmer" | "vuv" | "par18" | "privat";
 type Typ = "einnahme" | "ausgabe";
 type PersonId = "A" | "B";
-type Zuordnung = PersonId | "gemeinsam";   // "gemeinsam" nur bei Zusammenveranlagung, wird hälftig verteilt, wo nötig
+type Zuordnung = PersonId | "gemeinsam";   // "gemeinsam" bei Zusammenveranlagung (hälftig verteilt, wo nötig); bei Vermietung auch bei Einzelveranlagung für Miteigentum, verteilt nach den Eigentumsanteilen des Objekts (Olis Entscheidung 21.12.2026, E-21)
 
 interface Haushalt {
   veranlagung: "einzel" | "zusammen";

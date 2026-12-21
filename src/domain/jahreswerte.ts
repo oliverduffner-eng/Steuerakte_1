@@ -149,10 +149,15 @@ function weitere(jahr: Steuerjahr): Omit<WerteJeJahr, 'arbeitnehmerPauschbetragC
     kinderbetreuung:
       jahr <= 2024 ? g({ satzProzent: 6667, hoechstbetragCent: 400000 }, '§ 10 Abs. 1 Nr. 5 EStG a. F.; SPEC 8.1') : g({ satzProzent: 8000, hoechstbetragCent: 480000 }, '§ 10 Abs. 1 Nr. 5 EStG i. d. F. JStG 2024; SPEC 8.1'),
     sparerPauschbetrag: g({ einzelCent: 100000, zusammenCent: 200000 }, '§ 20 Abs. 9 EStG; SPEC 8.1'),
-    altersvorsorgeHoechstbetrag10aCent: jahr === 2027 ? g(234000, '§ 10a EStG i. d. F. Altersvorsorgereformgesetz; SPEC 8.1') : g(210000, '§ 10a Abs. 1 EStG; SPEC 8.1'),
+    // 2027: Altersvorsorgereformgesetz verkündet (BGBl. 2026 I Nr. 156): 1.800 € Eigenbeitrag zuzüglich der zustehenden Zulage.
+    // TODO Oli prüfen: SPEC 8.1 nannte 2.340 € (= 1.800 € + 540 € Grundzulage); die Kinderzulage erhöht den Betrag zusätzlich.
+    altersvorsorgeHoechstbetrag10aCent:
+      jahr === 2027
+        ? { wert: 180000, status: 'ungeprueft', quelle: '§ 10a Abs. 1 EStG i. d. F. Altersvorsorgereformgesetz (BGBl. 2026 I Nr. 156): 1.800 € zuzüglich Zulage' }
+        : g(210000, '§ 10a Abs. 1 EStG; SPEC 8.1'),
     altersvorsorgedepot:
       jahr === 2027
-        ? g({ text: 'Zulage 50 % auf die ersten 360 €, 25 % auf weitere 1.440 €, höchstens 540 €; Kinderzulage bis 300 €' }, 'Altersvorsorgereformgesetz; SPEC 8.1')
+        ? g({ text: 'Zulage 50 % auf die ersten 360 €, 25 % auf weitere 1.440 €, höchstens 540 €; Kinderzulage bis 300 €' }, 'Altersvorsorgereformgesetz, BGBl. 2026 I Nr. 156 (verkündet); SPEC 8.1')
         : g(null, 'Altersvorsorgedepot erst ab 2027'),
   };
 }
@@ -258,6 +263,8 @@ export interface Berechnungswerte {
   kvKrankengeldKuerzungProzent: Jahreswert<number>;
   /** § 84, § 85 EStG: Grundzulage, Kinderzulage (Geburt ab 2008 / vorher) */
   altersvorsorgeZulage: Jahreswert<{ grundCent: number; kindAb2008Cent: number; kindVor2008Cent: number }>;
+  /** Ab 2027 (Altersvorsorgereformgesetz): beitragsabhängige Grundzulage in zwei Stufen, Kinderzulage bis zum Eigenbeitrag */
+  altersvorsorgeZulage2027: Jahreswert<{ stufe1BisCent: number; stufe1Prozent: number; stufe2BisCent: number; stufe2Prozent: number; kindHoechstCent: number } | null>;
 }
 
 const BW_Q = 'Recherche nach Gesetzestext (Claude, 21.12.2026), nicht in SPEC 8.1';
@@ -306,8 +313,12 @@ export function berechnungswerte(jahr: number): Berechnungswerte {
     kvKrankengeldKuerzungProzent: u(400, '§ 10 Abs. 1 Nr. 3 Buchst. a Satz 4 EStG'),
     altersvorsorgeZulage:
       jahr === 2027
-        ? { wert: { grundCent: 17500, kindAb2008Cent: 30000, kindVor2008Cent: 18500 }, status: 'entwurf', quelle: `§ 84, § 85 EStG; 2027 neue Zulagenförderung laut Altersvorsorgereformgesetz noch nicht abgebildet, vorläufig bisherige Zulagen; ${BW_Q}` }
+        ? { wert: { grundCent: 17500, kindAb2008Cent: 30000, kindVor2008Cent: 18500 }, status: 'ungeprueft', quelle: `§ 84, § 85 EStG a. F.; ab 2027 gilt altersvorsorgeZulage2027; ${BW_Q}` }
         : u({ grundCent: 17500, kindAb2008Cent: 30000, kindVor2008Cent: 18500 }, '§ 84, § 85 Abs. 1 EStG'),
+    altersvorsorgeZulage2027:
+      jahr >= 2027
+        ? u({ stufe1BisCent: 36000, stufe1Prozent: 5000, stufe2BisCent: 180000, stufe2Prozent: 2500, kindHoechstCent: 30000 }, '§ 84, § 85 EStG i. d. F. Altersvorsorgereformgesetz, BGBl. 2026 I Nr. 156')
+        : { wert: null, status: 'geprueft', quelle: 'erst ab 2027' },
   };
 }
 

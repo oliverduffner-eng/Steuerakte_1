@@ -11,7 +11,8 @@ describe('Jahreswerte (SPEC 8.1)', () => {
     expect(jahreswerte(2025).kinderbetreuung.wert).toEqual({ satzProzent: 8000, hoechstbetragCent: 480000 });
     expect(jahreswerte(2027).handwerker35a).toMatchObject({ wert: { satzProzent: 1500, hoechstbetragCent: 90000 }, status: 'entwurf' });
     expect(jahreswerte(2026).handwerker35a.wert).toEqual({ satzProzent: 2000, hoechstbetragCent: 120000 });
-    expect(jahreswerte(2027).altersvorsorgeHoechstbetrag10aCent.wert).toBe(234000);
+    // 2027: 1.800 € zuzüglich Zulage (Altersvorsorgereformgesetz, E-66); SPEC 8.1 nannte 2.340 € = 1.800 + 540 Grundzulage
+    expect(jahreswerte(2027).altersvorsorgeHoechstbetrag10aCent.wert).toBe(180000);
     expect(jahreswerte(2026).altersvorsorgedepot.wert).toBeNull();
     expect(jahreswerte(2026).kontofuehrungCent.wert).toBe(1600);
     expect(jahreswerte(2026).gwgGrenzeNettoCent.wert).toBe(80000);

@@ -1,6 +1,6 @@
 import { erzeugeAfa, ladeWirtschaftsgueter, loescheWirtschaftsgut, speichereWirtschaftsgut } from '../anlagen';
 import { migriere } from '../migrationen';
-import { speichereObjekt } from '../objekte';
+import { ladeObjekte, speichereObjekt } from '../objekte';
 import { aendereBuchung, aendereNurBelege, ausPapierkorbHolen, inPapierkorb, ladeBuchungen, ladePapierkorb, speichereHaushalt } from '../repository';
 import { duplikatVorlage } from '../repository';
 import { SpeicherFehler } from '../schnittstelle';
@@ -117,6 +117,28 @@ describe('Anlagenverzeichnis und AfA-Einträge', () => {
     await erzeugeAfa(u, 2027);
     expect(await ladeBuchungen(u.db, 2027, 'vuv')).toEqual([]);
     expect((await ladeBuchungen(u.db, 2026, 'vuv')).map((b) => b.betragCent)).toEqual([480000]);
+  });
+
+  it('frühere Eigentumsanteile werden gespeichert, geladen und beim Entfernen der zweiten Person berücksichtigt', async () => {
+    const u = await bereit();
+    const halb = [{ person: 'A' as const, anteilProzent: 5000 }, { person: 'B' as const, anteilProzent: 5000 }];
+    const o = await speichereObjekt(u, { ...haus, eigentum: [{ person: 'A', anteilProzent: 10000 }], eigentumFrueher: [{ bisJahr: 2025, eigentum: halb }] }, paar, 2026);
+    const [geladen] = await ladeObjekte(u.db, true);
+    expect(geladen.id).toBe(o);
+    expect(geladen.eigentumFrueher).toEqual([{ bisJahr: 2025, eigentum: halb }]);
+    await expect(speichereHaushalt(u, { ...paar, veranlagung: 'einzel', personen: [paar.personen[0]] }, 2026)).rejects.toThrow(/Eigentümer/);
+  });
+
+  it('Verkauf: archiviertes Objekt mit Verkaufsdatum – Verkaufsjahr anteilig, spätere AfA in den Papierkorb', async () => {
+    const u = await bereit();
+    const o = await speichereObjekt(u, haus, paar, 2026, undefined);
+    await erzeugeAfa(u, 2026);
+    await erzeugeAfa(u, 2027);
+    await speichereObjekt(u, { ...haus, verkauftAm: '2026-03-31', archiviert: true }, paar, 2026, o);
+    await erzeugeAfa(u);
+    expect((await ladeBuchungen(u.db, 2026, 'vuv')).map((b) => b.betragCent)).toEqual([120000]); // 3/12 von 4.800 €
+    expect(await ladeBuchungen(u.db, 2027, 'vuv')).toEqual([]);
+    await expect(speichereObjekt(u, { ...haus, verkauftAm: '2010-01-01' }, paar, 2026, o)).rejects.toThrow(/vor dem Kaufdatum/);
   });
 
   it('automatisch erzeugte Einträge: Formular darf sie nicht ändern, Belege schon', async () => {
