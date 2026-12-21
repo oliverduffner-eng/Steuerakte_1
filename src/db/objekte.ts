@@ -21,6 +21,7 @@ interface ObjektZeile {
   anschaffungsnebenkosten_cent: number | null;
   gebaeudeanteil_prozent: number | null;
   gebaeudeanteil_quelle: Objekt['gebaeudeanteilQuelle'] | null;
+  verkauft_am: string | null;
   notiz: string;
   archiviert: number;
 }
@@ -35,12 +36,24 @@ export async function ladeObjekte(db: Db, mitArchiv = false): Promise<Objekt[]> 
       'SELECT objekt_id, person, anteil_prozent FROM objekt_eigentum ORDER BY person',
       [],
     );
+    const frueher = await db.getAllAsync<{ objekt_id: string; bis_jahr: number; person: PersonId; anteil_prozent: number }>(
+      'SELECT objekt_id, bis_jahr, person, anteil_prozent FROM objekt_eigentum_frueher ORDER BY bis_jahr, person',
+      [],
+    );
+    const zeitraeume = (objektId: string) => {
+      const eigene = frueher.filter((f) => f.objekt_id === objektId);
+      return [...new Set(eigene.map((f) => f.bis_jahr))].map((bisJahr) => ({
+        bisJahr,
+        eigentum: eigene.filter((f) => f.bis_jahr === bisJahr).map((f) => ({ person: f.person, anteilProzent: f.anteil_prozent })),
+      }));
+    };
     return zeilen.map(
       (z): Objekt => ({
         id: z.id,
         name: z.name,
         art: z.art,
         eigentum: eigentum.filter((e) => e.objekt_id === z.id).map((e) => ({ person: e.person, anteilProzent: e.anteil_prozent })),
+        eigentumFrueher: zeitraeume(z.id),
         vermieteterAnteilProzent: z.vermieteter_anteil_prozent,
         kaufdatum: z.kaufdatum ?? undefined,
         fertigstellungsjahr: z.fertigstellungsjahr ?? undefined,
@@ -48,6 +61,7 @@ export async function ladeObjekte(db: Db, mitArchiv = false): Promise<Objekt[]> 
         anschaffungsnebenkostenCent: z.anschaffungsnebenkosten_cent ?? undefined,
         gebaeudeanteilProzent: z.gebaeudeanteil_prozent ?? undefined,
         gebaeudeanteilQuelle: z.gebaeudeanteil_quelle ?? undefined,
+        verkauftAm: z.verkauft_am ?? undefined,
         notiz: z.notiz,
         archiviert: z.archiviert === 1,
       }),
@@ -82,6 +96,7 @@ export async function speichereObjekt(
       o.anschaffungsnebenkostenCent ?? null,
       o.gebaeudeanteilProzent ?? null,
       o.gebaeudeanteilQuelle ?? null,
+      o.verkauftAm ?? null,
       o.notiz.trim(),
       o.archiviert ? 1 : 0,
     ];
@@ -92,23 +107,35 @@ export async function speichereObjekt(
             db,
             `UPDATE objekt SET name = ?, art = ?, vermieteter_anteil_prozent = ?, kaufdatum = ?, fertigstellungsjahr = ?,
                kaufpreis_cent = ?, anschaffungsnebenkosten_cent = ?, gebaeudeanteil_prozent = ?, gebaeudeanteil_quelle = ?,
-               notiz = ?, archiviert = ?, geaendert_am = ? WHERE id = ?`,
+               verkauft_am = ?, notiz = ?, archiviert = ?, geaendert_am = ? WHERE id = ?`,
             [...werte, jetzt, id],
             1,
             'Das Objekt konnte nicht gespeichert werden. Wurde es inzwischen gelöscht?',
           );
           await db.runAsync('DELETE FROM objekt_eigentum WHERE objekt_id = ?', [id]);
+          await db.runAsync('DELETE FROM objekt_eigentum_frueher WHERE objekt_id = ?', [id]);
         } else {
           await schreibe(
             db,
             `INSERT INTO objekt (name, art, vermieteter_anteil_prozent, kaufdatum, fertigstellungsjahr, kaufpreis_cent,
-               anschaffungsnebenkosten_cent, gebaeudeanteil_prozent, gebaeudeanteil_quelle, notiz, archiviert,
+               anschaffungsnebenkosten_cent, gebaeudeanteil_prozent, gebaeudeanteil_quelle, verkauft_am, notiz, archiviert,
                erstellt_am, geaendert_am, id)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [...werte, jetzt, jetzt, objektId],
             1,
             'Das Objekt konnte nicht angelegt werden.',
           );
+        }
+        for (const z of o.eigentumFrueher ?? []) {
+          for (const e of z.eigentum) {
+            await schreibe(
+              db,
+              'INSERT INTO objekt_eigentum_frueher (objekt_id, bis_jahr, person, anteil_prozent) VALUES (?, ?, ?, ?)',
+              [objektId, z.bisJahr, e.person, e.anteilProzent],
+              1,
+              'Die früheren Eigentumsanteile konnten nicht gespeichert werden.',
+            );
+          }
         }
         for (const e of o.eigentum) {
           await schreibe(

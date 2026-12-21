@@ -2,7 +2,7 @@
 import { buchung } from '../../__tests__/hilfen';
 import type { Haushalt, Kapitalertrag, Kind, Lohnsteuerbescheinigung, PersonAngaben } from '../../typen';
 import { LEERE_ANGABEN } from '../../typen';
-import { behindertenPauschbetrag, berechneSteuer, einkommensteuerTarif, pflegePauschbetrag, vergleicheVeranlagung, zumutbareBelastung, type Steuerdaten } from '../steuer';
+import { altersvorsorgezulage2027, behindertenPauschbetrag, berechneSteuer, einkommensteuerTarif, pflegePauschbetrag, vergleicheVeranlagung, zumutbareBelastung, type Steuerdaten } from '../steuer';
 import { grundtarifEuro, tarifCent } from '../tarif';
 import { berechnungswerte, jahreswerte } from '../../jahreswerte';
 
@@ -62,7 +62,7 @@ describe('Beispiel 2: Paar mit Kind, Zusammenveranlagung (2026)', () => {
     const sa = r.stufen.find((s) => s.id === 'sonderausgaben')!;
     expect(sa.zeilen.find((z) => z.text === 'Kinderbetreuung')!.betragCent).toBe(euro(2400));
     const zve = r.stufen.find((s) => s.id === 'zve')!;
-    expect(zve.zeilen[0].text).toContain('Kinderfreibeträge 9.756,00 €, Kindergeld 3.108,00 €');
+    expect(zve.zeilen[0].text).toBe('Beispielkind: Freibeträge 9.756,00 €, Kindergeld 3.108,00 € → Kindergeld günstiger');
     expect(zve.zeilen[0].betragCent).toBe(0);
     expect(r.estCent).toBe(2 * grundtarifEuro(2026, Math.floor(r.zveCent / 100 / 2)) * 100);
   });
@@ -271,5 +271,56 @@ describe('Korrekturen nach Prüfung Runde 1', () => {
     expect(nurB.kistCent).toBe(ohne.kistCent);
     // A: 10.000 − 2.000 Sparer-PB = 8.000 €; Abgeltung 8.000 · 25 % / (1 + 0,25 · 0,09) = 1.955,99 €; KiSt 9 % = 176,03 €
     expect(nurA.kistCent - ohne.kistCent).toBe(17603);
+  });
+});
+
+describe('Altersvorsorgezulage ab 2027', () => {
+  const w = berechnungswerte(2027).altersvorsorgeZulage2027.wert!;
+  it('Grundzulage in zwei Stufen, höchstens 540 €', () => {
+    expect(altersvorsorgezulage2027(euro(360), 0, w)).toBe(euro(180));
+    expect(altersvorsorgezulage2027(euro(1000), 0, w)).toBe(euro(180 + 160));
+    expect(altersvorsorgezulage2027(euro(1800), 0, w)).toBe(euro(540));
+    expect(altersvorsorgezulage2027(euro(3000), 0, w)).toBe(euro(540));
+  });
+  it('Kinderzulage je Kind 100 % des Eigenbeitrags, höchstens 300 € je Kind', () => {
+    expect(altersvorsorgezulage2027(euro(1800), 2, w)).toBe(euro(540 + 600));
+    expect(altersvorsorgezulage2027(euro(200), 2, w)).toBe(euro(100 + 400)); // je Kind 100 % des Eigenbeitrags, höchstens 300 €
+    expect(altersvorsorgezulage2027(euro(400), 3, w)).toBe(euro(180 + 10 + 900));
+  });
+  it('Sonderausgaben 2027: Beitrag bis 1.800 € zuzüglich Zulage', () => {
+    const a27 = lstb('A', { 3: euro(80000), 4: euro(18000) }, 2027);
+    const d = daten({ lstb: [a27], buchungen: [buchung({ einkunftsart: 'privat', person: 'A', kategorie: 'altersvorsorgedepot', betragCent: euro(2000), datum: '2027-03-01', steuerjahr: 2027 })] });
+    const [r] = berechneSteuer(d, allein, 2027);
+    const sa = r.stufen.find((s) => s.id === 'sonderausgaben')!.zeilen.find((z) => /Riester/.test(z.text))?.betragCent;
+    expect(sa).toBe(euro(1800 + 540));
+  });
+});
+
+describe('Günstigerprüfung § 31 je Kind (R 31 Abs. 1 EStR)', () => {
+  it('ältestes Kind zuerst: es gibt ein Einkommen, bei dem nur für das ältere Kind der Freibetrag günstiger ist', () => {
+    const kind = (id: string, geb: string): Kind => ({ id, name: id, geburtsdatum: geb, zuordnung: 'gemeinsam', kindergeldMonate: { 2026: 12 } });
+    let gefunden = false;
+    for (let lohn = 60000; lohn <= 160000 && !gefunden; lohn += 250) {
+      const d = daten({ lstb: [lstb('A', { 3: euro(lohn), 4: euro(lohn * 0.25) })], kinder: [kind('Jüngeres', '2018-01-01'), kind('Älteres', '2012-01-01')] });
+      const [r] = berechneSteuer(d, paar, 2026);
+      const z = r.stufen.find((s) => s.id === 'zve')!.zeilen;
+      if (z[0].text.includes('Freibeträge günstiger') && z[1].text.includes('Kindergeld günstiger')) {
+        gefunden = true;
+        expect(z[0].text.startsWith('Älteres')).toBe(true);
+        expect(r.stufen.find((s) => s.id === 'festsetzung')!.zeilen.find((x) => x.text === 'Hinzurechnung Kindergeld')!.betragCent).toBe(euro(3108));
+        expect(z[0].betragCent).toBe(-euro(9756));
+        expect(z[1].betragCent).toBe(0);
+      }
+      // Reihenfolge immer: älteres Kind zuerst
+      expect(z[0].text.startsWith('Älteres')).toBe(true);
+    }
+    expect(gefunden).toBe(true);
+  });
+});
+
+describe('Hinweis Versorgungsbezüge', () => {
+  it('Zeile 8 > 0: Hinweis, dass der Versorgungsfreibetrag fehlt', () => {
+    const [r] = berechneSteuer(daten({ lstb: [lstb('A', { 3: euro(30000), 4: euro(3000), 8: euro(30000) })] }), allein, 2026);
+    expect(r.hinweise.some((h) => h.includes('Versorgungsfreibetrag'))).toBe(true);
   });
 });

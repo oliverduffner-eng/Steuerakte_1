@@ -7,6 +7,7 @@ import React, { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { formatDeutschesDatum, parseDeutschesDatum } from '../domain/datum';
 import { centZuEingabe, formatProzent, parseEuroEingabe, parseProzentEingabe, VOLLER_ANTEIL } from '../domain/geld';
+import { eigentumAbJahr } from '../domain/buchungen';
 import type { Eigentumsanteil, Objekt, PersonId } from '../domain/typen';
 import { objektHatFehler, pruefeObjekt, type ObjektFehler } from '../domain/vuv';
 import { erzeugeAfa } from '../db/anlagen';
@@ -25,6 +26,7 @@ interface Entwurf {
   anteile: Partial<Record<PersonId, string>>; // leer = kein Eigentum
   vermietet: string;
   kaufdatum: string;
+  verkauftAm: string;
   baujahr: string;
   kaufpreis: string;
   nebenkosten: string;
@@ -40,12 +42,15 @@ export default function ObjektSeite() {
   const navigation = useNavigation();
   const params = useLocalSearchParams<{ id?: string }>();
   const id = typeof params.id === 'string' ? params.id : undefined;
-  const { umgebung, haushalt, datenGeaendert } = useApp();
+  const { umgebung, haushalt, datenGeaendert, jahr } = useApp();
   const [e, setE] = useState<Entwurf | null>(null);
   const [fehler, setFehler] = useState<ObjektFehler & { formular?: string }>({});
   const [speichert, setSpeichert] = useState(false);
   const [kaufOffen, setKaufOffen] = useState(false);
   const [altesEigentum, setAltesEigentum] = useState<string>('');
+  // Gespeicherter Stand (für frühere Eigentumsanteile, die beim Speichern erhalten bleiben müssen)
+  const [altesObjekt, setAltesObjekt] = useState<Objekt | null>(null);
+  const [abJahrFrage, setAbJahrFrage] = useState<Omit<Objekt, 'id'> | null>(null);
 
   useEffect(() => {
     navigation.setOptions({ title: id ? 'Objekt bearbeiten' : 'Neues Objekt' });
@@ -57,7 +62,7 @@ export default function ObjektSeite() {
         if (!id) {
           const einzig = haushalt?.personen.length === 1;
           setE({
-            name: '', art: 'wohnung', anteile: einzig ? { A: '100' } : { A: '50', B: '50' }, vermietet: '100', kaufdatum: '', baujahr: '',
+            name: '', art: 'wohnung', anteile: einzig ? { A: '100' } : { A: '50', B: '50' }, vermietet: '100', kaufdatum: '', verkauftAm: '', baujahr: '',
             kaufpreis: '', nebenkosten: '', gebaeudeanteil: '', quelle: '', notiz: '', archiviert: false,
           });
           return;
@@ -65,6 +70,7 @@ export default function ObjektSeite() {
         const o = (await ladeObjekte(umgebung.db, true)).find((x) => x.id === id);
         if (!o) throw new Error('Das Objekt wurde nicht gefunden.');
         setAltesEigentum(JSON.stringify(o.eigentum));
+        setAltesObjekt(o);
         const anteile: Entwurf['anteile'] = {};
         for (const x of o.eigentum) anteile[x.person] = prozent(x.anteilProzent);
         setE({
@@ -73,6 +79,7 @@ export default function ObjektSeite() {
           anteile,
           vermietet: prozent(o.vermieteterAnteilProzent),
           kaufdatum: o.kaufdatum ? formatDeutschesDatum(o.kaufdatum) : '',
+          verkauftAm: o.verkauftAm ? formatDeutschesDatum(o.verkauftAm) : '',
           baujahr: o.fertigstellungsjahr ? String(o.fertigstellungsjahr) : '',
           kaufpreis: o.kaufpreisCent !== undefined ? centZuEingabe(o.kaufpreisCent) : '',
           nebenkosten: o.anschaffungsnebenkostenCent !== undefined ? centZuEingabe(o.anschaffungsnebenkostenCent) : '',
@@ -113,6 +120,8 @@ export default function ObjektSeite() {
     if (vermietet === null) lokal.vermieteterAnteil = 'Bitte einen Anteil zwischen 0,01 und 100 eingeben.';
     const kaufdatum = e.kaufdatum.trim() ? parseDeutschesDatum(e.kaufdatum) : undefined;
     if (kaufdatum === null) lokal.kauf = 'Kaufdatum bitte als TT.MM.JJJJ eingeben.';
+    const verkauftAm = e.verkauftAm.trim() ? parseDeutschesDatum(e.verkauftAm) : undefined;
+    if (verkauftAm === null) lokal.kauf = 'Verkaufsdatum bitte als TT.MM.JJJJ eingeben.';
     const baujahr = e.baujahr.trim() ? Number(e.baujahr.trim()) : undefined;
     if (baujahr !== undefined && !Number.isInteger(baujahr)) lokal.kauf = 'Baujahr bitte als Jahreszahl eingeben.';
     const kaufpreis = e.kaufpreis.trim() ? parseEuroEingabe(e.kaufpreis) : undefined;
@@ -135,6 +144,8 @@ export default function ObjektSeite() {
       anschaffungsnebenkostenCent: nebenkosten ?? undefined,
       gebaeudeanteilProzent: gebaeude ?? undefined,
       gebaeudeanteilQuelle: gebaeude ? e.quelle || 'kaufvertrag' : undefined,
+      verkauftAm: verkauftAm ?? undefined,
+      eigentumFrueher: altesObjekt?.eigentumFrueher ?? [],
       notiz: e.notiz,
       archiviert: e.archiviert,
     };
@@ -150,21 +161,24 @@ export default function ObjektSeite() {
     setFehler({});
     const o = objektAus();
     if (!o) return;
-    if (id && JSON.stringify(o.eigentum) !== altesEigentum) {
-      // Eigentum hat (noch) kein Gültigkeitsdatum: Die neue Verteilung gilt für alle Jahre (E-21).
-      const frage = 'Eigentumsanteile ändern?';
-      const text = 'Die neuen Anteile gelten für alle Jahre dieses Objekts, auch für frühere. Hat sich das Eigentum erst jetzt geändert (z. B. Schenkung), lege besser ein neues Objekt an und archiviere das alte.';
-      if (Platform.OS === 'web') {
-        if (globalThis.confirm?.(`${frage}\n${text}`)) speichernWirklich(o);
-        return;
-      }
-      Alert.alert(frage, text, [
-        { text: 'Abbrechen', style: 'cancel' },
-        { text: 'Für alle Jahre ändern', onPress: () => speichernWirklich(o) },
-      ]);
+    if (id && altesObjekt && JSON.stringify(o.eigentum) !== altesEigentum) {
+      // Anteile geändert: ab welchem Jahr? (E-32, Olis Entscheidung 21.12.2026)
+      setAbJahrFrage(o);
       return;
     }
     speichernWirklich(o);
+  };
+
+  const mitAbJahr = (abJahr: number | null) => {
+    setAbJahrFrage(null);
+    // aktuellen Formularstand nehmen, damit spätere Eingaben nicht verloren gehen
+    const o = objektAus();
+    if (!o || !altesObjekt) return;
+    if (JSON.stringify(o.eigentum) === altesEigentum) {
+      speichernWirklich(o); // Anteile inzwischen zurückgesetzt: frühere Zeiträume unverändert lassen
+      return;
+    }
+    speichernWirklich({ ...o, eigentumFrueher: eigentumAbJahr(altesObjekt, abJahr) });
   };
 
   const speichernWirklich = async (o: Omit<Objekt, 'id'>) => {
@@ -255,6 +269,13 @@ export default function ObjektSeite() {
               : 'Beträge erfasst du immer für das ganze Objekt. Die App verteilt das Ergebnis nach diesen Anteilen.'}
           </T>
           {fehler.eigentum ? <T art="klein" farbe={f.seal}>{fehler.eigentum}</T> : null}
+          {(altesObjekt?.eigentumFrueher ?? []).map((z, i, alle) => (
+            <T key={z.bisJahr} art="klein">
+              {i === 0 ? 'Frühere Anteile: ' : ''}bis {z.bisJahr}{' '}
+              {z.eigentum.map((x) => `${haushalt.personen.find((p) => p.id === x.person)?.name ?? x.person} ${formatProzent(x.anteilProzent)}`).join(', ')}
+              {i === alle.length - 1 ? `; die Anteile oben gelten ab ${z.bisJahr + 1}.` : ''}
+            </T>
+          ))}
         </Karte>
 
         <Feld
@@ -266,7 +287,7 @@ export default function ObjektSeite() {
           hinweis="100 %, wenn alles vermietet ist. Wohnst du selbst mit im Haus, z. B. nach Wohnfläche: 80 m² vermietet von 160 m² = 50 %. Wird bei neuen Ausgaben als Anteil vorgeschlagen."
         />
 
-        <Schalter titel="Kaufdaten erfassen (für die Abschreibung)" wert={kaufOffen} onChange={setKaufOffen} hinweis="Die AfA berechnet die App ab Phase 4 aus diesen Angaben." />
+        <Schalter titel="Kaufdaten erfassen (für die Abschreibung)" wert={kaufOffen} onChange={setKaufOffen} hinweis="Die App berechnet daraus die AfA (Abschreibung)." />
         {kaufOffen ? (
           <Karte>
             <Feld label="Kaufdatum (Übergang Nutzen und Lasten)" value={e.kaufdatum} onChangeText={(t) => setze({ kaufdatum: t })} placeholder="TT.MM.JJJJ" keyboardType="numbers-and-punctuation" />
@@ -289,6 +310,14 @@ export default function ObjektSeite() {
               Eine Aufteilung im Kaufvertrag gilt vorrangig, wenn sie nicht an den tatsächlichen Werten vorbeigeht (BFH vom
               16.09.2015, IX R 12/14). Sonst hilft die Arbeitshilfe des BMF zur Kaufpreisaufteilung.
             </T>
+            <Feld
+              label="Verkauft am (optional)"
+              value={e.verkauftAm}
+              onChangeText={(t) => setze({ verkauftAm: t })}
+              placeholder="TT.MM.JJJJ"
+              keyboardType="numbers-and-punctuation"
+              hinweis="Übergang von Nutzen und Lasten. Die AfA endet im Verkaufsmonat (anteilig), spätere AfA-Einträge wandern in den Papierkorb."
+            />
             {fehler.kauf ? <T art="klein" farbe={f.seal}>{fehler.kauf}</T> : null}
           </Karte>
         ) : fehler.kauf ? (
@@ -297,10 +326,22 @@ export default function ObjektSeite() {
 
         <Feld label="Notiz" value={e.notiz} onChangeText={(t) => setze({ notiz: t })} multiline maxLength={500} />
         {id ? (
-          <Schalter titel="Archiviert (z. B. verkauft)" wert={e.archiviert} onChange={(w) => setze({ archiviert: w })} hinweis="Archivierte Objekte erscheinen nur noch in Jahren mit Einträgen." />
+          <Schalter titel="Archiviert (z. B. verkauft)" wert={e.archiviert} onChange={(w) => setze({ archiviert: w })} hinweis="Archivierte Objekte erscheinen nur noch in Jahren mit Einträgen. Bei Verkauf bitte unter Kaufdaten das Verkaufsdatum eintragen (AfA bis zum Verkaufsmonat)." />
         ) : null}
 
-        <Knopf titel="Speichern" symbol="check" onPress={speichern} beschaeftigt={speichert} farbe={farbe} />
+        {abJahrFrage ? (
+          <Karte akzentFarbe={farbe}>
+            <T art="textFett" accessibilityRole="header">
+              Ab wann gelten die neuen Anteile?
+            </T>
+            <T art="klein">Zum Beispiel nach einer Schenkung oder Heirat. Die früheren Anteile bleiben für die Jahre davor erhalten. Später gespeicherte Anteilswechsel werden durch die neuen Anteile ersetzt.</T>
+            <Knopf titel={`Ab ${jahr}`} symbol="calendar" onPress={() => mitAbJahr(jahr)} farbe={farbe} />
+            <Knopf titel="Für alle Jahre (Tippfehler korrigiert)" art="sekundaer" onPress={() => mitAbJahr(null)} farbe={farbe} />
+            <Knopf titel="Abbrechen" art="leise" onPress={() => setAbJahrFrage(null)} />
+            <T art="klein">Ein anderes Jahr: abbrechen, im Reiter Vermietung oben das Jahr wählen und erneut speichern.</T>
+          </Karte>
+        ) : null}
+        <Knopf titel="Speichern" symbol="check" onPress={speichern} beschaeftigt={speichert} deaktiviert={!!abJahrFrage} farbe={farbe} />
         <Knopf titel="Abbrechen" art="leise" onPress={() => router.back()} deaktiviert={speichert} />
         {id ? <Knopf titel="Objekt löschen" art="sekundaer" farbe={f.seal} symbol="trash-2" onPress={loeschen} deaktiviert={speichert} /> : null}
       </ScrollView>

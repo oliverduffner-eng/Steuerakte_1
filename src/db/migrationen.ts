@@ -327,6 +327,21 @@ CREATE INDEX kapitalertrag_jahr ON kapitalertrag (jahr);
 CREATE INDEX lohnfall_jahr ON lohnfall (jahr);
 `,
   },
+  {
+    nummer: 6,
+    beschreibung: 'Objekte: Verkaufsdatum (Ende der AfA), frühere Eigentumsanteile je Zeitraum',
+    sql: `
+ALTER TABLE objekt ADD COLUMN verkauft_am TEXT;
+
+CREATE TABLE objekt_eigentum_frueher (
+  objekt_id TEXT NOT NULL REFERENCES objekt (id) ON DELETE CASCADE,
+  bis_jahr INTEGER NOT NULL,
+  person TEXT NOT NULL REFERENCES person (id),
+  anteil_prozent INTEGER NOT NULL CHECK (anteil_prozent BETWEEN 1 AND 10000),
+  PRIMARY KEY (objekt_id, bis_jahr, person)
+);
+`,
+  },
 ];
 
 export async function aktuelleVersion(db: Db): Promise<number> {

@@ -143,7 +143,8 @@ export async function erzeugeAfa(u: Umgebung, jahr?: number): Promise<{ geaender
       });
     }
     for (const o of objekte) {
-      if (o.archiviert) continue;
+      // Archivierte Objekte bekommen keine neue AfA, außer sie haben ein Verkaufsdatum (dann bis zum Verkauf, E-67)
+      if (o.archiviert && !o.verkauftAm) continue;
       const a = afaGebaeude(o, j);
       if (!a) ohneDaten.add(o.name);
       soll.push({

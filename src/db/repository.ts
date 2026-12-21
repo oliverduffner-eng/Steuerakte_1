@@ -113,7 +113,11 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
         );
       }
       const eigentum = await lese(
-        () => db.getFirstAsync<{ n: number }>("SELECT COUNT(*) AS n FROM objekt_eigentum WHERE person = 'B'", []),
+        () =>
+          db.getFirstAsync<{ n: number }>(
+            "SELECT (SELECT COUNT(*) FROM objekt_eigentum WHERE person = 'B') + (SELECT COUNT(*) FROM objekt_eigentum_frueher WHERE person = 'B') AS n",
+            [],
+          ),
         'Die Objekte konnten nicht geprüft werden.',
       );
       if ((eigentum?.n ?? 0) > 0) {
