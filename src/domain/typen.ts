@@ -106,13 +106,14 @@ export interface AppEinstellungen {
   zuletztGewaehlterAnteil: Record<string, number>;
   /** Erklärung mit Steuerberater: längere Abgabefrist (§ 149 Abs. 3 AO) */
   mitSteuerberater: boolean;
-  /** Zeitpunkt der letzten erstellten Datensicherung (ISO), null = noch nie */
+  /** Tag der letzten gespeicherten Datensicherung (YYYY-MM-DD), null = noch nie */
   letzteSicherung: string | null;
   /** App-Sperre mit Face ID, Touch ID oder Gerätecode */
   appSperre: boolean;
   erinnerungFristen: boolean;
   erinnerungVorauszahlungen: boolean;
   erinnerungBelege: 'aus' | 'woechentlich' | 'monatlich';
+  erinnerungSicherung: boolean;
 }
 
 export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
@@ -126,6 +127,7 @@ export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
   erinnerungFristen: false,
   erinnerungVorauszahlungen: false,
   erinnerungBelege: 'aus',
+  erinnerungSicherung: false,
 };
 
 export interface Eigentumsanteil {

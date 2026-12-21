@@ -54,9 +54,17 @@ export async function tabellenListe(db: Db): Promise<string[]> {
   return t.map((x) => x.name);
 }
 
-async function spalten(db: Db, tabelle: string): Promise<string[]> {
-  const s = await db.getAllAsync<{ name: string }>(`SELECT name FROM pragma_table_info(?)`, [tabelle]);
-  return s.map((x) => x.name);
+async function spalten(db: Db, tabelle: string): Promise<Map<string, string>> {
+  const s = await db.getAllAsync<{ name: string; type: string }>(`SELECT name, type FROM pragma_table_info(?)`, [tabelle]);
+  return new Map(s.map((x) => [x.name, x.type.toUpperCase()]));
+}
+
+/** Passt der Wert zum Spaltentyp? INTEGER-Spalten (Cent, Hundertstel-Prozent, Jahre) nur ganze Zahlen, TEXT nur Text. */
+function passtZuTyp(v: Parameter, typ: string): boolean {
+  if (v === null) return true;
+  if (typ.includes('INT')) return typeof v === 'number' && Number.isSafeInteger(v);
+  if (typ.includes('TEXT')) return typeof v === 'string';
+  return true;
 }
 
 const zitiert = (name: string) => `"${name.replace(/"/g, '""')}"`;
@@ -135,12 +143,12 @@ export async function entpackeSicherung(db: Db, zip: Uint8Array): Promise<{ sich
     if (!vorhanden.has(t.name)) throw new SpeicherFehler(`Die Sicherung enthält die unbekannte Tabelle „${t.name}“.`);
     if (gesehen.has(t.name)) throw new SpeicherFehler(`Die Sicherung enthält die Tabelle „${t.name}“ doppelt.`);
     gesehen.add(t.name);
-    const erlaubt = new Set(await spalten(db, t.name));
+    const erlaubt = await spalten(db, t.name);
     for (const z of t.zeilen) {
       if (!z || typeof z !== 'object' || Array.isArray(z)) throw new SpeicherFehler(`Die Sicherung ist beschädigt (Tabelle „${t.name}“).`);
       for (const [k, v] of Object.entries(z)) {
         if (!erlaubt.has(k)) throw new SpeicherFehler(`Die Sicherung enthält die unbekannte Spalte „${t.name}.${k}“.`);
-        if (!istWert(v)) throw new SpeicherFehler(`Die Sicherung enthält einen ungültigen Wert in „${t.name}.${k}“.`);
+        if (!istWert(v) || !passtZuTyp(v, erlaubt.get(k) ?? '')) throw new SpeicherFehler(`Die Sicherung enthält einen ungültigen Wert in „${t.name}.${k}“.`);
       }
     }
   }

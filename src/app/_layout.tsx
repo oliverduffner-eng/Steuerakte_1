@@ -95,6 +95,7 @@ export default function RootLayout() {
               <Stack.Screen name="angaben" options={{ title: 'Persönliche Angaben' }} />
               <Stack.Screen name="lohnfaelle" options={{ title: 'Besondere Lohnfälle' }} />
               <Stack.Screen name="steuer" options={{ title: 'Steuerberechnung' }} />
+              <Stack.Screen name="gesperrt" options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false, animation: 'none' }} />
             </Stack>
           </AppSperre>
         </AppZustandProvider>

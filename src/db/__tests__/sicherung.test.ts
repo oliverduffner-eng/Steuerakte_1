@@ -72,7 +72,6 @@ describe('Datensicherung', () => {
     const quelle = await mitDaten();
     const s = await leseSicherung(quelle.db, 'x');
     const kaputt = JSON.parse(JSON.stringify(s));
-    kaputt.tabellen.find((t: { name: string }) => t.name === 'buchung').zeilen[0].betrag_cent = 'kein Betrag';
     kaputt.tabellen.find((t: { name: string }) => t.name === 'buchung').zeilen[0].person = 'X'; // verletzt CHECK
     const ziel = await mitDaten();
     await legeBuchungAn(ziel, e({ betragCent: 777, beschreibung: 'Beispiel nur im Ziel' }), paar);
@@ -120,6 +119,12 @@ describe('Datensicherung', () => {
     await expect(entpackeSicherung(u.db, zipMit({ ...s, tabellen: [...s.tabellen, { name: 'gibtsnicht', zeilen: [] }] }))).rejects.toThrow(/unbekannte Tabelle/);
     await expect(entpackeSicherung(u.db, zipMit(s, { 'belege/../../x.jpg': strToU8('x') }))).rejects.toThrow(/unzulässige Datei/);
     await expect(entpackeSicherung(u.db, zipMit({ ...s, tabellen: s.tabellen.filter((t) => t.name !== 'haushalt') }))).rejects.toThrow(/keinen Haushalt/);
+    // falsche Typen: Text oder Kommazahl in einer Cent-Spalte, Zahl in einer Text-Spalte
+    for (const [spalte, wert] of [['betrag_cent', 'kein Betrag'], ['betrag_cent', 12.5], ['beschreibung', 42]] as const) {
+      const falsch = JSON.parse(JSON.stringify(s));
+      falsch.tabellen.find((t: { name: string }) => t.name === 'buchung').zeilen[0][spalte] = wert;
+      await expect(entpackeSicherung(u.db, zipMit(falsch))).rejects.toThrow(`ungültigen Wert in „buchung.${spalte}“`);
+    }
   });
 
   it('fehlende Belegdateien werden gemeldet; Dateien, die schon auf dem Gerät liegen, zählen nicht als fehlend', async () => {

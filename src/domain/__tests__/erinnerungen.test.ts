@@ -8,7 +8,7 @@ describe('Erinnerungen planen', () => {
   });
 
   it('Abgabefrist 2026 (31.07.2027, Samstag → Montag 02.08.2027): 4 Wochen und 1 Woche vorher', () => {
-    const l = planeErinnerungen('2026-12-21', 'BY', { ...aus, fristen: true });
+    const l = planeErinnerungen('2026-12-21', 'BY', { ...aus, fristen: true }).filter((e) => e.id.startsWith('abgabe'));
     expect(l.map((e) => [e.id, e.datum, e.uhrzeit])).toEqual([
       ['abgabe-2026-28', '2027-07-05', '09:00'],
       ['abgabe-2026-7', '2027-07-26', '09:00'],
@@ -18,14 +18,14 @@ describe('Erinnerungen planen', () => {
   });
 
   it('mit Steuerberater: Frist 2025 endet 28.02.2027 (Sonntag → 01.03.2027); 2026 (29.02.2028) liegt zu weit voraus', () => {
-    const l = planeErinnerungen('2026-12-21', 'BY', { ...aus, fristen: true, mitBerater: true });
+    const l = planeErinnerungen('2026-12-21', 'BY', { ...aus, fristen: true, mitBerater: true }).filter((e) => e.id.startsWith('abgabe'));
     expect(l.map((e) => [e.id, e.datum])).toEqual([['abgabe-2025-28', '2027-02-01'], ['abgabe-2025-7', '2027-02-22']]);
     expect(l[0].text).toContain('01.03.2027');
   });
 
-  it('Vorauszahlungen: 3 Tage vor dem 10.03./10.06./10.09./10.12. (verschoben auf Werktag)', () => {
+  it('Vorauszahlungen: eine Woche vor dem 10.03./10.06./10.09./10.12. (SPEC §11)', () => {
     const l = planeErinnerungen('2026-12-21', 'BY', { ...aus, vorauszahlungen: true });
-    expect(l.map((e) => e.datum)).toEqual(['2027-03-07', '2027-06-07', '2027-09-07', '2027-12-07']);
+    expect(l.map((e) => e.datum)).toEqual(['2027-03-03', '2027-06-03', '2027-09-03', '2027-12-03']);
     expect(l[0].text).toContain('10.03.2027');
   });
 
@@ -40,8 +40,20 @@ describe('Erinnerungen planen', () => {
   });
 
   it('nie für heute oder die Vergangenheit', () => {
-    const l = planeErinnerungen('2027-07-05', 'BY', { ...aus, fristen: true });
+    const l = planeErinnerungen('2027-07-05', 'BY', { ...aus, fristen: true }).filter((e) => e.id.startsWith('abgabe'));
     // 2026: 4-Wochen-Termin ist heute → entfällt; 2027 (Frist 31.07.2028) liegt im Planungszeitraum
     expect(l.map((e) => e.id)).toEqual(['abgabe-2026-7', 'abgabe-2027-28', 'abgabe-2027-7']);
+  });
+
+  it('freiwillige Erklärung 2022 endet 31.12.2026 → vorbei; 2023 (31.12.2027) 8 Wochen vorher; Jahresende 01.12.2027', () => {
+    const l = planeErinnerungen('2026-12-21', 'BY', { ...aus, fristen: true }).filter((e) => !e.id.startsWith('abgabe'));
+    expect(l.map((e) => [e.id, e.datum])).toEqual([['jahresende-2027', '2027-12-01'], ['freiwillig-2023', '2027-11-05']].sort((a, b) => (a[1] < b[1] ? -1 : 1)));
+  });
+
+  it('Datensicherung: 30 Tage nach der letzten, überfällig oder nie → morgen', () => {
+    const s = (letzte: string | null) => planeErinnerungen('2026-12-21', 'BY', { ...aus, sicherung: true, letzteSicherung: letzte }).map((e) => e.datum);
+    expect(s('2026-12-10')).toEqual(['2027-01-09']);
+    expect(s('2026-10-01')).toEqual(['2026-12-22']);
+    expect(s(null)).toEqual(['2026-12-22']);
   });
 });

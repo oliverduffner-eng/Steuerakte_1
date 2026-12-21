@@ -3,9 +3,9 @@
  */
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
-import { formatDeutschesDatum } from '../domain/datum';
+import { formatDeutschesDatum, heuteIso } from '../domain/datum';
 import { haushaltHatFehler, pruefeHaushalt, type HaushaltFehler } from '../domain/haushalt';
 import type { AppEinstellungen, Einkunftsart } from '../domain/typen';
 import { speichereEinstellung, speichereHaushalt } from '../db/repository';
@@ -15,7 +15,7 @@ import { authentifizieren, geraeteSperreVorhanden } from '../ui/AppSperre';
 import { erlaubnisAnfragen } from '../ui/erinnerungen';
 import { Karte, KeineBeratung, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { ModulAuswahl } from '../ui/ModulAuswahl';
-import { sicherungEinspielen, sicherungErstellenUndTeilen, sicherungWaehlen, type GewaehlteSicherung } from '../ui/sicherungDateien';
+import { dateiTeilen, neuesteAutomatischeSicherung, sicherungEinspielen, sicherungErstellenUndTeilen, sicherungWaehlen, type GewaehlteSicherung } from '../ui/sicherungDateien';
 import { useFarben } from '../ui/theme';
 
 export default function Einstellungen() {
@@ -63,6 +63,17 @@ export default function Einstellungen() {
     }
   };
 
+  // Nach dem Wiederherstellen (oder anderem Neuladen) die Formulare auf den neuen Stand setzen,
+  // damit „Speichern“ nicht den alten Haushalt zurückschreibt.
+  useEffect(() => {
+    setEntwurf(entwurfAus(haushalt));
+    setFehler({});
+  }, [haushalt]);
+  useEffect(() => {
+    setModule(einstellungen.aktiveModule);
+  }, [einstellungen.aktiveModule]);
+  const [autoSicherung, setAutoSicherung] = useState(() => neuesteAutomatischeSicherung());
+
   const sperreUmschalten = async (an: boolean) => {
     setMeldung(null);
     if (Platform.OS === 'web') {
@@ -87,7 +98,7 @@ export default function Einstellungen() {
     }
   };
 
-  const erinnerungAendern = async <K extends 'erinnerungFristen' | 'erinnerungVorauszahlungen' | 'erinnerungBelege'>(schluessel: K, wert: AppEinstellungen[K]) => {
+  const erinnerungAendern = async <K extends 'erinnerungFristen' | 'erinnerungVorauszahlungen' | 'erinnerungBelege' | 'erinnerungSicherung'>(schluessel: K, wert: AppEinstellungen[K]) => {
     setMeldung(null);
     try {
       const einschalten = wert === true || (schluessel === 'erinnerungBelege' && wert !== 'aus');
@@ -107,13 +118,27 @@ export default function Einstellungen() {
     setSpeichert('sicherung');
     try {
       const { fehlend, datei } = await sicherungErstellenUndTeilen(umgebung);
-      await speichereEinstellung(umgebung.db, 'letzteSicherung', umgebung.jetzt());
-      await neuLaden();
-      setMeldung(
-        fehlend.length
-          ? { text: `Sicherung ${datei} erstellt. Achtung: ${fehlend.length} Belegdatei(en) fehlen auf dem Gerät und sind nicht enthalten.`, art: 'fehler' }
-          : { text: `Sicherung ${datei} erstellt. Bewahre sie außerhalb des Geräts auf (z. B. iCloud Drive oder USB-Stick).`, art: 'info' },
-      );
+      const warnung = fehlend.length ? ` Achtung: ${fehlend.length} Belegdatei(en) fehlen auf dem Gerät und sind nicht enthalten.` : '';
+      // Das Teilen-Menü meldet nicht, ob gespeichert wurde: deshalb nachfragen, statt ein falsches Datum zu merken.
+      const gespeichert = async () => {
+        try {
+          await speichereEinstellung(umgebung.db, 'letzteSicherung', heuteIso());
+          await neuLaden();
+          setMeldung({ text: `Sicherung ${datei} gespeichert.${warnung}`, art: warnung ? 'fehler' : 'info' });
+        } catch (e) {
+          setMeldung({ text: e instanceof Error ? e.message : String(e), art: 'fehler' });
+        }
+      };
+      const nicht = () => setMeldung({ text: `Die Sicherung wurde nicht gespeichert. Tippe erneut auf „Sicherung erstellen“ und wähle z. B. „In Dateien sichern“.${warnung}`, art: 'fehler' });
+      if (Platform.OS === 'web') {
+        if (globalThis.confirm?.('Hast du die Sicherung gespeichert?')) await gespeichert();
+        else nicht();
+      } else {
+        Alert.alert('Sicherung gespeichert?', 'Hast du die Datei z. B. in „Dateien“, iCloud Drive oder auf einem USB-Stick gespeichert?', [
+          { text: 'Nein', style: 'cancel', onPress: nicht },
+          { text: 'Ja, gespeichert', onPress: () => void gespeichert() },
+        ]);
+      }
     } catch (e) {
       setMeldung({ text: `Sicherung fehlgeschlagen: ${e instanceof Error ? e.message : String(e)}`, art: 'fehler' });
     } finally {
@@ -125,9 +150,14 @@ export default function Einstellungen() {
     setSpeichert('wiederherstellen');
     try {
       const { automatischeSicherung } = await sicherungEinspielen(umgebung, g);
+      setAutoSicherung(neuesteAutomatischeSicherung());
+      setMeldung({ text: `Sicherung eingespielt. Der vorherige Stand liegt zur Sicherheit als ${automatischeSicherung} in der App (unten „Vorherigen Stand teilen“).`, art: 'info' });
       datenGeaendert();
-      await neuLaden();
-      setMeldung({ text: `Sicherung eingespielt. Der vorherige Stand liegt zur Sicherheit als ${automatischeSicherung} im App-Speicher.`, art: 'info' });
+      try {
+        await neuLaden();
+      } catch (e) {
+        setMeldung({ text: `Sicherung eingespielt, aber die Anzeige konnte nicht neu geladen werden. Bitte die App neu starten. (${e instanceof Error ? e.message : String(e)})`, art: 'fehler' });
+      }
     } catch (e) {
       setMeldung({ text: e instanceof Error ? e.message : String(e), art: 'fehler' });
     } finally {
@@ -206,6 +236,17 @@ export default function Einstellungen() {
             deaktiviert={speichert !== null && speichert !== 'wiederherstellen'}
             hinweis="Ersetzt alle Daten in der App durch die gewählte Sicherung. Der jetzige Stand wird vorher automatisch gesichert."
           />
+          {autoSicherung ? (
+            <Knopf
+              titel="Vorherigen Stand teilen"
+              art="leise"
+              symbol="share"
+              onPress={() => {
+                dateiTeilen(autoSicherung).catch((e) => setMeldung({ text: e instanceof Error ? e.message : String(e), art: 'fehler' }));
+              }}
+              hinweis={`Automatische Sicherung vor der letzten Wiederherstellung (${autoSicherung.name}), ohne Belegdateien. Zum Zurückholen speichern und dann wiederherstellen.`}
+            />
+          ) : null}
         </Karte>
 
         <Karte>
@@ -216,7 +257,7 @@ export default function Einstellungen() {
             titel="Mit Face ID, Touch ID oder Gerätecode sperren"
             wert={einstellungen.appSperre}
             onChange={(w) => void sperreUmschalten(w)}
-            hinweis="Die Akte ist beim Start und nach jedem Wechsel in eine andere App gesperrt. In Expo Go fragt das iPhone eventuell nur nach dem Gerätecode."
+            hinweis="Die Akte ist beim Start und nach jedem Wechsel in eine andere App gesperrt. In Expo Go fragt das Gerät eventuell nur nach dem Gerätecode statt nach Face ID."
           />
         </Karte>
 
@@ -224,9 +265,10 @@ export default function Einstellungen() {
           <T art="ueberschrift" accessibilityRole="header">
             Erinnerungen
           </T>
-          <T art="klein">Als Mitteilung auf diesem Gerät, ohne Server. Abgabefrist 4 Wochen und 1 Woche vorher, Vorauszahlungen 3 Tage vorher.</T>
-          <Schalter titel="Abgabefrist der Steuererklärung" wert={einstellungen.erinnerungFristen} onChange={(w) => void erinnerungAendern('erinnerungFristen', w)} />
+          <T art="klein">Als Mitteilung auf diesem Gerät, ohne Server. Abgabefrist 4 Wochen und 1 Woche vorher, Vorauszahlungen 1 Woche vorher, dazu Jahresende (01.12.) und Ablauf der freiwilligen Erklärung.</T>
+          <Schalter titel="Fristen (Abgabe, freiwillige Erklärung, Jahresende)" wert={einstellungen.erinnerungFristen} onChange={(w) => void erinnerungAendern('erinnerungFristen', w)} />
           <Schalter titel="Vorauszahlungstermine (10.03., 10.06., 10.09., 10.12.)" wert={einstellungen.erinnerungVorauszahlungen} onChange={(w) => void erinnerungAendern('erinnerungVorauszahlungen', w)} />
+          <Schalter titel="Datensicherung, wenn älter als 30 Tage" wert={einstellungen.erinnerungSicherung} onChange={(w) => void erinnerungAendern('erinnerungSicherung', w)} />
           <Segment
             label="Belege erfassen"
             optionen={[

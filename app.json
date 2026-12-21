@@ -53,12 +53,7 @@
           "faceIDPermission": "Die Steuerakte nutzt Face ID, damit nur du deine Akte öffnen kannst."
         }
       ],
-      [
-        "expo-notifications",
-        {
-          "defaultChannel": "erinnerungen"
-        }
-      ]
+      "expo-notifications"
     ],
     "scheme": "steuerakte"
   }

@@ -29,7 +29,7 @@ export async function erlaubnisAnfragen(): Promise<boolean> {
 
 /**
  * Plant die Erinnerungen neu. Ohne Erlaubnis wird nichts geplant und false zurückgegeben
- * (die Einstellungen zeigen dann einen Hinweis); es wird hier nicht erneut gefragt.
+ * (der ErinnerungenPlaner zeigt dann eine Meldung); es wird hier nicht erneut gefragt.
  */
 export async function erinnerungenEinplanen(liste: readonly Erinnerung[]): Promise<boolean> {
   if (Platform.OS === 'web') return false;

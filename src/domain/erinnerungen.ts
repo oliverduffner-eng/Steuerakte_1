@@ -3,10 +3,12 @@
  * Welche Erinnerung kommt wann? Das Einplanen auf dem Gerät übernimmt src/ui/erinnerungen.ts.
  * Geplant werden feste Termine (keine Wiederholungs-Trigger), höchstens MAX_ERINNERUNGEN,
  * weil iOS nur 64 ausstehende Benachrichtigungen zulässt. Bei jedem App-Start wird neu geplant.
- * TODO Oli prüfen: Vorlaufzeiten (Abgabefrist 4 Wochen und 1 Woche vorher, Vorauszahlung 3 Tage vorher)
- * und Uhrzeiten (Fristen 9 Uhr, Belege 18 Uhr).
+ * SPEC §11: Vorauszahlung eine Woche vorher, Jahresend-Hinweis im Dezember, Ablauf der freiwilligen
+ * Erklärung, Datensicherung älter als 30 Tage.
+ * TODO Oli prüfen: Vorlauf Abgabefrist (4 Wochen und 1 Woche), freiwillige Erklärung (8 Wochen vorher),
+ * Jahresend-Hinweis am 01.12., Uhrzeiten (Fristen 9 Uhr, sonst 18 Uhr).
  */
-import { abgabefrist, abgabefristBerater, vorauszahlungstermine } from './fristen';
+import { abgabefrist, abgabefristBerater, freiwilligFrist, vorauszahlungstermine } from './fristen';
 import type { Bundesland } from './typen';
 
 export type BelegRhythmus = 'aus' | 'woechentlich' | 'monatlich';
@@ -16,6 +18,10 @@ export interface ErinnerungsOptionen {
   vorauszahlungen: boolean;
   belege: BelegRhythmus;
   mitBerater: boolean;
+  /** Tag der letzten Datensicherung (YYYY-MM-DD) oder null; erinnert, wenn älter als 30 Tage */
+  letzteSicherung?: string | null;
+  /** Erinnerung an die Datensicherung (SPEC 9.5) */
+  sicherung?: boolean;
 }
 
 export interface Erinnerung {
@@ -30,7 +36,9 @@ export interface Erinnerung {
 
 export const MAX_ERINNERUNGEN = 50;
 const ABGABE_VORLAUF = [28, 7];
-const VZ_VORLAUF = 3;
+const VZ_VORLAUF = 7;
+const FREIWILLIG_VORLAUF = 56;
+const SICHERUNG_TAGE = 30;
 
 function plusTage(iso: string, tage: number): string {
   const [j, m, d] = iso.split('-').map(Number);
@@ -68,6 +76,38 @@ export function planeErinnerungen(heute: string, land: Bundesland, o: Erinnerung
         });
       }
     }
+  }
+  if (o.fristen) {
+    // Freiwillige Erklärung: endet am 31.12. des vierten Folgejahres
+    for (const j of [jahr - 4, jahr - 3]) {
+      const f = freiwilligFrist(j, land);
+      liste.push({
+        id: `freiwillig-${j}`,
+        datum: plusTage(f.datum, -FREIWILLIG_VORLAUF),
+        uhrzeit: '09:00',
+        titel: `Freiwillige Erklärung ${j}: letzte Chance`,
+        text: `Eine freiwillige Steuererklärung für ${j} ist nur noch bis ${deutsch(f.datum)} möglich. Falls schon abgegeben: ignorieren.`,
+      });
+    }
+    for (const j of [jahr, jahr + 1]) {
+      liste.push({
+        id: `jahresende-${j}`,
+        datum: `${j}-12-01`,
+        uhrzeit: '18:00',
+        titel: `Jahresende ${j}`,
+        text: 'Was noch in dieses Jahr gehört (z. B. Arbeitsmittel, Spenden, Handwerkerrechnungen), muss bis 31.12. bezahlt sein.',
+      });
+    }
+  }
+  if (o.sicherung) {
+    const faellig = o.letzteSicherung ? plusTage(o.letzteSicherung, SICHERUNG_TAGE) : morgen;
+    liste.push({
+      id: 'sicherung',
+      datum: faellig < morgen ? morgen : faellig,
+      uhrzeit: '18:00',
+      titel: 'Datensicherung',
+      text: o.letzteSicherung ? 'Deine letzte Sicherung ist älter als 30 Tage. Einstellungen → Sicherung erstellen.' : 'Du hast noch keine Datensicherung. Einstellungen → Sicherung erstellen.',
+    });
   }
   if (o.vorauszahlungen) {
     for (const j of [jahr, jahr + 1]) {

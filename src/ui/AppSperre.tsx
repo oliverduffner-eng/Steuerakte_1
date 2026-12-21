@@ -1,14 +1,14 @@
 /**
  * App-Sperre (SPEC Funktion I): Ist sie eingeschaltet, ist die Akte beim Start und nach jeder
  * Rückkehr aus dem Hintergrund gesperrt, bis Face ID, Touch ID oder der Gerätecode bestätigt.
- * Die Sperre liegt als Vollbild-Modal über allem (auch über offenen Formularen); diese bleiben
- * darunter erhalten, es geht nichts verloren.
+ * Der Sperrbildschirm ist eine eigene Seite (/gesperrt) als Vollbild-Modal. So liegt er auch über
+ * einem offenen Eintrag-Formular (selbst ein natives Modal); das Formular bleibt darunter erhalten.
  */
 import * as LocalAuthentication from 'expo-local-authentication';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, Platform, View } from 'react-native';
+import { router, useRootNavigationState } from 'expo-router';
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, Platform, View } from 'react-native';
 import { useApp } from './AppZustand';
-import { Knopf, Meldung, T } from './komponenten';
 import { useFarben } from './theme';
 
 /** Prüft, ob das Gerät eine Sperre (biometrisch oder Code) eingerichtet hat. */
@@ -25,71 +25,52 @@ export async function authentifizieren(grund: string): Promise<{ ok: boolean; fe
   return { ok: false, fehler: `Entsperren nicht möglich (${r.error}).` };
 }
 
+/** Ist der Sperrbildschirm gerade offen? (eine Sperre zur Zeit) */
+let sperreOffen = false;
+export function sperreGeschlossen() {
+  sperreOffen = false;
+}
+
+function zeigeSperre() {
+  if (sperreOffen) return;
+  sperreOffen = true;
+  router.push('/gesperrt');
+}
+
 export function AppSperre({ children }: { children: React.ReactNode }) {
   const f = useFarben();
   const { einstellungen } = useApp();
   const aktiv = einstellungen.appSperre && Platform.OS !== 'web';
-  const [gesperrt, setGesperrt] = useState(aktiv);
-  const [meldung, setMeldung] = useState<string | null>(null);
-  const laeuft = useRef(false);
+  const bereit = !!useRootNavigationState()?.key;
+  // Beim Start den Inhalt verdecken, bis der Sperrbildschirm liegt (kein kurzes Aufblitzen der Daten).
+  const [verdeckt, setVerdeckt] = useState(aktiv);
+  const startErledigt = useRef(false);
 
-  // Sperre ausgeschaltet → sofort frei
   useEffect(() => {
-    if (!aktiv) setGesperrt(false);
-  }, [aktiv]);
+    if (!bereit || startErledigt.current) return;
+    startErledigt.current = true;
+    if (!aktiv) {
+      setVerdeckt(false);
+      return;
+    }
+    zeigeSperre();
+    // Verdeckung erst entfernen, wenn der Sperrbildschirm sicher liegt
+    setTimeout(() => setVerdeckt(false), 400);
+  }, [bereit, aktiv]);
 
   // Nur „background“ sperrt; die Face-ID-Abfrage selbst macht die App kurz „inactive“.
   useEffect(() => {
+    if (!aktiv) return;
     const abo = AppState.addEventListener('change', (z) => {
-      if (z === 'background' && aktiv) setGesperrt(true);
+      if (z === 'background') zeigeSperre();
     });
     return () => abo.remove();
   }, [aktiv]);
-
-  const entsperren = useCallback(async () => {
-    if (laeuft.current) return;
-    laeuft.current = true;
-    setMeldung(null);
-    try {
-      if (!(await geraeteSperreVorhanden())) {
-        // Ohne Gerätesperre kann niemand bestätigen; nicht aussperren (sonst wären die Daten unerreichbar).
-        setGesperrt(false);
-        setMeldung(null);
-        return;
-      }
-      const r = await authentifizieren('Steuerakte entsperren');
-      if (r.ok) setGesperrt(false);
-      else if (r.fehler) setMeldung(r.fehler);
-    } catch (e) {
-      setMeldung(`Entsperren nicht möglich: ${e instanceof Error ? e.message : String(e)}`);
-    } finally {
-      laeuft.current = false;
-    }
-  }, []);
-
-  // Beim Sperren und bei jeder Rückkehr in den Vordergrund automatisch fragen
-  useEffect(() => {
-    if (!gesperrt) return;
-    if (AppState.currentState === 'active') void entsperren();
-    const abo = AppState.addEventListener('change', (z) => {
-      if (z === 'active') void entsperren();
-    });
-    return () => abo.remove();
-  }, [gesperrt, entsperren]);
 
   return (
     <>
       {children}
-      <Modal visible={gesperrt} animationType="none" presentationStyle="fullScreen" onRequestClose={() => undefined}>
-        <View style={{ flex: 1, backgroundColor: f.paper, padding: 24, justifyContent: 'center', gap: 16 }}>
-          <T art="titel" accessibilityRole="header">
-            Steuerakte gesperrt
-          </T>
-          <T>Zum Öffnen mit Face ID, Touch ID oder dem Gerätecode bestätigen.</T>
-          {meldung ? <Meldung text={meldung} /> : null}
-          <Knopf titel="Entsperren" symbol="unlock" onPress={() => void entsperren()} />
-        </View>
-      </Modal>
+      {verdeckt ? <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: f.paper }} accessibilityElementsHidden /> : null}
     </>
   );
 }
