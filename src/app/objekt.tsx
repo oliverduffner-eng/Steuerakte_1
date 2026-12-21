@@ -178,8 +178,16 @@ export default function ObjektSeite() {
     }
     try {
       // Bereits erzeugte AfA-Jahre an geänderte Kaufdaten anpassen (E-49)
-      await erzeugeAfa(umgebung);
+      const r = await erzeugeAfa(umgebung);
       datenGeaendert();
+      if (r.geaendert > 0) {
+        Alert.alert(
+          'AfA angepasst',
+          r.ohneDaten.includes(o.name)
+            ? `Für die Gebäude-AfA fehlen Kaufdaten. ${r.geaendert} AfA-Einträge wurden angepasst bzw. in den Papierkorb gelegt. Mit vollständigen Kaufdaten entstehen sie über „AfA erzeugen“ wieder.`
+            : `${r.geaendert} AfA-Einträge wurden an die neuen Daten angepasst.`,
+        );
+      }
     } catch (err) {
       // Das Objekt ist gespeichert; nur die AfA-Anpassung fehlt. Nicht erneut speichern lassen (sonst doppelt).
       Alert.alert('AfA nicht angepasst', `Das Objekt ist gespeichert, aber die AfA-Einträge konnten nicht angepasst werden: ${fehlerText(err)} Bitte im Rechner auf „AfA erzeugen“ tippen.`);

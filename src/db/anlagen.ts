@@ -165,8 +165,8 @@ export async function erzeugeAfa(u: Umgebung, jahr?: number): Promise<{ geaender
         for (const s of soll) {
           const feld = s.schluessel.wirtschaftsgutId ? 'wirtschaftsgut_id' : 'objekt_id';
           const wert = s.schluessel.wirtschaftsgutId ?? s.schluessel.objektId!;
-          const vorhanden = await u.db.getAllAsync<{ id: string; betrag_cent: number; anteil_prozent: number; person: string; beschreibung: string }>(
-            `SELECT id, betrag_cent, anteil_prozent, person, beschreibung FROM buchung WHERE rechner = ? AND ${feld} = ? AND steuerjahr = ? AND geloescht_am IS NULL`,
+          const vorhanden = await u.db.getAllAsync<{ id: string; betrag_cent: number; anteil_prozent: number; person: string; beschreibung: string; einkunftsart: string }>(
+            `SELECT id, betrag_cent, anteil_prozent, person, beschreibung, einkunftsart FROM buchung WHERE rechner = ? AND ${feld} = ? AND steuerjahr = ? AND geloescht_am IS NULL`,
             [s.rechner, wert, s.jahr],
           );
           const jetzt = u.jetzt();
@@ -180,7 +180,7 @@ export async function erzeugeAfa(u: Umgebung, jahr?: number): Promise<{ geaender
           }
           if (vorhanden.length) {
             const v = vorhanden[0];
-            if (v.betrag_cent !== e.betragCent || v.anteil_prozent !== e.anteilProzent || v.person !== e.person || v.beschreibung !== e.beschreibung) {
+            if (v.betrag_cent !== e.betragCent || v.anteil_prozent !== e.anteilProzent || v.person !== e.person || v.beschreibung !== e.beschreibung || v.einkunftsart !== e.einkunftsart) {
               await schreibe(
                 u.db,
                 'UPDATE buchung SET betrag_cent = ?, anteil_prozent = ?, person = ?, beschreibung = ?, einkunftsart = ?, datum = ?, geaendert_am = ? WHERE id = ?',

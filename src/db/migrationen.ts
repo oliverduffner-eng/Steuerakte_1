@@ -252,7 +252,8 @@ CREATE TABLE wirtschaftsgut (
 CREATE INDEX buchung_rechner ON buchung (rechner, steuerjahr);
 CREATE INDEX buchung_wirtschaftsgut ON buchung (wirtschaftsgut_id);
 -- Je Rechner, Person, Objekt/Wirtschaftsgut und Jahr höchstens ein aktiver automatischer Eintrag
-CREATE UNIQUE INDEX buchung_rechner_eindeutig ON buchung (rechner, person, IFNULL(objekt_id, ''), IFNULL(wirtschaftsgut_id, ''), steuerjahr)
+-- Schlüssel: Objekt (Gebäude-AfA), Wirtschaftsgut (AfA) bzw. Person (Wochenmuster)
+CREATE UNIQUE INDEX buchung_rechner_eindeutig ON buchung (rechner, IFNULL(objekt_id, IFNULL(wirtschaftsgut_id, person)), steuerjahr)
   WHERE rechner IS NOT NULL AND geloescht_am IS NULL;
 `,
   },

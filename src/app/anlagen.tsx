@@ -91,6 +91,13 @@ export default function AnlagenSeite() {
       });
       setEntwurf(null);
       await laden();
+      datenGeaendert();
+    } catch (e) {
+      setMeldung({ text: fehlerText(e), art: 'fehler' });
+      setLaeuft(false);
+      return;
+    }
+    try {
       // Bereits erzeugte AfA-Jahre sofort nachziehen (E-49)
       const r = await erzeugeAfa(umgebung);
       datenGeaendert();
@@ -99,7 +106,7 @@ export default function AnlagenSeite() {
         art: 'info',
       });
     } catch (e) {
-      setMeldung({ text: fehlerText(e), art: 'fehler' });
+      setMeldung({ text: `Gespeichert. Die vorhandenen AfA-Einträge konnten aber nicht angepasst werden: ${fehlerText(e)} Bitte „AfA erzeugen“ tippen.`, art: 'fehler' });
     } finally {
       setLaeuft(false);
     }

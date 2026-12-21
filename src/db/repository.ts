@@ -427,12 +427,12 @@ export async function fuegeBuchungEin(
 }
 
 /** Ändert eine vorhandene, nicht gelöschte Buchung. */
-/** Ändert eine Buchung. `belegIds` (falls angegeben) ersetzt die Beleg-Verknüpfungen. */
 /** Text für automatisch erzeugte Einträge: wo man sie ändert. */
 export function rechnerHerkunft(r: string): string {
   return r.startsWith('wochenmuster') ? 'dem Wochenmuster (Arbeitnehmer → Pendler/Homeoffice)' : 'dem Rechner „AfA erzeugen“ (Anlagenverzeichnis bzw. Kaufdaten des Objekts)';
 }
 
+/** Ändert eine Buchung. `belegIds` (falls angegeben) ersetzt die Beleg-Verknüpfungen. */
 export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe, h: Haushalt, belege?: BelegAenderung): Promise<void> {
   return exklusiv(u.db, async () => {
     const herkunft = await lese(
@@ -548,12 +548,18 @@ export async function ausPapierkorbHolen(u: Umgebung, id: string): Promise<void>
   return exklusiv(u.db, async () => {
     try {
       await u.db.withTransactionAsync(async () => {
-        const b = await u.db.getFirstAsync<{ geloescht_am: string | null; rechner: string | null }>('SELECT geloescht_am, rechner FROM buchung WHERE id = ?', [id]);
+        const b = await u.db.getFirstAsync<{ geloescht_am: string | null; rechner: string | null; wirtschaftsgut_id: string | null }>(
+          'SELECT geloescht_am, rechner, wirtschaftsgut_id FROM buchung WHERE id = ?',
+          [id],
+        );
+        if (b?.rechner === 'afa_anlage' && !b.wirtschaftsgut_id) {
+          throw new SpeicherFehler('Das Wirtschaftsgut zu dieser AfA wurde gelöscht. Lege es im Anlagenverzeichnis neu an; die App erzeugt die AfA dann wieder.');
+        }
         if (b?.rechner) {
           const doppelt = await u.db.getFirstAsync<{ n: number }>(
             `SELECT COUNT(*) AS n FROM buchung a JOIN buchung ich ON ich.id = ?
-             WHERE a.id <> ich.id AND a.geloescht_am IS NULL AND a.rechner = ich.rechner AND a.person = ich.person AND a.steuerjahr = ich.steuerjahr
-               AND IFNULL(a.objekt_id, '') = IFNULL(ich.objekt_id, '') AND IFNULL(a.wirtschaftsgut_id, '') = IFNULL(ich.wirtschaftsgut_id, '')`,
+             WHERE a.id <> ich.id AND a.geloescht_am IS NULL AND a.rechner = ich.rechner AND a.steuerjahr = ich.steuerjahr
+               AND IFNULL(a.objekt_id, IFNULL(a.wirtschaftsgut_id, a.person)) = IFNULL(ich.objekt_id, IFNULL(ich.wirtschaftsgut_id, ich.person))`,
             [id],
           );
           if ((doppelt?.n ?? 0) > 0) {

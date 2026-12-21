@@ -146,4 +146,50 @@ describe('Anlagenverzeichnis und AfA-Einträge', () => {
       ),
     ).rejects.toThrow();
   });
+
+  it('Wechsel der Einkunftsart am Wirtschaftsgut wird übernommen', async () => {
+    const u = await bereit();
+    const id = await speichereWirtschaftsgut(u, handy);
+    await erzeugeAfa(u, 2026);
+    await speichereWirtschaftsgut(u, { ...handy, id, einkunftsart: 'par18' });
+    expect((await erzeugeAfa(u)).geaendert).toBe(1);
+    expect(await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).toEqual([]);
+    expect((await ladeBuchungen(u.db, 2026, 'par18')).map((b) => b.betragCent)).toEqual([17985]);
+  });
+
+  it('Personenwechsel: alter AfA-Eintrag im Papierkorb lässt sich nicht zusätzlich wiederherstellen', async () => {
+    const u = await bereit();
+    const id = await speichereWirtschaftsgut(u, handy);
+    await erzeugeAfa(u, 2026);
+    const [alt] = await ladeBuchungen(u.db, 2026, 'arbeitnehmer');
+    await inPapierkorb(u, alt.id);
+    await speichereWirtschaftsgut(u, { ...handy, id, person: 'B' });
+    await erzeugeAfa(u, 2026);
+    expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).map((b) => b.person)).toEqual(['B']);
+    await expect(ausPapierkorbHolen(u, alt.id)).rejects.toThrow(/neueren automatisch erzeugten Eintrag/);
+  });
+
+  it('AfA eines gelöschten Wirtschaftsguts: Wiederherstellen mit klarer Meldung abgelehnt', async () => {
+    const u = await bereit();
+    const id = await speichereWirtschaftsgut(u, handy);
+    await erzeugeAfa(u, 2026);
+    await loescheWirtschaftsgut(u, id);
+    const [p] = await ladePapierkorb(u.db);
+    await expect(ausPapierkorbHolen(u, p.id)).rejects.toThrow(/Wirtschaftsgut zu dieser AfA wurde gelöscht/);
+  });
+
+  it('Belege an automatisch erzeugtem Eintrag anhängen und lösen; gelöschter Eintrag wird abgelehnt', async () => {
+    const u = await bereit();
+    await speichereWirtschaftsgut(u, handy);
+    await erzeugeAfa(u, 2026);
+    const [b] = await ladeBuchungen(u.db, 2026, 'arbeitnehmer');
+    const jetzt = '2026-12-19T10:00:00.000Z';
+    await u.db.runAsync("INSERT INTO beleg (id, aufgenommen_am, notiz, erstellt_am, geaendert_am) VALUES ('beleg1', ?, 'Beispiel-Rechnung', ?, ?)", [jetzt, jetzt, jetzt]);
+    await aendereNurBelege(u, b.id, { dazu: ['beleg1'], weg: [] });
+    expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer'))[0].belegAnzahl).toBe(1);
+    await aendereNurBelege(u, b.id, { dazu: [], weg: ['beleg1'] });
+    expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer'))[0].belegAnzahl).toBe(0);
+    await inPapierkorb(u, b.id);
+    await expect(aendereNurBelege(u, b.id, { dazu: ['beleg1'], weg: [] })).rejects.toThrow(/nicht gefunden/);
+  });
 });

@@ -125,6 +125,7 @@ export default function BuchungSeite() {
         if (quelleId) {
           const b = await ladeBuchung(umgebung.db, quelleId);
           if (!b) throw new Error('Der Eintrag wurde nicht gefunden.');
+          if (!bearbeitenId && b.rechner) throw new Error('Automatisch erzeugte Einträge (Wochenmuster, AfA) lassen sich nicht kopieren, sonst zählen sie doppelt.');
           const v = duplikatVorlage(b);
           const start: Formular = {
             typ: v.typ,
