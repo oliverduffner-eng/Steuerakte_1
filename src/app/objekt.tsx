@@ -169,9 +169,11 @@ export default function ObjektSeite() {
     speichernWirklich(o);
   };
 
-  const mitAbJahr = (o: Omit<Objekt, 'id'>, abJahr: number | null) => {
+  const mitAbJahr = (abJahr: number | null) => {
     setAbJahrFrage(null);
-    if (!altesObjekt) return;
+    // aktuellen Formularstand nehmen, damit spätere Eingaben nicht verloren gehen
+    const o = objektAus();
+    if (!o || !altesObjekt) return;
     speichernWirklich({ ...o, eigentumFrueher: eigentumAbJahr(altesObjekt, abJahr) });
   };
 
@@ -320,7 +322,7 @@ export default function ObjektSeite() {
 
         <Feld label="Notiz" value={e.notiz} onChangeText={(t) => setze({ notiz: t })} multiline maxLength={500} />
         {id ? (
-          <Schalter titel="Archiviert (z. B. verkauft)" wert={e.archiviert} onChange={(w) => setze({ archiviert: w })} hinweis="Archivierte Objekte erscheinen nur noch in Jahren mit Einträgen." />
+          <Schalter titel="Archiviert (z. B. verkauft)" wert={e.archiviert} onChange={(w) => setze({ archiviert: w })} hinweis="Archivierte Objekte erscheinen nur noch in Jahren mit Einträgen. Bei Verkauf bitte unter Kaufdaten das Verkaufsdatum eintragen (AfA bis zum Verkaufsmonat)." />
         ) : null}
 
         {abJahrFrage ? (
@@ -328,9 +330,9 @@ export default function ObjektSeite() {
             <T art="textFett" accessibilityRole="header">
               Ab wann gelten die neuen Anteile?
             </T>
-            <T art="klein">Zum Beispiel nach einer Schenkung oder Heirat. Die früheren Anteile bleiben für die Jahre davor erhalten.</T>
-            <Knopf titel={`Ab ${jahr}`} symbol="calendar" onPress={() => mitAbJahr(abJahrFrage, jahr)} farbe={farbe} />
-            <Knopf titel="Für alle Jahre (Tippfehler korrigiert)" art="sekundaer" onPress={() => mitAbJahr(abJahrFrage, null)} farbe={farbe} />
+            <T art="klein">Zum Beispiel nach einer Schenkung oder Heirat. Die früheren Anteile bleiben für die Jahre davor erhalten. Später gespeicherte Anteilswechsel werden durch die neuen Anteile ersetzt.</T>
+            <Knopf titel={`Ab ${jahr}`} symbol="calendar" onPress={() => mitAbJahr(jahr)} farbe={farbe} />
+            <Knopf titel="Für alle Jahre (Tippfehler korrigiert)" art="sekundaer" onPress={() => mitAbJahr(null)} farbe={farbe} />
             <Knopf titel="Abbrechen" art="leise" onPress={() => setAbJahrFrage(null)} />
             <T art="klein">Ein anderes Jahr: abbrechen, im Reiter Vermietung oben das Jahr wählen und erneut speichern.</T>
           </Karte>

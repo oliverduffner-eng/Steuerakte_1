@@ -282,9 +282,10 @@ describe('Altersvorsorgezulage ab 2027', () => {
     expect(altersvorsorgezulage2027(euro(1800), 0, w)).toBe(euro(540));
     expect(altersvorsorgezulage2027(euro(3000), 0, w)).toBe(euro(540));
   });
-  it('Kinderzulage je Kind bis 300 €, höchstens in Höhe des Eigenbeitrags', () => {
+  it('Kinderzulage je Kind 100 % des Eigenbeitrags, höchstens 300 € je Kind', () => {
     expect(altersvorsorgezulage2027(euro(1800), 2, w)).toBe(euro(540 + 600));
-    expect(altersvorsorgezulage2027(euro(200), 2, w)).toBe(euro(100 + 200));
+    expect(altersvorsorgezulage2027(euro(200), 2, w)).toBe(euro(100 + 400)); // je Kind 100 % des Eigenbeitrags, höchstens 300 €
+    expect(altersvorsorgezulage2027(euro(400), 3, w)).toBe(euro(180 + 10 + 900));
   });
   it('Sonderausgaben 2027: Beitrag bis 1.800 € zuzüglich Zulage', () => {
     const a27 = lstb('A', { 3: euro(80000), 4: euro(18000) }, 2027);

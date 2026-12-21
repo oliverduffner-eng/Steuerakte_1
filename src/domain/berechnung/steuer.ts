@@ -94,8 +94,8 @@ function anteil(z: Zuordnung, personen: readonly PersonId[], splitting: boolean)
 
 /**
  * Altersvorsorgezulage ab 2027 (Altersvorsorgereformgesetz, BGBl. 2026 I Nr. 156): Grundzulage 50 % der ersten 360 €
- * Eigenbeitrag und 25 % der weiteren bis 1.800 € (höchstens 540 €); Kinderzulage je Kind bis 300 €, zusammen höchstens
- * in Höhe des Eigenbeitrags. TODO Oli prüfen: Bemessung der Kinderzulage am Eigenbeitrag.
+ * Eigenbeitrag und 25 % der weiteren bis 1.800 € (höchstens 540 €); Kinderzulage je Kind 100 % des Eigenbeitrags, höchstens
+ * 300 € je Kind (voll ab 300 € Eigenbeitrag, DRV 08.05.2026). TODO Oli prüfen: Bemessung je Kind nach § 85 n. F.
  */
 export function altersvorsorgezulage2027(
   beitragCent: number,
@@ -104,7 +104,7 @@ export function altersvorsorgezulage2027(
 ): number {
   const b = Math.max(0, beitragCent);
   const grund = Math.floor((Math.min(b, w.stufe1BisCent) * w.stufe1Prozent) / 10000) + Math.floor((Math.max(0, Math.min(b, w.stufe2BisCent) - w.stufe1BisCent) * w.stufe2Prozent) / 10000);
-  return grund + Math.min(kinder * w.kindHoechstCent, b);
+  return grund + kinder * Math.min(b, w.kindHoechstCent);
 }
 
 /** Zumutbare Belastung, stufenweise (§ 33 Abs. 3 EStG; BFH VI R 75/14). */
@@ -298,7 +298,9 @@ function abzuege(d: Steuerdaten, h: Haushalt, e: Einheit, jahr: number, gdeVorSA
       avSA += Math.min(beitrag + zulage, w.altersvorsorgeHoechstbetrag10aCent.wert);
     }
   }
-  if (mitVertrag.length) {
+  if (mitVertrag.length && neu) {
+    hinweise.push('Altersvorsorge ab 2027: Zulagen nach der Höhe des Eigenbeitrags berechnet (Grundzulage höchstens 540 €, je Kind höchstens 300 €); Kinderzulagen bei einer Person.');
+  } else if (mitVertrag.length) {
     hinweise.push('Riester/Altersvorsorge: angenommen, der Mindesteigenbeitrag ist erreicht und Grund- sowie Kinderzulagen stehen voll zu; Kinderzulagen bei einer Person.');
   }
 
