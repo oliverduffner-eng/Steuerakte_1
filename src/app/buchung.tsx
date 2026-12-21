@@ -256,6 +256,12 @@ export default function BuchungSeite() {
   // damit die Sperre vor der Navigation sicher aufgehoben ist (sonst reagierte der Knopf auf dem iPad nicht).
   const abbrechen = () => {
     if (speichert) return;
+    if (abschluss === 'zurueck') {
+      // Zurückgehen hing (sollte nicht vorkommen): erneut versuchen statt toter Knopf
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
+      return;
+    }
     if (!geaendert) {
       setAbschluss('zurueck');
       return;
@@ -271,8 +277,10 @@ export default function BuchungSeite() {
     });
   });
 
+  const navigiert = useRef(false);
   useEffect(() => {
-    if (abschluss === null) return;
+    if (abschluss === null || navigiert.current) return;
+    navigiert.current = true;
     // Nach Speichern/Löschen: Sperre ausdrücklich aufheben, dann navigieren.
     sperreAufheben();
     if (abschluss === 'zurueck') {
@@ -715,10 +723,10 @@ export default function BuchungSeite() {
           </Karte>
         ) : null}
 
-        {pauschalHilfe && (form.kategorie === 'fahrt' || form.kategorie === 'homeoffice') ? (
+        {pauschalHilfe ? (
           <Rechenhilfe
             key={form.kategorie}
-            art={form.kategorie}
+            art={form.kategorie === 'homeoffice' ? 'homeoffice' : 'fahrt'}
             start={rechenhilfeStart(form.beschreibung)}
             jahr={steuerjahr ?? jahr}
             farbe={farbe}
@@ -728,8 +736,13 @@ export default function BuchungSeite() {
                 const ersetzen =
                   form.beschreibung.trim() === '' ||
                   form.beschreibung === letzteHilfeBeschreibung.current ||
-                  /^(Pendlerpauschale \d+ km × \d+ Tage|Homeoffice-Pauschale \d+ Tage)$/.test(form.beschreibung);
+                  /^(Pendlerpauschale \d+ km × \d+ Tage( \(ohne Pkw\))?|Homeoffice-Pauschale \d+ Tage)$/.test(form.beschreibung);
                 letzteHilfeBeschreibung.current = beschreibung;
+                if (betrag === null) {
+                  // Eingabe gelöscht oder ungültig: keinen veralteten Betrag stehen lassen
+                  setze({ betrag: '' });
+                  return;
+                }
                 setze({ betrag: centZuEingabe(betrag), anteil: '100', ...(ersetzen ? { beschreibung } : {}) });
               }
             }

@@ -53,7 +53,7 @@ export function entfernungspauschale(
     betragCent: betrag,
     ungekapptCent: ungekappt,
     gekappt,
-    beschreibung: `Pendlerpauschale ${kmEinfach} km × ${arbeitstage} Tage`,
+    beschreibung: `Pendlerpauschale ${kmEinfach} km × ${arbeitstage} Tage${mitPkw ? '' : ' (ohne Pkw)'}`,
     rechenweg: `${teile} = ${formatEuro(ungekappt)}${gekappt ? `, begrenzt auf ${formatEuro(betrag)} (ohne eigenen Pkw)` : ''}`,
   };
 }
@@ -85,9 +85,9 @@ export function homeofficePauschale(jahr: number, tage: number): HomeofficeErgeb
 }
 
 /** Liest km und Tage aus einer von der Rechenhilfe erzeugten Beschreibung („Pendlerpauschale 25 km × 230 Tage“). */
-export function rechenhilfeStart(beschreibung: string): { km: string; tage: string } {
-  const p = /Pendlerpauschale (\d{1,4}) km × (\d{1,3}) Tage/.exec(beschreibung);
-  if (p) return { km: p[1], tage: p[2] };
-  const h = /Homeoffice-Pauschale (\d{1,3}) Tage/.exec(beschreibung);
-  return h ? { km: '', tage: h[1] } : { km: '', tage: '' };
+export function rechenhilfeStart(beschreibung: string): { km: string; tage: string; mitPkw: boolean } {
+  const p = /^Pendlerpauschale (\d{1,4}) km × (\d{1,3}) Tage( \(ohne Pkw\))?$/.exec(beschreibung.trim());
+  if (p) return { km: p[1], tage: p[2], mitPkw: !p[3] };
+  const h = /^Homeoffice-Pauschale (\d{1,3}) Tage$/.exec(beschreibung.trim());
+  return { km: '', tage: h ? h[1] : '', mitPkw: true };
 }

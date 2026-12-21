@@ -9,13 +9,12 @@ import { View } from 'react-native';
 import { formatEuro } from '../domain/geld';
 import { istUnterstuetztesJahr, jahreswerte } from '../domain/jahreswerte';
 import { entfernungspauschale, homeofficePauschale, rechenhilfeStart } from '../domain/pauschalen';
-
-export { rechenhilfeStart };
 import { Feld, Karte, Knopf, Schalter, T } from './komponenten';
 import { useFarben } from './theme';
 
-const ganzeZahl = (t: string): number | null => (/^\d{1,4}$/.test(t.trim()) ? Number(t.trim()) : null);
+export { rechenhilfeStart };
 
+const ganzeZahl = (t: string): number | null => (/^\d{1,4}$/.test(t.trim()) ? Number(t.trim()) : null);
 
 export function Rechenhilfe({
   art,
@@ -27,9 +26,10 @@ export function Rechenhilfe({
   art: 'fahrt' | 'homeoffice';
   jahr: number;
   farbe: string;
-  uebernehmen: (betragCent: number, beschreibung: string) => void;
+  /** null: Eingabe leer oder ungültig, der Betrag wird geleert (kein veralteter Betrag bleibt stehen). */
+  uebernehmen: (betragCent: number | null, beschreibung: string) => void;
   /** Vorbelegung beim Bearbeiten (aus der Beschreibung). */
-  start?: { km: string; tage: string };
+  start?: { km: string; tage: string; mitPkw: boolean };
 }) {
   const f = useFarben();
   const werte = istUnterstuetztesJahr(jahr) ? jahreswerte(jahr) : null;
@@ -37,7 +37,7 @@ export function Rechenhilfe({
   const ho = werte?.homeofficePauschale.wert;
   const [km, setKmRoh] = useState(start?.km ?? '');
   const [tage, setTageRoh] = useState(start?.tage ?? '');
-  const [mitPkw, setMitPkwRoh] = useState(true);
+  const [mitPkw, setMitPkwRoh] = useState(start?.mitPkw ?? true);
   // Erst nach einer Eingabe automatisch übernehmen; reines Öffnen zum Bearbeiten ändert den Betrag nicht.
   const [beruehrt, setBeruehrt] = useState(false);
   const setKm = (t: string) => { setBeruehrt(true); setKmRoh(t); };
@@ -68,7 +68,7 @@ export function Rechenhilfe({
   const betragNeu = ergebnis?.betragCent ?? null;
   const beschreibungNeu = ergebnis?.beschreibung ?? '';
   useEffect(() => {
-    if (beruehrt && betragNeu !== null) uebernehmen(betragNeu, beschreibungNeu);
+    if (beruehrt) uebernehmen(betragNeu, beschreibungNeu);
     // uebernehmen ist eine neue Funktion je Darstellung; nur auf das Ergebnis reagieren
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [beruehrt, betragNeu, beschreibungNeu]);
