@@ -133,7 +133,7 @@ function weitere(jahr: Steuerjahr): Omit<WerteJeJahr, 'arbeitnehmerPauschbetragC
     gwgGrenzeNettoCent: g(80000, '§ 6 Abs. 2 Satz 1 EStG; SPEC 8.1'),
     verpflegung: g({ ueber8hCent: 1400, tag24hCent: 2800 }, '§ 9 Abs. 4a Satz 3 EStG; SPEC 8.1'),
     // TODO Oli prüfen: steht nicht in SPEC 8.1 (dort nur im Rechner 8.3 als [Oli prüfen])
-    telefonPauschal: { wert: { anteilProzent: 2000, hoechstJeMonatCent: 2000 }, status: 'ungeprueft', quelle: 'R 3.50 Abs. 2 Satz 4 LStR, H 9.1 LStH (Verwaltungspraxis)' },
+    telefonPauschal: { wert: { anteilProzent: 2000, hoechstJeMonatCent: 2000 }, status: 'ungeprueft', quelle: 'R 9.1 Abs. 5 Satz 4 LStR (Verwaltungspraxis)' },
     grundfreibetragCent:
       jahr === 2027 ? e(1256400) : g({ 2023: 1090800, 2024: 1178400, 2025: 1209600, 2026: 1234800 }[jahr], '§ 32a Abs. 1 Satz 2 Nr. 1 EStG; SPEC 8.1'),
     soliFreigrenzeCent:
