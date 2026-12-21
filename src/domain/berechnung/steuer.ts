@@ -299,7 +299,7 @@ function abzuege(d: Steuerdaten, h: Haushalt, e: Einheit, jahr: number, gdeVorSA
     }
   }
   if (mitVertrag.length && neu) {
-    hinweise.push('Altersvorsorge ab 2027: Zulagen nach der Höhe des Eigenbeitrags berechnet (Grundzulage höchstens 540 €, je Kind höchstens 300 €); Kinderzulagen bei einer Person.');
+    hinweise.push(`Altersvorsorge ab 2027: Zulagen nach der Höhe des Eigenbeitrags berechnet (Grundzulage höchstens ${formatEuro(altersvorsorgezulage2027(neu.stufe2BisCent, 0, neu))}, je Kind höchstens ${formatEuro(neu.kindHoechstCent)}); Kinderzulagen bei einer Person.`);
   } else if (mitVertrag.length) {
     hinweise.push('Riester/Altersvorsorge: angenommen, der Mindesteigenbeitrag ist erreicht und Grund- sowie Kinderzulagen stehen voll zu; Kinderzulagen bei einer Person.');
   }

@@ -174,6 +174,10 @@ export default function ObjektSeite() {
     // aktuellen Formularstand nehmen, damit spätere Eingaben nicht verloren gehen
     const o = objektAus();
     if (!o || !altesObjekt) return;
+    if (JSON.stringify(o.eigentum) === altesEigentum) {
+      speichernWirklich(o); // Anteile inzwischen zurückgesetzt: frühere Zeiträume unverändert lassen
+      return;
+    }
     speichernWirklich({ ...o, eigentumFrueher: eigentumAbJahr(altesObjekt, abJahr) });
   };
 
