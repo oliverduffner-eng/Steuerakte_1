@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
 import { useApp } from '../../ui/AppZustand';
@@ -5,7 +6,7 @@ import { BuchungsListe } from '../../ui/BuchungsListe';
 import { useJahresdaten } from '../../ui/daten';
 import { Kopfzeile } from '../../ui/Kopfzeile';
 import { LohnsteuerKarte } from '../../ui/LohnsteuerKarte';
-import { Meldung } from '../../ui/komponenten';
+import { Knopf, Meldung } from '../../ui/komponenten';
 import { WerbungskostenKarte } from '../../ui/WerbungskostenKarte';
 import { akzent, useFarben } from '../../ui/theme';
 
@@ -25,6 +26,10 @@ export default function ArbeitnehmerSeite() {
             {fehler ? <Meldung text={fehler} /> : null}
             <LohnsteuerKarte daten={daten} akzentFarbe={farbe.flaeche} />
             <WerbungskostenKarte daten={daten} akzentFarbe={farbe.flaeche} />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Knopf titel="Pendler/Homeoffice" art="sekundaer" symbol="calendar" farbe={farbe.flaeche} onPress={() => router.push('/wochenmuster')} style={{ flex: 1 }} />
+              <Knopf titel="Rechner" art="sekundaer" symbol="percent" farbe={farbe.flaeche} onPress={() => router.push('/rechner')} style={{ flex: 1 }} />
+            </View>
           </View>
         }
         leerText={`Noch keine Werbungskosten für ${jahr}. Tippe auf Plus, um den ersten Eintrag anzulegen.`}
