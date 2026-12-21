@@ -108,6 +108,11 @@ export interface AppEinstellungen {
   mitSteuerberater: boolean;
   /** Zeitpunkt der letzten erstellten Datensicherung (ISO), null = noch nie */
   letzteSicherung: string | null;
+  /** App-Sperre mit Face ID, Touch ID oder Gerätecode */
+  appSperre: boolean;
+  erinnerungFristen: boolean;
+  erinnerungVorauszahlungen: boolean;
+  erinnerungBelege: 'aus' | 'woechentlich' | 'monatlich';
 }
 
 export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
@@ -117,6 +122,10 @@ export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
   zuletztGewaehlterAnteil: {},
   mitSteuerberater: false,
   letzteSicherung: null,
+  appSperre: false,
+  erinnerungFristen: false,
+  erinnerungVorauszahlungen: false,
+  erinnerungBelege: 'aus',
 };
 
 export interface Eigentumsanteil {

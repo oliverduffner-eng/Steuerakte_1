@@ -7,11 +7,13 @@ import React, { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { formatDeutschesDatum } from '../domain/datum';
 import { haushaltHatFehler, pruefeHaushalt, type HaushaltFehler } from '../domain/haushalt';
-import type { Einkunftsart } from '../domain/typen';
+import type { AppEinstellungen, Einkunftsart } from '../domain/typen';
 import { speichereEinstellung, speichereHaushalt } from '../db/repository';
 import { useApp } from '../ui/AppZustand';
 import { entwurfAus, HaushaltFormular, haushaltAus } from '../ui/HaushaltFormular';
-import { Karte, KeineBeratung, Knopf, Meldung, T } from '../ui/komponenten';
+import { authentifizieren, geraeteSperreVorhanden } from '../ui/AppSperre';
+import { erlaubnisAnfragen } from '../ui/erinnerungen';
+import { Karte, KeineBeratung, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { ModulAuswahl } from '../ui/ModulAuswahl';
 import { sicherungEinspielen, sicherungErstellenUndTeilen, sicherungWaehlen, type GewaehlteSicherung } from '../ui/sicherungDateien';
 import { useFarben } from '../ui/theme';
@@ -58,6 +60,45 @@ export default function Einstellungen() {
       setMeldung({ text: e instanceof Error ? e.message : String(e), art: 'fehler' });
     } finally {
       setSpeichert(null);
+    }
+  };
+
+  const sperreUmschalten = async (an: boolean) => {
+    setMeldung(null);
+    if (Platform.OS === 'web') {
+      setMeldung({ text: 'Die App-Sperre geht nur in der App auf dem Gerät, nicht in der Browser-Vorschau.', art: 'fehler' });
+      return;
+    }
+    try {
+      if (an && !(await geraeteSperreVorhanden())) {
+        setMeldung({ text: 'Auf diesem Gerät ist weder Face ID/Touch ID noch ein Gerätecode eingerichtet. Richte zuerst in den Geräte-Einstellungen einen Code ein.', art: 'fehler' });
+        return;
+      }
+      const r = await authentifizieren(an ? 'App-Sperre einschalten' : 'App-Sperre ausschalten');
+      if (!r.ok) {
+        if (r.fehler) setMeldung({ text: r.fehler, art: 'fehler' });
+        return;
+      }
+      await speichereEinstellung(umgebung.db, 'appSperre', an);
+      await neuLaden();
+      setMeldung({ text: an ? 'App-Sperre eingeschaltet. Die Akte wird beim Start und nach dem Wechsel in eine andere App gesperrt.' : 'App-Sperre ausgeschaltet.', art: 'info' });
+    } catch (e) {
+      setMeldung({ text: e instanceof Error ? e.message : String(e), art: 'fehler' });
+    }
+  };
+
+  const erinnerungAendern = async <K extends 'erinnerungFristen' | 'erinnerungVorauszahlungen' | 'erinnerungBelege'>(schluessel: K, wert: AppEinstellungen[K]) => {
+    setMeldung(null);
+    try {
+      const einschalten = wert === true || (schluessel === 'erinnerungBelege' && wert !== 'aus');
+      if (einschalten && !(await erlaubnisAnfragen())) {
+        setMeldung({ text: 'Benachrichtigungen sind für die Steuerakte nicht erlaubt. Du kannst sie in den Geräte-Einstellungen unter „Mitteilungen“ erlauben.', art: 'fehler' });
+        return;
+      }
+      await speichereEinstellung(umgebung.db, schluessel, wert);
+      await neuLaden();
+    } catch (e) {
+      setMeldung({ text: e instanceof Error ? e.message : String(e), art: 'fehler' });
     }
   };
 
@@ -167,6 +208,37 @@ export default function Einstellungen() {
           />
         </Karte>
 
+        <Karte>
+          <T art="ueberschrift" accessibilityRole="header">
+            App-Sperre
+          </T>
+          <Schalter
+            titel="Mit Face ID, Touch ID oder Gerätecode sperren"
+            wert={einstellungen.appSperre}
+            onChange={(w) => void sperreUmschalten(w)}
+            hinweis="Die Akte ist beim Start und nach jedem Wechsel in eine andere App gesperrt. In Expo Go fragt das iPhone eventuell nur nach dem Gerätecode."
+          />
+        </Karte>
+
+        <Karte>
+          <T art="ueberschrift" accessibilityRole="header">
+            Erinnerungen
+          </T>
+          <T art="klein">Als Mitteilung auf diesem Gerät, ohne Server. Abgabefrist 4 Wochen und 1 Woche vorher, Vorauszahlungen 3 Tage vorher.</T>
+          <Schalter titel="Abgabefrist der Steuererklärung" wert={einstellungen.erinnerungFristen} onChange={(w) => void erinnerungAendern('erinnerungFristen', w)} />
+          <Schalter titel="Vorauszahlungstermine (10.03., 10.06., 10.09., 10.12.)" wert={einstellungen.erinnerungVorauszahlungen} onChange={(w) => void erinnerungAendern('erinnerungVorauszahlungen', w)} />
+          <Segment
+            label="Belege erfassen"
+            optionen={[
+              { wert: 'aus', titel: 'Aus' },
+              { wert: 'woechentlich', titel: 'Sonntags' },
+              { wert: 'monatlich', titel: 'Am 1. des Monats' },
+            ]}
+            wert={einstellungen.erinnerungBelege}
+            onChange={(w) => void erinnerungAendern('erinnerungBelege', w)}
+          />
+        </Karte>
+
         <Knopf titel="Jahreswerte und Quellen" art="sekundaer" symbol="book-open" onPress={() => router.push('/jahreswerte')} />
         <Knopf titel="Fristen" art="sekundaer" symbol="calendar" onPress={() => router.push('/fristen')} />
         <Knopf titel="Wiederkehrende Einträge" art="sekundaer" symbol="repeat" onPress={() => router.push('/serien')} />
@@ -175,9 +247,14 @@ export default function Einstellungen() {
         <Karte>
           <T art="ueberschrift">Hinweise</T>
           <KeineBeratung />
+          <T art="textFett">Datenschutz</T>
           <T art="klein">
-            Alle Daten bleiben auf diesem Gerät in einer lokalen Datenbank. Es gibt kein Konto und keine Übertragung an
-            Dritte.
+            Alle Daten bleiben auf diesem Gerät in einer lokalen Datenbank. Es gibt kein Konto, keinen Server, keine
+            Analyse und keine Werbung; die App überträgt nichts an Dritte. Daten verlassen das Gerät nur, wenn du selbst
+            etwas teilst (Export, Steuerberater-Paket, Datensicherung). Diese Dateien enthalten deine Steuerdaten und Belege:
+            bewahre sie sicher auf und gib sie nur an Personen deines Vertrauens weiter. Erinnerungen sind lokale
+            Mitteilungen des Geräts. Je nach Einstellung des Geräts kann dessen eigenes Backup (iCloud oder Google) den
+            App-Speicher mit sichern.
           </T>
           <T art="klein">Version {Constants.expoConfig?.version ?? '–'}</T>
         </Karte>
