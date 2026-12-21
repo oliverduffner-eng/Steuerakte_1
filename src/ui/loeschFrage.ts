@@ -18,3 +18,14 @@ export function frageBelegeMitLoeschen(anzahl: number): Promise<LoeschAntwort> {
     ], { cancelable: true, onDismiss: () => fertig('abbrechen') }),
   );
 }
+
+/** Einfache Rückfrage (z. B. vor dem endgültigen Löschen). Web-Vorschau: Browser-Dialog. */
+export function bestaetige(titel: string, text: string, ja = 'Löschen'): Promise<boolean> {
+  if (Platform.OS === 'web') return Promise.resolve(!!globalThis.confirm?.(`${titel}\n${text}`));
+  return new Promise((fertig) =>
+    Alert.alert(titel, text, [
+      { text: 'Abbrechen', style: 'cancel', onPress: () => fertig(false) },
+      { text: ja, style: 'destructive', onPress: () => fertig(true) },
+    ], { cancelable: true, onDismiss: () => fertig(false) }),
+  );
+}

@@ -3,8 +3,10 @@
  * Beträge als Zahlen in Euro (für Excel), intern aus Cent berechnet.
  */
 import { hatBeleg, sortiereBuchungen, wirksamerBetragCent } from '../domain/buchungen';
+import { elsterText } from '../domain/elster';
 import { personName } from '../domain/haushalt';
 import { kategorieAnzeige } from '../domain/kategorien';
+import { afaAnlage, GERAETEKLASSEN, type Wirtschaftsgut } from '../domain/rechner';
 import type { Buchung, Einkunftsart, Haushalt, Objekt } from '../domain/typen';
 
 export const SPALTEN = [
@@ -61,7 +63,7 @@ export function zeilenFuer(
       personName(h, b.person),
       b.typ === 'einnahme' ? 'Einnahme' : 'Ausgabe',
       kategorieAnzeige(b.einkunftsart, b.kategorie),
-      '', // ELSTER-Zuordnung folgt in Phase 4 (SPEC 9.3)
+      elsterText(b.einkunftsart, b.kategorie, b.steuerjahr),
       b.beschreibung,
       euro(b.betragCent),
       b.anteilProzent / 100,
@@ -77,4 +79,47 @@ export function summen(buchungen: readonly Buchung[], einkunftsart: Einkunftsart
   const eigene = buchungen.filter((b) => !b.geloeschtAm && b.einkunftsart === einkunftsart && b.steuerjahr === jahr);
   const s = (typ: 'einnahme' | 'ausgabe') => eigene.filter((b) => b.typ === typ).reduce((x, b) => x + wirksamerBetragCent(b), 0);
   return { einnahmenCent: s('einnahme'), ausgabenCent: s('ausgabe'), anzahl: eigene.length };
+}
+
+export const ANLAGEN_SPALTEN = [
+  'Bezeichnung',
+  'Person',
+  'Einkunftsart',
+  'Angeschafft',
+  'Kosten',
+  'Beruflich %',
+  'Nutzungsdauer (Jahre)',
+  'Begründung / Quelle',
+  'AfA im Jahr',
+  'davon beruflich',
+  'Restwert 31.12.',
+  'Ausgeschieden',
+] as const;
+
+/** Anlagenverzeichnis fürs Excel-Blatt „Anlagen“ (SPEC 9.1): alles, was im Jahr noch im Bestand war. */
+export function anlagenZeilen(gueter: readonly Wirtschaftsgut[], jahr: number, h: Haushalt): Zelle[][] {
+  const name = (id: string) => h.personen.find((p) => p.id === id)?.name ?? id;
+  return gueter
+    .filter((w) => Number(w.anschaffungsdatum.slice(0, 4)) <= jahr && (!w.ausgeschiedenAm || Number(w.ausgeschiedenAm.slice(0, 4)) >= jahr))
+    .sort((a, b) => a.anschaffungsdatum.localeCompare(b.anschaffungsdatum))
+    .map((w) => {
+      const afa = afaAnlage(w, jahr);
+      let bisher = 0;
+      for (let j = Number(w.anschaffungsdatum.slice(0, 4)); j <= jahr; j++) bisher += afaAnlage(w, j);
+      const klasse = GERAETEKLASSEN.find((k) => k.id === w.art);
+      return [
+        w.bezeichnung,
+        name(w.person),
+        w.einkunftsart === 'par18' ? '§ 18' : 'Arbeitnehmer',
+        excelTag(w.anschaffungsdatum),
+        euro(w.kostenCent),
+        w.anteilProzent / 100,
+        w.nutzungsdauerJahre,
+        w.begruendung || klasse?.quelle || '',
+        euro(afa),
+        euro(Math.round((afa * w.anteilProzent) / 10000)),
+        euro(w.ausgeschiedenAm ? 0 : w.kostenCent - bisher),
+        w.ausgeschiedenAm ? excelTag(w.ausgeschiedenAm) : '',
+      ];
+    });
 }

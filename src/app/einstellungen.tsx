@@ -81,6 +81,8 @@ export default function Einstellungen() {
           <Knopf titel="Module speichern" symbol="check" onPress={moduleSpeichern} beschaeftigt={speichert === 'module'} />
         </Karte>
 
+        <Knopf titel="Jahreswerte und Quellen" art="sekundaer" symbol="book-open" onPress={() => router.push('/jahreswerte')} />
+        <Knopf titel="Fristen" art="sekundaer" symbol="calendar" onPress={() => router.push('/fristen')} />
         <Knopf titel="Wiederkehrende Einträge" art="sekundaer" symbol="repeat" onPress={() => router.push('/serien')} />
         <Knopf titel="Papierkorb" art="sekundaer" symbol="trash-2" onPress={() => router.push('/papierkorb')} />
 

@@ -14,6 +14,7 @@ import type { Buchung, Einkunftsart, PersonenFilter } from '../../domain/typen';
 import { useApp } from '../../ui/AppZustand';
 import { useEingangskorb, useJahresdaten } from '../../ui/daten';
 import { BelegAufnahme } from '../../ui/Belege';
+import { FristenKarte } from '../../ui/FristenKarte';
 import { Karte, KeineBeratung, Knopf, Meldung, T, Trennlinie } from '../../ui/komponenten';
 import { Kopfzeile } from '../../ui/Kopfzeile';
 import { akzent, useFarben } from '../../ui/theme';
@@ -40,6 +41,8 @@ export default function Uebersicht() {
         {serienFehler.map((t) => (
           <Meldung key={t} text={`Wiederkehrender Eintrag: ${t}`} />
         ))}
+
+        <FristenKarte />
 
         <Karte>
           <T art="ueberschrift" accessibilityRole="header">
@@ -95,6 +98,7 @@ export default function Uebersicht() {
         ) : null}
 
         <Knopf titel={`Export ${jahr}: Excel, PDF, Steuerberater-Paket`} art="sekundaer" symbol="share" onPress={() => router.push('/export')} />
+        <Knopf titel="Leitfaden: Was kann ich absetzen?" art="sekundaer" symbol="book-open" onPress={() => router.push('/leitfaden')} />
         <Knopf titel="Wiederkehrende Einträge" art="sekundaer" symbol="repeat" onPress={() => router.push('/serien')} />
         <Knopf titel="Papierkorb" art="leise" symbol="trash-2" onPress={() => router.push('/papierkorb')} />
       </ScrollView>

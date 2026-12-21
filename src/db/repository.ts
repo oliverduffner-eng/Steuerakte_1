@@ -243,6 +243,8 @@ interface BuchungZeile {
   wirtschaftsgut_id: string | null;
   serie_id: string | null;
   zu_freibetrag: Buchung['zuFreibetrag'] | null;
+  jaehrlich_ueblich: number;
+  rechner: Buchung['rechner'] | null;
   beschreibung: string;
   beleg_verweis: string;
   erstellt_am: string;
@@ -269,6 +271,8 @@ function zuBuchung(z: BuchungZeile): Buchung {
     wirtschaftsgutId: z.wirtschaftsgut_id ?? undefined,
     serieId: z.serie_id ?? undefined,
     zuFreibetrag: z.zu_freibetrag ?? undefined,
+    jaehrlichUeblich: z.jaehrlich_ueblich === 1 ? true : undefined,
+    rechner: z.rechner ?? undefined,
     beschreibung: z.beschreibung,
     belegVerweis: z.beleg_verweis,
     erstelltAm: z.erstellt_am,
@@ -375,15 +379,25 @@ async function aendereBelege(db: Db, buchungId: string, a: BelegAenderung): Prom
   await verknuepfeBelege(db, buchungId, a.dazu.filter((b) => !a.weg.includes(b)));
 }
 
+/** „Jährlich üblich“ gilt nur für Erhaltungsaufwand bei Vermietung (15-%-Prüfung). */
+function nurErhaltung(e: BuchungEingabe): boolean {
+  return !!e.jaehrlichUeblich && e.einkunftsart === 'vuv' && e.kategorie === 'erhaltung';
+}
+
 /** Schreibt eine bereits geprüfte Eingabe. `serieId` nur für Buchungen aus einer Serie. */
-export async function fuegeBuchungEin(u: Umgebung, e: BuchungEingabe, serieId?: string): Promise<string> {
+export async function fuegeBuchungEin(
+  u: Umgebung,
+  e: BuchungEingabe,
+  serieId?: string,
+  herkunft?: { rechner: NonNullable<Buchung['rechner']>; wirtschaftsgutId?: string },
+): Promise<string> {
   const id = u.neueId();
   const jetzt = u.jetzt();
   await schreibe(
     u.db,
     `INSERT INTO buchung (id, einkunftsart, person, objekt_id, typ, datum, steuerjahr, kategorie, betrag_cent, anteil_prozent,
-       steuerfrei, zu_freibetrag, serie_id, beschreibung, beleg_verweis, erstellt_am, geaendert_am)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       steuerfrei, zu_freibetrag, jaehrlich_ueblich, rechner, wirtschaftsgut_id, serie_id, beschreibung, beleg_verweis, erstellt_am, geaendert_am)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       e.einkunftsart,
@@ -397,6 +411,9 @@ export async function fuegeBuchungEin(u: Umgebung, e: BuchungEingabe, serieId?: 
       e.anteilProzent,
       e.steuerfrei ? 1 : 0,
       e.zuFreibetrag ?? null,
+      nurErhaltung(e) ? 1 : 0,
+      herkunft?.rechner ?? null,
+      herkunft?.wirtschaftsgutId ?? null,
       serieId ?? null,
       e.beschreibung.trim(),
       e.belegVerweis.trim(),
@@ -410,9 +427,21 @@ export async function fuegeBuchungEin(u: Umgebung, e: BuchungEingabe, serieId?: 
 }
 
 /** Ändert eine vorhandene, nicht gelöschte Buchung. */
+/** Text für automatisch erzeugte Einträge: wo man sie ändert. */
+export function rechnerHerkunft(r: string): string {
+  return r.startsWith('wochenmuster') ? 'dem Wochenmuster (Arbeitnehmer → Pendler/Homeoffice)' : 'dem Rechner „AfA erzeugen“ (Anlagenverzeichnis bzw. Kaufdaten des Objekts)';
+}
+
 /** Ändert eine Buchung. `belegIds` (falls angegeben) ersetzt die Beleg-Verknüpfungen. */
 export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe, h: Haushalt, belege?: BelegAenderung): Promise<void> {
   return exklusiv(u.db, async () => {
+    const herkunft = await lese(
+      () => u.db.getFirstAsync<{ rechner: string | null }>('SELECT rechner FROM buchung WHERE id = ?', [id]),
+      'Der Eintrag konnte nicht geprüft werden.',
+    );
+    if (herkunft?.rechner) {
+      throw new SpeicherFehler(`Dieser Eintrag stammt aus ${rechnerHerkunft(herkunft.rechner)} und wird dort berechnet. Ändere ihn dort; hier kannst du nur Belege anhängen oder lösen.`);
+    }
     await pruefeOderWirf(u.db, e, h);
     const konflikt = await lese(
       () =>
@@ -431,7 +460,7 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
         await schreibe(
           u.db,
           `UPDATE buchung SET einkunftsart = ?, person = ?, objekt_id = ?, typ = ?, datum = ?, steuerjahr = ?, kategorie = ?,
-             betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?
+             betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, jaehrlich_ueblich = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?
            WHERE id = ? AND geloescht_am IS NULL`,
           [
             e.einkunftsart,
@@ -445,6 +474,7 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
             e.anteilProzent,
             e.steuerfrei ? 1 : 0,
             e.zuFreibetrag ?? null,
+            nurErhaltung(e) ? 1 : 0,
             e.beschreibung.trim(),
             e.belegVerweis.trim(),
             u.jetzt(),
@@ -462,7 +492,21 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
   });
 }
 
-/** Verschiebt in den Papierkorb (nichts wird endgültig gelöscht). */
+/** Nur die Belege eines Eintrags ändern (z. B. bei automatisch erzeugten Einträgen). */
+export async function aendereNurBelege(u: Umgebung, id: string, belege: BelegAenderung): Promise<void> {
+  return exklusiv(u.db, async () => {
+    try {
+      await u.db.withTransactionAsync(async () => {
+        await schreibe(u.db, 'UPDATE buchung SET geaendert_am = ? WHERE id = ? AND geloescht_am IS NULL', [u.jetzt(), id], 1, 'Der Eintrag wurde nicht gefunden. Wurde er inzwischen gelöscht?');
+        await aendereBelege(u.db, id, belege);
+      });
+    } catch (err) {
+      if (err instanceof SpeicherFehler) throw err;
+      throw new SpeicherFehler('Die Belege konnten nicht gespeichert werden.', err);
+    }
+  });
+}
+
 /**
  * Legt eine Buchung in den Papierkorb. Mit `mitBelegen` wandern auch ihre Belege in den
  * Papierkorb, aber nur solche, die an keinem anderen (nicht gelöschten) Eintrag hängen.
@@ -504,7 +548,26 @@ export async function ausPapierkorbHolen(u: Umgebung, id: string): Promise<void>
   return exklusiv(u.db, async () => {
     try {
       await u.db.withTransactionAsync(async () => {
-        const b = await u.db.getFirstAsync<{ geloescht_am: string | null }>('SELECT geloescht_am FROM buchung WHERE id = ?', [id]);
+        const b = await u.db.getFirstAsync<{ geloescht_am: string | null; rechner: string | null; wirtschaftsgut_id: string | null }>(
+          'SELECT geloescht_am, rechner, wirtschaftsgut_id FROM buchung WHERE id = ?',
+          [id],
+        );
+        if (b?.rechner === 'afa_anlage' && !b.wirtschaftsgut_id) {
+          throw new SpeicherFehler('Das Wirtschaftsgut zu dieser AfA wurde gelöscht. Lege es im Anlagenverzeichnis neu an; die App erzeugt die AfA dann wieder.');
+        }
+        if (b?.rechner) {
+          const doppelt = await u.db.getFirstAsync<{ n: number }>(
+            `SELECT COUNT(*) AS n FROM buchung a JOIN buchung ich ON ich.id = ?
+             WHERE a.id <> ich.id AND a.geloescht_am IS NULL AND a.rechner = ich.rechner AND a.steuerjahr = ich.steuerjahr
+               AND IFNULL(a.objekt_id, IFNULL(a.wirtschaftsgut_id, a.person)) = IFNULL(ich.objekt_id, IFNULL(ich.wirtschaftsgut_id, ich.person))`,
+            [id],
+          );
+          if ((doppelt?.n ?? 0) > 0) {
+            throw new SpeicherFehler(
+              `Für dieses Jahr gibt es schon einen neueren automatisch erzeugten Eintrag aus ${rechnerHerkunft(b.rechner)}. Der alte Eintrag bleibt im Papierkorb, damit nichts doppelt zählt.`,
+            );
+          }
+        }
         const jetzt = u.jetzt();
         await schreibe(
           u.db,
@@ -572,6 +635,7 @@ export function duplikatVorlage(b: Buchung): BuchungEingabe {
     anteilProzent: b.anteilProzent,
     steuerfrei: b.steuerfrei,
     zuFreibetrag: b.zuFreibetrag,
+    jaehrlichUeblich: b.jaehrlichUeblich,
     beschreibung: b.beschreibung,
     belegVerweis: b.belegVerweis,
   };

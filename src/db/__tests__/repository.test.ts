@@ -62,7 +62,7 @@ describe('Migrationen', () => {
       [],
     );
     expect(tabellen.map((t) => t.name)).toEqual([
-      'beleg', 'beleg_datei', 'buchung', 'buchung_beleg', 'einstellung', 'haushalt', 'kleinunternehmer', 'lohnsteuerbescheinigung', 'lstb_zeile', 'objekt', 'objekt_eigentum', 'person', 'serie',
+      'abwesenheit', 'beleg', 'beleg_datei', 'buchung', 'buchung_beleg', 'einstellung', 'haushalt', 'kleinunternehmer', 'lohnsteuerbescheinigung', 'lstb_zeile', 'objekt', 'objekt_eigentum', 'person', 'serie', 'tag_ausnahme', 'vorauszahlung', 'wirtschaftsgut', 'wochenmuster',
     ]);
   });
 
@@ -71,6 +71,25 @@ describe('Migrationen', () => {
     await legeBuchungAn(u, eingabe(), paar);
     await migriere(u.db);
     expect(await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).toHaveLength(1);
+  });
+
+  it('Migration 3 → 4 mit vorhandenen Daten: neue Spalten mit Standardwerten', async () => {
+    const db = neueTestDb();
+    await migriere(db, MIGRATIONEN.slice(0, 3));
+    const u = testUmgebung(db);
+    await speichereHaushalt(u, paar, 2026);
+    // Eintrag im Schema von Version 3 (ohne die neuen Spalten)
+    await db.runAsync(
+      `INSERT INTO buchung (id, einkunftsart, person, typ, datum, steuerjahr, kategorie, betrag_cent, anteil_prozent, steuerfrei, beschreibung, beleg_verweis, erstellt_am, geaendert_am)
+       VALUES ('alt', 'arbeitnehmer', 'A', 'ausgabe', '2026-03-01', 2026, 'arbeitsmittel', 4990, 10000, 0, 'Beispiel', '', '2026-03-01T10:00:00.000Z', '2026-03-01T10:00:00.000Z')`,
+      [],
+    );
+    expect(await migriere(db)).toBe(MIGRATIONEN.length);
+    const z = await db.getAllAsync<{ rechner: string | null; jaehrlich_ueblich: number }>('SELECT rechner, jaehrlich_ueblich FROM buchung', []);
+    expect(z).toEqual([{ rechner: null, jaehrlich_ueblich: 0 }]);
+    const l = await ladeBuchungen(db, 2026, 'arbeitnehmer');
+    expect(l).toHaveLength(1);
+    expect(l[0].rechner).toBeUndefined();
   });
 
   it('fehlerhafte Migration wird komplett zurückgerollt', async () => {

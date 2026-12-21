@@ -3,16 +3,18 @@
  * Miteigentum) und die Einträge, wahlweise je Objekt gefiltert.
  */
 import Feather from '@expo/vector-icons/Feather';
-import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { formatEuro, formatProzent, VOLLER_ANTEIL } from '../../domain/geld';
 import { personName } from '../../domain/haushalt';
-import type { Objekt } from '../../domain/typen';
+import { afaGebaeude, fehltFuerAfa, pruefung15 } from '../../domain/rechner';
+import type { Buchung, Objekt } from '../../domain/typen';
+import { ladeBuchungenJahre } from '../../db/repository';
 import { objektErgebnis } from '../../domain/vuv';
 import { useApp } from '../../ui/AppZustand';
 import { BuchungsListe } from '../../ui/BuchungsListe';
-import { useJahresdaten } from '../../ui/daten';
+import { fehlerText, useJahresdaten } from '../../ui/daten';
 import { Karte, Knopf, Meldung, T } from '../../ui/komponenten';
 import { Kopfzeile } from '../../ui/Kopfzeile';
 import { akzent, TIPPFLAECHE, useFarben } from '../../ui/theme';
@@ -34,9 +36,32 @@ export default function VermietungSeite() {
   );
   const gewaehlt = aktive.find((o) => o.id === auswahl);
 
+  // Für die 15-%-Prüfung: Einträge der drei Jahre nach dem Kauf (unabhängig vom gewählten Jahr)
+  const { umgebung, datenStand } = useApp();
+  const [kaufBuchungen, setKaufBuchungen] = useState<Buchung[]>([]);
+  const [ladeFehler15, setLadeFehler15] = useState<string | null>(null);
+  const kaufJahre = useMemo(() => {
+    const s = new Set<number>();
+    for (const o of daten.objekte) if (o.kaufdatum) for (let j = Number(o.kaufdatum.slice(0, 4)); j <= Number(o.kaufdatum.slice(0, 4)) + 3; j++) s.add(j);
+    return [...s].sort();
+  }, [daten.objekte]);
+  useFocusEffect(
+    useCallback(() => {
+      let ab = false;
+      ladeBuchungenJahre(umgebung.db, kaufJahre)
+        .then((l) => !ab && (setKaufBuchungen(l.filter((b) => b.einkunftsart === 'vuv')), setLadeFehler15(null)))
+        .catch((e) => !ab && setLadeFehler15(fehlerText(e)));
+      return () => {
+        ab = true;
+      };
+    }, [umgebung.db, kaufJahre, datenStand]),
+  );
+
   const kopf = (
     <View style={{ gap: 12 }}>
       {fehler ? <Meldung text={fehler} /> : null}
+      {ladeFehler15 ? <Meldung text={ladeFehler15} /> : null}
+      {daten.objekte.length > 0 ? <Knopf titel="Rechner: AfA erzeugen" art="sekundaer" symbol="percent" farbe={farbe} onPress={() => router.push('/rechner')} /> : null}
       {geladen && daten.objekte.length === 0 ? (
         <Karte akzentFarbe={farbe}>
           <T art="ueberschrift">Erstes Objekt anlegen</T>
@@ -47,7 +72,7 @@ export default function VermietungSeite() {
         </Karte>
       ) : null}
       {aktive.map((o) => (
-        <ObjektKarte key={o.id} o={o} jahr={jahr} farbe={farbe} daten={daten.buchungen} haushaltNamen={(id) => (haushalt ? personName(haushalt, id) : id)} />
+        <ObjektKarte key={o.id} o={o} jahr={jahr} farbe={farbe} daten={daten.buchungen} kaufBuchungen={kaufBuchungen} haushaltNamen={(id) => (haushalt ? personName(haushalt, id) : id)} />
       ))}
       <Knopf titel="Objekt anlegen" art="sekundaer" symbol="home" farbe={farbe} onPress={() => router.push('/objekt')} />
       {aktive.length > 1 ? (
@@ -103,18 +128,23 @@ function ObjektKarte({
   jahr,
   farbe,
   daten,
+  kaufBuchungen,
   haushaltNamen,
 }: {
   o: Objekt;
   jahr: number;
   farbe: string;
   daten: Parameters<typeof objektErgebnis>[1];
+  kaufBuchungen: readonly Buchung[];
   haushaltNamen: (id: 'A' | 'B') => string;
 }) {
   const f = useFarben();
   const e = objektErgebnis(o, daten, jahr);
   const summeEigentum = o.eigentum.reduce((s, x) => s + x.anteilProzent, 0);
   const anteile = [...e.jePerson.entries()];
+  const afa = afaGebaeude(o, jahr);
+  const afaGebucht = daten.some((b) => b.objektId === o.id && b.rechner === 'afa_gebaeude' && b.steuerjahr === jahr);
+  const p15 = pruefung15(o, kaufBuchungen);
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/objekt', params: { id: o.id } })}
@@ -141,6 +171,20 @@ function ObjektKarte({
           : null}
         {o.vermieteterAnteilProzent < VOLLER_ANTEIL ? (
           <T art="klein">Vermietet: {formatProzent(o.vermieteterAnteilProzent)} (Rest selbst genutzt)</T>
+        ) : null}
+        {afa ? (
+          <T art="klein">
+            AfA {jahr}: {formatEuro(afa.afaJahrCent)} ({afa.beschreibung})
+            {afaGebucht ? '' : ' · noch nicht als Eintrag gebucht (Rechner → „AfA erzeugen“)'}
+          </T>
+        ) : (
+          <T art="klein">{fehltFuerAfa(o)}</T>
+        )}
+        {p15 && (jahr * 10000 + 1231 >= Number(o.kaufdatum!.replace(/-/g, '')) && `${jahr}-01-01` <= p15.bis) ? (
+          <T art="klein" farbe={p15.ampel === 'gruen' ? undefined : f.seal}>
+            {p15.ampel === 'gruen' ? '● ' : p15.ampel === 'gelb' ? '▲ ' : '■ '}
+            {p15.text}
+          </T>
         ) : null}
       </Karte>
     </Pressable>

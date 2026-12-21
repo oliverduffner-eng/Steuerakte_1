@@ -24,6 +24,8 @@ import { kategorieFinden, waehlbareKategorien } from '../domain/kategorien';
 import { RHYTHMUS_TEXT } from '../domain/serien';
 import type { BuchungEingabe, Einkunftsart, Objekt, PersonId, Rhythmus, Typ, Zuordnung } from '../domain/typen';
 import { zehnTageHinweis } from '../domain/zehnTage';
+import { elsterText } from '../domain/elster';
+import { gwgGrenzeBruttoCent, istUeberGwgGrenze } from '../domain/rechner';
 import { ladeObjekte } from '../db/objekte';
 import { legeSerieAn } from '../db/serien';
 import { ladeBeleg, ladeBelegeZuBuchung } from '../db/belege';
@@ -37,6 +39,8 @@ import {
   ladeBuchung,
   legeBuchungAn,
   speichereEinstellung,
+  aendereNurBelege,
+  rechnerHerkunft,
 } from '../db/repository';
 import { useApp } from '../ui/AppZustand';
 import { Rechenhilfe } from '../ui/Rechenhilfe';
@@ -53,6 +57,7 @@ interface Formular {
   typ: Typ;
   objektId: string;
   zuFreibetrag: '' | 'uebungsleiter' | 'ehrenamt';
+  jaehrlichUeblich: boolean;
   wiederholen: boolean;
   rhythmus: Rhythmus;
   ende: string; // TT.MM.JJJJ oder leer
@@ -91,6 +96,8 @@ export default function BuchungSeite() {
   const [jahrOffen, setJahrOffen] = useState(false);
   const [endeFehler, setEndeFehler] = useState<string | undefined>(undefined);
   const anfang = useRef<string>('');
+  // Automatisch erzeugter Eintrag (Wochenmuster, AfA): nur Belege änderbar
+  const [rechner, setRechner] = useState<string | null>(null);
   const letzteHilfeBeschreibung = useRef<string>('');
   /** Zurück zur Liste; ohne Verlauf (z. B. Web-Vorschau nach Neuladen) zur Startseite. */
   const schliessen = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -118,11 +125,13 @@ export default function BuchungSeite() {
         if (quelleId) {
           const b = await ladeBuchung(umgebung.db, quelleId);
           if (!b) throw new Error('Der Eintrag wurde nicht gefunden.');
+          if (!bearbeitenId && b.rechner) throw new Error('Automatisch erzeugte Einträge (Wochenmuster, AfA) lassen sich nicht kopieren, sonst zählen sie doppelt.');
           const v = duplikatVorlage(b);
           const start: Formular = {
             typ: v.typ,
             objektId: v.objektId ?? '',
             zuFreibetrag: v.zuFreibetrag ?? '',
+            jaehrlichUeblich: !!v.jaehrlichUeblich,
             wiederholen: false,
             rhythmus: 'monatlich',
             ende: '',
@@ -138,6 +147,7 @@ export default function BuchungSeite() {
           };
           if (!ab) {
             anfang.current = JSON.stringify(start);
+            if (bearbeitenId && b.rechner) setRechner(b.rechner);
             setForm(start);
           }
         } else {
@@ -157,6 +167,7 @@ export default function BuchungSeite() {
             typ,
             objektId,
             zuFreibetrag: '',
+            jaehrlichUeblich: false,
             wiederholen: false,
             rhythmus: 'monatlich',
             ende: '',
@@ -285,6 +296,7 @@ export default function BuchungSeite() {
       person,
       objektId: einkunftsart === 'vuv' ? form.objektId || undefined : undefined,
       zuFreibetrag: einkunftsart === 'par18' && typ === 'ausgabe' && form.zuFreibetrag ? form.zuFreibetrag : undefined,
+      jaehrlichUeblich: einkunftsart === 'vuv' && form.kategorie === 'erhaltung' && form.jaehrlichUeblich ? true : undefined,
       typ,
       datum: isoDatum!,
       steuerjahr: steuerjahr!,
@@ -305,6 +317,25 @@ export default function BuchungSeite() {
 
   const speichern = async () => {
     setFehler({});
+    if (bearbeitenId && rechner) {
+      if (JSON.stringify(form) !== anfang.current) {
+        setFehler({ formular: `Dieser Eintrag stammt aus ${rechnerHerkunft(rechner)}. Ändere Betrag und Daten dort; hier kannst du nur Belege anhängen oder lösen.` });
+        return;
+      }
+      setSpeichert(true);
+      try {
+        const vorher = anfangBelege.current ? anfangBelege.current.split(',') : [];
+        const ids = belege.map((b) => b.id);
+        await aendereNurBelege(umgebung, bearbeitenId, { dazu: ids.filter((id) => !vorher.includes(id)), weg: vorher.filter((id) => !ids.includes(id)) });
+      } catch (err) {
+        setFehler({ formular: err instanceof Error ? err.message : String(err) });
+        setSpeichert(false);
+        return;
+      }
+      datenGeaendert();
+      setAbschluss('zurueck');
+      return;
+    }
     const e = eingabe();
     if (!e) return;
     setSpeichert(true);
@@ -393,6 +424,7 @@ export default function BuchungSeite() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: f.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 18, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         {fehler.formular ? <Meldung text={fehler.formular} /> : null}
+        {rechner ? <Meldung art="info" text={`Automatisch erzeugt aus ${rechnerHerkunft(rechner)}. Betrag und Daten änderst du dort; hier kannst du Belege anhängen.`} /> : null}
 
         {mitTyp ? (
           <Segment
@@ -497,6 +529,16 @@ export default function BuchungSeite() {
           </Pressable>
           {fehler.kategorie ? <T art="klein" farbe={f.seal}>{fehler.kategorie}</T> : null}
           {kategorie && !katOffen ? <T art="klein">Was gehört dazu? {kategorie.wasGehoertDazu}</T> : null}
+          {kategorie && !katOffen && elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr) ? (
+            <T art="klein">In der Erklärung: {elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr)}</T>
+          ) : null}
+          {kategorie && !katOffen ? (
+            <Pressable onPress={() => router.push({ pathname: '/leitfaden', params: { abschnitt: einkunftsart } })} accessibilityRole="link" style={{ minHeight: TIPPFLAECHE, justifyContent: 'center' }}>
+              <T art="klein" farbe={f.ink} style={{ textDecorationLine: 'underline' }}>
+                Tipps im Leitfaden
+              </T>
+            </Pressable>
+          ) : null}
           {katOffen ? (
             <View style={{ gap: 6 }}>
               {kategorien.map((k) => {
@@ -557,6 +599,41 @@ export default function BuchungSeite() {
             Ausgaben für eine steuerfreie Tätigkeit wirken nur, soweit sie die steuerfreien Einnahmen übersteigen (§ 3 Nr. 26
             Satz 2 und Nr. 26a Satz 3 EStG). Die App rechnet das in der Übersicht aus.
           </T>
+        ) : null}
+
+        {einkunftsart === 'vuv' && form.kategorie === 'erhaltung' ? (
+          <Schalter
+            titel="Jährlich übliche Erhaltungsarbeit"
+            wert={form.jaehrlichUeblich}
+            onChange={(w) => setze({ jaehrlichUeblich: w })}
+            hinweis="Zum Beispiel Wartung der Heizung. Zählt nicht zur 15-%-Grenze in den ersten drei Jahren nach dem Kauf (§ 6 Abs. 1 Nr. 1a Satz 2 EStG)."
+          />
+        ) : null}
+
+        {!bearbeitenId && (einkunftsart === 'arbeitnehmer' || einkunftsart === 'par18') && form.kategorie === 'arbeitsmittel' && betragCent !== null && istUeberGwgGrenze(steuerjahr ?? jahr, betragCent) ? (
+          <Karte>
+            <T art="klein">
+              Über {formatEuro(gwgGrenzeBruttoCent(steuerjahr ?? jahr))} (GWG-Grenze brutto) wird das Gerät über die Nutzungsdauer abgeschrieben, nicht auf einmal. Lege es stattdessen im Anlagenverzeichnis an; die App erzeugt dann jedes Jahr die AfA.
+            </T>
+            <Knopf
+              titel="Ins Anlagenverzeichnis"
+              art="sekundaer"
+              farbe={farbe}
+              onPress={() =>
+                router.replace({
+                  pathname: '/anlagen',
+                  params: {
+                    bezeichnung: form.beschreibung,
+                    kosten: String(betragCent),
+                    datum: isoDatum ?? '',
+                    einkunftsart,
+                    person: form.person === 'B' ? 'B' : 'A',
+                    anteil: anteilWert !== null ? String(anteilWert) : '',
+                  },
+                })
+              }
+            />
+          </Karte>
         ) : null}
 
         {einkunftsart === 'arbeitnehmer' && (form.kategorie === 'fahrt' || form.kategorie === 'homeoffice') ? (
@@ -703,7 +780,7 @@ export default function BuchungSeite() {
         <Knopf titel="Abbrechen" art="leise" onPress={schliessen} deaktiviert={speichert} />
         {bearbeitenId ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Knopf titel="Duplizieren" art="sekundaer" symbol="copy" onPress={duplizieren} style={{ flex: 1 }} deaktiviert={speichert} />
+            {rechner ? null : <Knopf titel="Duplizieren" art="sekundaer" symbol="copy" onPress={duplizieren} style={{ flex: 1 }} deaktiviert={speichert} />}
             <Knopf titel="Löschen" art="sekundaer" farbe={f.seal} symbol="trash-2" onPress={loeschen} style={{ flex: 1 }} deaktiviert={speichert} hinweis="Legt den Eintrag in den Papierkorb" />
           </View>
         ) : null}

@@ -3,6 +3,7 @@
  * Übungsleiter- und Ehrenamtseinnahmen mit verbrauchtem Freibetrag,
  * Kleinunternehmer-Schalter mit Ampel (§ 19 UStG).
  */
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { formatEuro } from '../../domain/geld';
@@ -13,7 +14,7 @@ import { setzeKleinunternehmer } from '../../db/lohnsteuer';
 import { useApp } from '../../ui/AppZustand';
 import { BuchungsListe } from '../../ui/BuchungsListe';
 import { fehlerText, useJahresdaten, type Jahresdaten } from '../../ui/daten';
-import { Karte, Meldung, Schalter, T, Trennlinie } from '../../ui/komponenten';
+import { Karte, Knopf, Meldung, Schalter, T, Trennlinie } from '../../ui/komponenten';
 import { Kopfzeile } from '../../ui/Kopfzeile';
 import { akzent, useFarben } from '../../ui/theme';
 
@@ -30,6 +31,7 @@ export default function Paragraf18Seite() {
       {personen.map((p) => (
         <PersonKarte key={p.id} person={p.id} name={haushalt.personen.length > 1 ? p.name : undefined} daten={daten} jahr={jahr} farbe={farbe} neuLaden={laden} />
       ))}
+      <Knopf titel="Anlagenverzeichnis und AfA" art="sekundaer" symbol="list" farbe={farbe} onPress={() => router.push('/anlagen')} />
     </View>
   );
   return (

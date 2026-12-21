@@ -9,6 +9,8 @@ import { formatDeutschesDatum, parseDeutschesDatum } from '../domain/datum';
 import { centZuEingabe, formatProzent, parseEuroEingabe, parseProzentEingabe, VOLLER_ANTEIL } from '../domain/geld';
 import type { Eigentumsanteil, Objekt, PersonId } from '../domain/typen';
 import { objektHatFehler, pruefeObjekt, type ObjektFehler } from '../domain/vuv';
+import { erzeugeAfa } from '../db/anlagen';
+import { fehltFuerAfa } from '../domain/rechner';
 import { ladeObjekte, loescheObjekt, speichereObjekt } from '../db/objekte';
 import { useApp } from '../ui/AppZustand';
 import { fehlerText } from '../ui/daten';
@@ -170,11 +172,28 @@ export default function ObjektSeite() {
     try {
       await speichereObjekt(umgebung, o, haushalt, aktuellesJahr, id);
       datenGeaendert();
-      router.back();
     } catch (err) {
       setFehler({ formular: fehlerText(err) });
       setSpeichert(false);
+      return;
     }
+    try {
+      // Bereits erzeugte AfA-Jahre an geänderte Kaufdaten anpassen (E-49)
+      const r = await erzeugeAfa(umgebung);
+      datenGeaendert();
+      if (r.geaendert > 0) {
+        Alert.alert(
+          'AfA angepasst',
+          fehltFuerAfa({ ...o, id: id ?? '' })
+            ? 'Für die Gebäude-AfA fehlen Kaufdaten. Vorhandene AfA-Einträge dieses Objekts liegen jetzt im Papierkorb. Mit vollständigen Kaufdaten entstehen sie über „AfA erzeugen“ wieder.'
+            : 'Die vorhandenen AfA-Einträge wurden an die neuen Daten angepasst.',
+        );
+      }
+    } catch (err) {
+      // Das Objekt ist gespeichert; nur die AfA-Anpassung fehlt. Nicht erneut speichern lassen (sonst doppelt).
+      Alert.alert('AfA nicht angepasst', `Das Objekt ist gespeichert, aber die AfA-Einträge konnten nicht angepasst werden: ${fehlerText(err)} Bitte im Rechner auf „AfA erzeugen“ tippen.`);
+    }
+    router.back();
   };
 
   const loeschenWirklich = async () => {
