@@ -91,14 +91,21 @@ export async function speichereHaushalt(u: Umgebung, h: Haushalt, aktuellesJahr:
           db.getFirstAsync<{ n: number }>(
             `SELECT (SELECT COUNT(*) FROM buchung WHERE person IN ('B', 'gemeinsam'))
                   + (SELECT COUNT(*) FROM serie WHERE person IN ('B', 'gemeinsam'))
-                  + (SELECT COUNT(*) FROM lohnsteuerbescheinigung WHERE person = 'B') AS n`,
+                  + (SELECT COUNT(*) FROM lohnsteuerbescheinigung WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM vorauszahlung WHERE person IN ('B', 'gemeinsam') AND est_cent + soli_cent + kist_cent > 0)
+                  + (SELECT COUNT(*) FROM wochenmuster WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM wirtschaftsgut WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM kind WHERE zuordnung IN ('B', 'gemeinsam'))
+                  + (SELECT COUNT(*) FROM kapitalertrag WHERE person IN ('B', 'gemeinsam'))
+                  + (SELECT COUNT(*) FROM lohnfall WHERE person = 'B')
+                  + (SELECT COUNT(*) FROM person_angaben WHERE person = 'B') AS n`,
             [],
           ),
         'Die Buchungen konnten nicht geprüft werden.',
       );
       if ((anzahl?.n ?? 0) > 0) {
         throw new SpeicherFehler(
-          'Die zweite Person hat noch Einträge (auch im Papierkorb), Serien oder Lohnsteuerbescheinigungen, oder es gibt gemeinsame Einträge. Bitte diese zuerst löschen oder einer anderen Person zuordnen.',
+          'Die zweite Person hat noch Daten (Einträge auch im Papierkorb, Serien, Lohnsteuerbescheinigungen, Vorauszahlungen, Wochenmuster, Anlagen, Kinder, Kapitalerträge, Lohnfälle oder Angaben), oder es gibt gemeinsame Einträge. Bitte diese zuerst löschen oder einer anderen Person zuordnen.',
         );
       }
       const eigentum = await lese(

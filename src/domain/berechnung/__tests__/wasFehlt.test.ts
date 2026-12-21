@@ -54,3 +54,11 @@ describe('wasFehltNoch', () => {
     expect(wasFehltNoch(d, allein, 2026, []).find((x) => x.id === 'belege')?.text).toContain('1 Eintrag hat');
   });
 });
+
+describe('wasFehltNoch: Kinder ohne Monatsangabe', () => {
+  it('Kind ohne Angabe für das Jahr: wichtig; mit Angabe 0: kein Hinweis', () => {
+    const k = (m: Record<number, number>) => ({ id: 'k', name: 'Beispielkind', geburtsdatum: '2020-01-01', zuordnung: 'A' as const, kindergeldMonate: m });
+    expect(wasFehltNoch(daten({ kinder: [k({ 2025: 12 })] }), allein, 2026, []).find((x) => x.id === 'kind-k')?.art).toBe('wichtig');
+    expect(ids(wasFehltNoch(daten({ kinder: [k({ 2026: 0 })] }), allein, 2026, []))).not.toContain('kind-k');
+  });
+});

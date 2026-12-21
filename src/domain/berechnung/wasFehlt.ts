@@ -21,7 +21,7 @@ export interface FehltHinweis {
 }
 
 /** Grenze der Pflichtveranlagung für Einkünfte ohne Lohnsteuerabzug und Lohnersatzleistungen (§ 46 Abs. 2 Nr. 1 EStG). */
-const PFLICHT_GRENZE_CENT = 41000;
+const PFLICHT_GRENZE_CENT = 41000; // TODO Oli prüfen (nicht in SPEC 8.1)
 
 const PV_ARTEN = new Set(['steuerfrei_dba', 'elterngeld', 'krankengeld', 'alg1', 'kurzarbeitergeld', 'lohnersatz_sonstiges']);
 
@@ -96,9 +96,21 @@ export function wasFehltNoch(d: Steuerdaten, h: Haushalt, jahr: number, aktiveMo
     }
   }
 
+  // 6a Kinder ohne Monatsangabe im Jahr
+  for (const k of d.kinder.filter((x) => Number(x.geburtsdatum.slice(0, 4)) <= jahr && x.kindergeldMonate[jahr] === undefined)) {
+    l.push({
+      id: `kind-${k.id}`,
+      art: 'wichtig',
+      text: `${k.name}: Monate mit Kindergeld für ${jahr} fehlen. Ohne sie rechnet die App für ${jahr} ohne dieses Kind.`,
+      fundstelle: '§ 31, § 32 Abs. 3 und 6 EStG',
+      ziel: '/kinder',
+    });
+  }
+
   // 6 Kinderbetreuung
   const betreuung = jahrBuchungen.some((b) => b.kategorie === 'kinderbetreuung');
-  const unter14 = d.kinder.filter((k) => jahr - Number(k.geburtsdatum.slice(0, 4)) < 14 && (k.kindergeldMonate[jahr] ?? 0) > 0);
+  // gleiche Altersgrenze wie in der Berechnung: unter 14 zu Jahresbeginn
+  const unter14 = d.kinder.filter((k) => jahr - Number(k.geburtsdatum.slice(0, 4)) - 1 < 14 && (k.kindergeldMonate[jahr] ?? 0) > 0);
   if (unter14.length > 0 && !betreuung) {
     l.push({
       id: 'betreuung',

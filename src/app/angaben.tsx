@@ -21,6 +21,18 @@ interface Entwurf {
   alleinerziehend: string;
   krankengeld: boolean;
   unterhaltEinkuenfte: string;
+  weitere: string;
+}
+
+const zeigeBetrag = (c: number) => (c < 0 ? `-${centZuEingabe(-c)}` : centZuEingabe(c));
+function liesBetrag(s: string): number | null {
+  const t = s.trim().replace(/^[−–]/, '-');
+  if (t === '') return 0;
+  if (t.startsWith('-')) {
+    const c = parseEuroEingabe(t.slice(1));
+    return c === null ? null : -c;
+  }
+  return parseEuroEingabe(t);
 }
 
 const zuEntwurf = (a: PersonAngaben): Entwurf => ({
@@ -32,6 +44,7 @@ const zuEntwurf = (a: PersonAngaben): Entwurf => ({
   alleinerziehend: a.alleinerziehendMonate ? String(a.alleinerziehendMonate) : '',
   krankengeld: a.krankengeldAnspruch,
   unterhaltEinkuenfte: a.unterhaltEmpfaengerEinkuenfteCent ? centZuEingabe(a.unterhaltEmpfaengerEinkuenfteCent) : '',
+  weitere: a.weitereEinkuenfteCent ? zeigeBetrag(a.weitereEinkuenfteCent) : '',
 });
 
 const ganzzahl = (s: string): number | null => (s.trim() === '' ? 0 : /^\d{1,3}$/.test(s.trim()) ? Number(s.trim()) : null);
@@ -80,6 +93,8 @@ export default function AngabenSeite() {
     if (gdb === null) return setMeldung({ text: 'Grad der Behinderung: eine Zahl (0 oder 20 bis 100).', art: 'fehler' });
     if (pg === null) return setMeldung({ text: 'Pflegegrad: eine Zahl von 0 bis 5.', art: 'fehler' });
     if (ae === null) return setMeldung({ text: 'Monate alleinerziehend: eine Zahl von 0 bis 12.', art: 'fehler' });
+    const we = liesBetrag(entwurf.weitere);
+    if (we === null) return setMeldung({ text: 'Bitte die weiteren Einkünfte prüfen (z. B. 2.400,00 oder -500,00).', art: 'fehler' });
     if (ue === null) return setMeldung({ text: 'Bitte die Einkünfte der unterstützten Person prüfen (z. B. 1.200,00).', art: 'fehler' });
     const a: PersonAngaben = {
       ...alt,
@@ -91,6 +106,7 @@ export default function AngabenSeite() {
       alleinerziehendMonate: ae,
       krankengeldAnspruch: entwurf.krankengeld,
       unterhaltEmpfaengerEinkuenfteCent: ue,
+      weitereEinkuenfteCent: we,
     };
     setSpeichert(true);
     try {
@@ -114,7 +130,7 @@ export default function AngabenSeite() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         <T art="titel">Persönliche Angaben {jahr}</T>
         {haushalt.personen.length > 1 ? (
-          <Segment optionen={haushalt.personen.map((p) => ({ wert: p.id, titel: p.name }))} wert={person} onChange={personWechseln} />
+          <Segment label="Person" optionen={haushalt.personen.map((p) => ({ wert: p.id, titel: p.name }))} wert={person} onChange={personWechseln} />
         ) : null}
         {meldung ? <Meldung text={meldung.text} art={meldung.art} /> : null}
         <Karte>
@@ -165,6 +181,17 @@ export default function AngabenSeite() {
             keyboardType="decimal-pad"
             placeholder="0,00"
             hinweis={`Nur wenn du unter Privat Unterhalt nach § 33a eingetragen hast. Über ${formatEuro(berechnungswerte(jahr).unterhalt33a.wert.anrechnungsfreiCent)} mindern sie den Höchstbetrag.`}
+          />
+        </Karte>
+        <Karte>
+          <T art="ueberschrift">Weitere Einkünfte (geschätzt)</T>
+          <Feld
+            label="Weitere Einkünfte im Jahr"
+            value={entwurf.weitere}
+            onChangeText={(v) => setze({ weitere: v })}
+            keyboardType="numbers-and-punctuation"
+            placeholder="0,00"
+            hinweis="Einkünfte, die die App nicht erfasst, z. B. steuerpflichtiger Teil einer Rente. Sie wirken auf Steuersatz und Erstattung. Verlust mit Minus."
           />
         </Karte>
         <Knopf titel="Speichern" symbol="check" onPress={speichern} beschaeftigt={speichert} />

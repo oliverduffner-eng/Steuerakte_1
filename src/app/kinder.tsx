@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { formatDeutschesDatum, parseDeutschesDatum } from '../domain/datum';
+import { kindergeldMonateVorschlag } from '../domain/kinder';
 import type { Kind, Zuordnung } from '../domain/typen';
 import { ladeKinder, loescheKind, speichereKind } from '../db/modulV';
 import { useApp } from '../ui/AppZustand';
@@ -17,6 +18,8 @@ interface Entwurf {
   zuordnung: Zuordnung;
   monate: string;
   monateAlle: Record<number, number>;
+  /** Monate sind ein Vorschlag aus dem Geburtsdatum, noch nicht gespeichert */
+  vorschlag?: boolean;
 }
 
 export default function KinderSeite() {
@@ -46,7 +49,7 @@ export default function KinderSeite() {
 
   const neu = () => {
     setMeldung(null);
-    setEntwurf({ name: '', geburtsdatum: '', zuordnung: paar ? 'gemeinsam' : 'A', monate: '12', monateAlle: {} });
+    setEntwurf({ name: '', geburtsdatum: '', zuordnung: paar ? 'gemeinsam' : 'A', monate: '', monateAlle: {} });
   };
   const bearbeiten = (k: Kind) => {
     setMeldung(null);
@@ -55,7 +58,8 @@ export default function KinderSeite() {
       name: k.name,
       geburtsdatum: formatDeutschesDatum(k.geburtsdatum),
       zuordnung: k.zuordnung,
-      monate: String(k.kindergeldMonate[jahr] ?? 0),
+      monate: String(k.kindergeldMonate[jahr] ?? kindergeldMonateVorschlag(k.geburtsdatum, jahr)),
+      vorschlag: k.kindergeldMonate[jahr] === undefined,
       monateAlle: k.kindergeldMonate,
     });
   };
@@ -64,8 +68,9 @@ export default function KinderSeite() {
     if (!entwurf) return;
     const geb = parseDeutschesDatum(entwurf.geburtsdatum);
     if (!geb) return setMeldung({ text: 'Bitte das Geburtsdatum als TT.MM.JJJJ eingeben.', art: 'fehler' });
-    const m = Number(entwurf.monate.trim());
-    if (!/^\d{1,2}$/.test(entwurf.monate.trim()) || m > 12) return setMeldung({ text: 'Monate mit Kindergeld: eine Zahl von 0 bis 12.', art: 'fehler' });
+    const eingabe = entwurf.monate.trim() === '' ? String(kindergeldMonateVorschlag(geb, jahr)) : entwurf.monate.trim();
+    const m = Number(eingabe);
+    if (!/^\d{1,2}$/.test(eingabe) || m > 12) return setMeldung({ text: 'Monate mit Kindergeld: eine Zahl von 0 bis 12.', art: 'fehler' });
     setSpeichert(true);
     try {
       await speichereKind(umgebung, {
@@ -120,7 +125,8 @@ export default function KinderSeite() {
               value={entwurf.monate}
               onChangeText={(v) => setEntwurf({ ...entwurf, monate: v })}
               keyboardType="number-pad"
-              hinweis="Im Geburtsjahr ab dem Geburtsmonat; über 18 nur in Ausbildung (§ 32 Abs. 4 EStG)."
+              placeholder="leer = aus dem Geburtsdatum"
+              hinweis={`${entwurf.vorschlag ? 'Vorschlag aus dem Geburtsdatum, bitte prüfen und speichern. ' : ''}Im Geburtsjahr ab dem Geburtsmonat; über 18 nur in Ausbildung (§ 32 Abs. 4 EStG).`}
             />
             {entwurf.zuordnung !== 'gemeinsam' ? (
               <T art="klein">Der andere Elternteil gehört nicht zu diesem Haushalt: Die App rechnet mit dem halben Kinderfreibetrag und dem halben Kindergeld.</T>
@@ -137,13 +143,13 @@ export default function KinderSeite() {
                 key={k.id}
                 onPress={() => bearbeiten(k)}
                 accessibilityRole="button"
-                accessibilityLabel={`${k.name}, geboren ${formatDeutschesDatum(k.geburtsdatum)}, ${k.kindergeldMonate[jahr] ?? 0} Monate Kindergeld. Bearbeiten`}
+                accessibilityLabel={`${k.name}, geboren ${formatDeutschesDatum(k.geburtsdatum)}, ${k.kindergeldMonate[jahr] ?? 'keine Angabe zu'} Monate Kindergeld. Bearbeiten`}
                 style={{ minHeight: TIPPFLAECHE }}
               >
                 <Karte>
                   <T art="textFett">{k.name}</T>
                   <T art="klein">
-                    geboren {formatDeutschesDatum(k.geburtsdatum)} · {k.kindergeldMonate[jahr] ?? 0} Monate Kindergeld {jahr}
+                    geboren {formatDeutschesDatum(k.geburtsdatum)} · {k.kindergeldMonate[jahr] === undefined ? `Monate für ${jahr} fehlen` : `${k.kindergeldMonate[jahr]} Monate Kindergeld ${jahr}`}
                     {paar ? ` · ${k.zuordnung === 'gemeinsam' ? 'gemeinsam' : `nur ${haushalt.personen.find((p) => p.id === k.zuordnung)?.name ?? k.zuordnung}`}` : ''}
                   </T>
                 </Karte>

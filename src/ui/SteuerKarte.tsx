@@ -82,7 +82,7 @@ export function SteuerKarte({ daten, haushalt, jahr, personFilter }: { daten: St
               : vergleich.vorteilZusammenCent < 0
                 ? `Einzelveranlagung ist um ${formatEuro(-vergleich.vorteilZusammenCent)} günstiger.`
                 : 'Beide Formen führen zur gleichen Steuer.'}
-            {haushalt.veranlagung === 'einzel' ? ' Gewählt ist Einzelveranlagung (Einstellungen).' : ''}
+            {haushalt.veranlagung === 'einzel' ? ' Gewählt ist Einzelveranlagung (Einstellungen).' : ''} Der Vergleich ist erst aussagekräftig, wenn alles eingetragen ist.
           </T>
         </>
       ) : null}

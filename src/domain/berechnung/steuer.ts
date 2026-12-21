@@ -14,6 +14,7 @@ import { berechnungswerte, jahreswerte, type WertStatus } from '../jahreswerte';
 import { summeZeile } from '../lohnsteuer';
 import type { BesondererLohnfall, Haushalt, Kapitalertrag, Kind, PersonAngaben, PersonId, Zuordnung } from '../typen';
 import { LEERE_ANGABEN } from '../typen';
+import { werbungskostenVergleich } from '../werbungskosten';
 import { einkuenftePerson, type Datenbestand } from './einkuenfte';
 import { grenzsteuersatz, kirchensteuersatz, solidaritaetszuschlag, tarifCent, tarifFormel } from './tarif';
 
@@ -74,8 +75,6 @@ export interface Steuerergebnis {
   wertStatus: WertStatus;
 }
 
-const RIESTER_GRUNDZULAGE_CENT = 17500; // § 84 EStG; TODO Oli prüfen
-const RIESTER_KINDERZULAGE_CENT = (geburtsjahr: number) => (geburtsjahr >= 2008 ? 30000 : 18500); // § 85 EStG; TODO Oli prüfen
 
 const pz = (zaehler: number, nenner: number) => (nenner > 0 ? Math.round((zaehler / nenner) * 10000) : 0);
 
@@ -184,11 +183,16 @@ function rohwerte(d: Steuerdaten, e: Einheit, jahr: number, name: (p: PersonId) 
     const ausserordentlich = z10 + lfSumme(['abfindung', 'mehrjaehrig']);
     const ohneLstb = lfSumme(['ohne_lstb']);
     const weitere = angabenVon(d, p, jahr).weitereEinkuenfteCent;
-    const s = ein.summeCent + ausserordentlich + ohneLstb + weitere;
+    // Lohn ohne Steuerabzug gehört zum Arbeitslohn: Pauschbetragsvergleich über den gesamten Lohn (§ 9a Satz 1 Nr. 1)
+    const an = ein.arbeitnehmer;
+    const lohnGesamt = an.arbeitslohnCent + ohneLstb;
+    const vergl = ohneLstb ? werbungskostenVergleich(an.werbungskostenErfasstCent - an.anrechnung.summeCent, jahr, lohnGesamt) : an.vergleich;
+    const anCent = ein.hatArbeitnehmer || ohneLstb ? lohnGesamt - vergl.abzugCent : 0;
+    const s = ein.summeCent - (ein.hatArbeitnehmer ? an.einkuenfteCent : 0) + anCent + ausserordentlich + weitere;
     summe += s;
     fuenftel += ausserordentlich;
     const pre = e.personen.length > 1 ? `${name(p)}: ` : '';
-    if (ein.hatArbeitnehmer || ohneLstb) zeilen.push({ text: `${pre}Arbeitnehmer`, betragCent: (ein.hatArbeitnehmer ? ein.arbeitnehmer.einkuenfteCent : 0) + ohneLstb });
+    if (ein.hatArbeitnehmer || ohneLstb) zeilen.push({ text: `${pre}Arbeitnehmer`, betragCent: anCent });
     if (ausserordentlich) zeilen.push({ text: `${pre}Abfindung / mehrjähriger Arbeitslohn (Fünftelregelung)`, betragCent: ausserordentlich });
     if (ein.vuvCent) zeilen.push({ text: `${pre}Vermietung`, betragCent: ein.vuvCent });
     if (ein.par18.gewinnCent) zeilen.push({ text: `${pre}§ 18 (Gewinn)`, betragCent: ein.par18.gewinnCent });
@@ -196,8 +200,7 @@ function rohwerte(d: Steuerdaten, e: Einheit, jahr: number, name: (p: PersonId) 
     // Progressionsvorbehalt: Lohnersatz (Zeile 15 + Maske) abzüglich nicht verbrauchtem AN-Pauschbetrag; steuerfreier Lohn (DBA)
     const lohnersatz = summeZeile(d.lstb, p, jahr, '15') + lfSumme(['elterngeld', 'krankengeld', 'alg1', 'kurzarbeitergeld', 'lohnersatz_sonstiges']);
     const dba = summeZeile(d.lstb, p, jahr, '16a') + summeZeile(d.lstb, p, jahr, '16b') + lfSumme(['steuerfrei_dba']);
-    const lohn = ein.arbeitnehmer.arbeitslohnCent;
-    const pbRest = ein.arbeitnehmer.vergleich.einzelnachweisLohnt ? 0 : Math.max(0, anpb - lohn);
+    const pbRest = vergl.einzelnachweisLohnt ? 0 : Math.max(0, anpb - lohnGesamt);
     pv += Math.max(0, lohnersatz - pbRest) + dba;
   }
   const kinderMonate = d.kinder
@@ -220,7 +223,7 @@ interface Abzuege {
   altersvorsorgeZulage: number;
 }
 
-function abzuege(d: Steuerdaten, e: Einheit, jahr: number, gdeVorSA: number, kinderZahl: number, hinweise: string[]): Abzuege {
+function abzuege(d: Steuerdaten, h: Haushalt, e: Einheit, jahr: number, gdeVorSA: number, kinderZahl: number, hinweise: string[]): Abzuege {
   const bw = berechnungswerte(jahr);
   const w = jahreswerte(jahr);
   const f = e.splitting ? 2 : 1;
@@ -239,9 +242,10 @@ function abzuege(d: Steuerdaten, e: Einheit, jahr: number, gdeVorSA: number, kin
   let hoechstSonstige = 0;
   for (const p of e.personen) {
     const a = angabenVon(d, p, jahr);
-    const kv = zeile('25', p);
+    // Steuerfreie Zuschüsse (Zeile 24a KV, 24c PV) mindern die Beiträge (§ 10 Abs. 2 Satz 1 Nr. 1 EStG)
+    const kv = Math.max(0, zeile('25', p) - zeile('24a', p));
     const kvGekuerzt = a.krankengeldAnspruch ? kv - Math.round((kv * bw.kvKrankengeldKuerzungProzent.wert) / 10000) : kv;
-    basisKvPv += kvGekuerzt + zeile('26', p);
+    basisKvPv += kvGekuerzt + Math.max(0, zeile('26', p) - zeile('24c', p));
     sonstige += zeile('27', p) + (kv - kvGekuerzt);
     const zuschuss = zeile('24a', p) + zeile('24b', p) + zeile('24c', p) > 0 || kv > 0;
     hoechstSonstige += zuschuss ? bw.sonstigeVorsorge.wert.mitZuschussCent : bw.sonstigeVorsorge.wert.ohneZuschussCent;
@@ -253,20 +257,34 @@ function abzuege(d: Steuerdaten, e: Einheit, jahr: number, gdeVorSA: number, kin
   if (summe('kv_pv_privat') > 0) hinweise.push('Private Kranken- und Pflegeversicherung wird ganz als Basisabsicherung angesetzt. Wahlleistungen gehören zu den sonstigen Vorsorgeaufwendungen.');
 
   /* Altersvorsorge § 10a (Riester, Altersvorsorgedepot ab 2027) mit Zulage */
-  const avBeitrag = summe('riester') + (jahr >= 2027 ? summe('altersvorsorgedepot') : 0);
+  // Je Person mit eigenem Vertrag (§ 10a Abs. 1, 3; § 84): Höchstbetrag und Grundzulage je Person.
+  // Kinderzulage (§ 85) je Kind nur einmal: bei der ersten Person des Haushalts mit Vertrag (gesetzlich: Mutter, § 85 Abs. 2).
+  const az = bw.altersvorsorgeZulage.wert;
+  const avKats = (b: (typeof privat)[number]) => b.kategorie === 'riester' || (jahr >= 2027 && b.kategorie === 'altersvorsorgedepot');
+  const avBeitragVon = (p: PersonId) =>
+    Math.round(privat.filter((b) => avKats(b) && (b.person === p || b.person === 'gemeinsam')).reduce((s, b) => s + wirksamerBetragCent(b) * (b.person === 'gemeinsam' ? 0.5 : 1), 0));
+  const mitVertrag = h.personen.map((x) => x.id).filter((p) => avBeitragVon(p) > 0);
   let avSA = 0;
   let avZulage = 0;
-  if (avBeitrag > 0) {
-    const zulagenKinder = d.kinder.filter((k) => (k.kindergeldMonate[jahr] ?? 0) > 0 && anteil(k.zuordnung, e.personen, e.splitting) > 0);
-    const kinderzulage = zulagenKinder.reduce((s, k) => s + RIESTER_KINDERZULAGE_CENT(Number(k.geburtsdatum.slice(0, 4))), 0);
-    avZulage = RIESTER_GRUNDZULAGE_CENT * Math.min(e.personen.length, f) + kinderzulage;
-    avSA = Math.min(avBeitrag + avZulage, w.altersvorsorgeHoechstbetrag10aCent.wert * Math.min(e.personen.length, f));
-    hinweise.push('Riester/Altersvorsorge: angenommen, der Mindesteigenbeitrag ist erreicht und die volle Grundzulage (175 €) sowie Kinderzulagen stehen zu.');
+  for (const p of e.personen.filter((x) => mitVertrag.includes(x))) {
+    let zulage = az.grundCent;
+    if (mitVertrag[0] === p) {
+      zulage += d.kinder
+        .filter((k) => (k.kindergeldMonate[jahr] ?? 0) > 0 && (k.zuordnung === 'gemeinsam' || k.zuordnung === p))
+        .reduce((s, k) => s + (Number(k.geburtsdatum.slice(0, 4)) >= 2008 ? az.kindAb2008Cent : az.kindVor2008Cent), 0);
+    }
+    avZulage += zulage;
+    avSA += Math.min(avBeitragVon(p) + zulage, w.altersvorsorgeHoechstbetrag10aCent.wert);
+  }
+  if (mitVertrag.length) {
+    hinweise.push('Riester/Altersvorsorge: angenommen, der Mindesteigenbeitrag ist erreicht und Grund- sowie Kinderzulagen stehen voll zu; Kinderzulagen bei einer Person.');
   }
 
   /* Übrige Sonderausgaben */
   const kistLohn = zs('6') + zs('7') + zs('13') + zs('14');
-  const kist = kistLohn + summe('kirchensteuer_gezahlt') + summe('kirchensteuer_erstattet'); // erstattet ist negativ (Wirkung „minderung“)
+  // Kirchensteuer-Vorauszahlungen des Jahres sind gezahlte Kirchensteuer (§ 10 Abs. 1 Nr. 4)
+  const kistVz = Math.round(d.vorauszahlungen.filter((v) => v.jahr === jahr).reduce((s, v) => s + v.kistCent * anteil(v.person, e.personen, e.splitting), 0));
+  const kist = kistLohn + kistVz + summe('kirchensteuer_gezahlt') + summe('kirchensteuer_erstattet'); // erstattet ist negativ (Wirkung „minderung“)
   const kistAbzug = Math.max(0, kist);
   const kistUeberhang = Math.max(0, -kist);
   const spendenRoh = summe('spende');
@@ -281,7 +299,9 @@ function abzuege(d: Steuerdaten, e: Einheit, jahr: number, gdeVorSA: number, kin
   for (const kind of d.kinder) {
     const b = summe('kinderbetreuung', (x) => x.kindId === kind.id);
     if (b > 0 && alterAmJahresbeginn(kind.geburtsdatum, jahr) < 14) {
-      betreuung += Math.min(Math.floor((b * kb.satzProzent) / 10000), kb.hoechstbetragCent);
+      // Einzelveranlagung von Ehegatten, gemeinsames Kind: Höchstbetrag je Elternteil zur Hälfte (§ 26a Abs. 2 Satz 1 EStG)
+      const hoechst = kind.zuordnung === 'gemeinsam' && !e.splitting && h.personen.length > 1 ? Math.floor(kb.hoechstbetragCent / 2) : kb.hoechstbetragCent;
+      betreuung += Math.min(Math.floor((b * kb.satzProzent) / 10000), hoechst);
     }
     const sg = summe('schulgeld', (x) => x.kindId === kind.id);
     if (sg > 0) schulgeld += Math.min(Math.floor((sg * bw.schulgeld.wert.satzProzent) / 10000), bw.schulgeld.wert.hoechstCent);
@@ -322,7 +342,8 @@ function abzuege(d: Steuerdaten, e: Einheit, jahr: number, gdeVorSA: number, kin
   let u33aAbzug = 0;
   if (u33a > 0) {
     const ua = bw.unterhalt33a.wert;
-    const eigene = e.personen.reduce((s, p) => s + angabenVon(d, p, jahr).unterhaltEmpfaengerEinkuenfteCent, 0);
+    // Eine unterstützte Person: Einkünfte nur einmal (höchster eingetragener Wert), auch wenn beide sie angeben
+    const eigene = Math.max(0, ...e.personen.map((p) => angabenVon(d, p, jahr).unterhaltEmpfaengerEinkuenfteCent));
     u33aAbzug = Math.min(u33a, Math.max(0, ua.hoechstCent - Math.max(0, eigene - ua.anrechnungsfreiCent)));
     hinweise.push('Unterhalt § 33a: gerechnet für eine unterstützte Person über das ganze Jahr.');
   }
@@ -338,7 +359,9 @@ function abzuege(d: Steuerdaten, e: Einheit, jahr: number, gdeVorSA: number, kin
         .filter((b) => b.kategorie === kat)
         .reduce((s, b) => s + Math.min(b.arbeitskostenCent ?? b.betragCent, b.betragCent) * anteil(b.person, e.personen, e.splitting), 0),
     );
-  const erm = (betrag: number, sh: { satzProzent: number; hoechstbetragCent: number }) => Math.min(Math.floor((betrag * sh.satzProzent) / 10000), sh.hoechstbetragCent);
+  // Einzelveranlagung von Ehegatten: Höchstbeträge je Haushalt, jedem zur Hälfte (§ 35a Abs. 5 Satz 4, § 26a Abs. 2 EStG)
+  const teiler = !e.splitting && h.personen.length > 1 ? 2 : 1;
+  const erm = (betrag: number, sh: { satzProzent: number; hoechstbetragCent: number }) => Math.min(Math.floor((betrag * sh.satzProzent) / 10000), Math.floor(sh.hoechstbetragCent / teiler));
   const hn = erm(arbeitskosten('haushaltsnahe_dl'), w.haushaltsnah35a.wert);
   const hw = erm(arbeitskosten('handwerker'), w.handwerker35a.wert);
   const mj = erm(summe('minijob_haushalt'), bw.minijob35a.wert);
@@ -346,7 +369,7 @@ function abzuege(d: Steuerdaten, e: Einheit, jahr: number, gdeVorSA: number, kin
   if (mj) zeilen35a.push({ text: 'Minijob im Haushalt (20 %)', betragCent: mj });
   if (hn) zeilen35a.push({ text: 'Haushaltsnahe Dienstleistungen (20 % der Arbeitskosten)', betragCent: hn });
   if (hw) zeilen35a.push({ text: 'Handwerkerleistungen (Anteil der Arbeitskosten)', betragCent: hw });
-  if (privat.some((b) => (b.kategorie === 'handwerker' || b.kategorie === 'haushaltsnahe_dl') && b.arbeitskostenCent === undefined)) {
+  if (privat.some((b) => (b.kategorie === 'handwerker' || b.kategorie === 'haushaltsnahe_dl') && b.arbeitskostenCent == null)) {
     hinweise.push('Bei § 35a fehlt in mindestens einem Eintrag der Arbeitskostenanteil; die App rechnet dort mit dem ganzen Betrag.');
   }
   if (parteiErm) zeilen35a.push({ text: 'Parteispenden (50 %, § 34g)', betragCent: parteiErm });
@@ -367,6 +390,8 @@ function abzuege(d: Steuerdaten, e: Einheit, jahr: number, gdeVorSA: number, kin
 
 interface Kapital {
   einkuenfteCent: number;
+  /** anrechenbare ausländische Quellensteuer */
+  quellensteuerCent: number;
   abgeltungCent: number;
   soliCent: number;
   kistCent: number;
@@ -385,9 +410,12 @@ function kapital(d: Steuerdaten, e: Einheit, jahr: number, h: Haushalt): Kapital
   const roh = Math.max(0, aktien + uebrige);
   const sparer = e.splitting ? w.sparerPauschbetrag.wert.zusammenCent : w.sparerPauschbetrag.wert.einzelCent * e.personen.length;
   const einkuenfte = Math.max(0, roh - sparer);
-  // Kirchensteuerpflicht: Satz nur, wenn alle Personen der Einheit kirchensteuerpflichtig sind (vereinfacht)
-  const kistPflicht = e.personen.every((p) => h.personen.find((x) => x.id === p)?.kirchensteuerpflichtig);
-  const kSatz = kistPflicht ? kirchensteuersatz(h.bundesland) : 0;
+  // Kirchensteuer: Anteil der positiven Erträge, die kirchensteuerpflichtigen Personen gehören (Gemeinschaftskonto je zur Hälfte)
+  const pflichtig = (p: PersonId) => (h.personen.find((x) => x.id === p)?.kirchensteuerpflichtig ? 1 : 0);
+  const pflichtAnteilKonto = (z: Zuordnung) => (z === 'gemeinsam' ? (pflichtig('A') + pflichtig('B')) / 2 : pflichtig(z));
+  const positiv = eigene.reduce((s, x) => s + Math.max(0, x.k.ertraegeCent) * x.f, 0);
+  const pflichtAnteil = positiv > 0 ? eigene.reduce((s, x) => s + Math.max(0, x.k.ertraegeCent) * x.f * pflichtAnteilKonto(x.k.person), 0) / positiv : 0;
+  const kSatz = Math.round(kirchensteuersatz(h.bundesland) * pflichtAnteil);
   const qst = sum((k) => k.quellensteuerCent);
   // § 32d Abs. 1 Satz 3–5: (e − 4q) / (4 + k)
   const satzA = bw.abgeltungsteuerProzent.wert / 10000;
@@ -397,6 +425,7 @@ function kapital(d: Steuerdaten, e: Einheit, jahr: number, h: Haushalt): Kapital
   if (roh) zeilen.push({ text: 'Sparer-Pauschbetrag', betragCent: -Math.min(roh, sparer) });
   return {
     einkuenfteCent: einkuenfte,
+    quellensteuerCent: qst,
     abgeltungCent: abgeltung,
     soliCent: Math.floor((abgeltung * 55) / 1000),
     kistCent: Math.floor((abgeltung * kSatz) / 10000),
@@ -433,7 +462,7 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
 
   // GdE vorläufig (für Spendengrenze und zumutbare Belastung); KiSt-Erstattungsüberhang wird hinzugerechnet
   const gdeOhne = r.summeEinkuenfte - entlastung;
-  const ab = abzuege(d, e, jahr, gdeOhne, r.kinderZahl, hinweise);
+  const ab = abzuege(d, h, e, jahr, gdeOhne, r.kinderZahl, hinweise);
   const gde = gdeOhne + ab.kistUeberhang;
 
   // 5 Kinderfreibeträge: je Kind und Elternteil; Zusammenveranlagung/gemeinsames Kind: beide Hälften
@@ -477,17 +506,28 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
   let estTarif = einkommensteuerTarif(zve, tk);
   let abgeltung = kap.abgeltungCent;
   let kapImTarif = false;
+  let qstAnrechnung = 0;
   if (kap.einkuenfteCent > 0) {
-    const mitKap = einkommensteuerTarif(zve + kap.einkuenfteCent, tk);
-    if (mitKap - estTarif < kap.abgeltungCent) {
-      estTarif = mitKap;
+    // § 32d Abs. 6: Vergleich einschließlich Zuschlagsteuern; Quellensteuer wird im Tarif angerechnet (§ 32d Abs. 6 Satz 2 i. V. m. § 34c)
+    const bmgOhneKfb = Math.max(0, einkommen - kfb);
+    const last = (mitKap: boolean) => {
+      const k = mitKap ? kap.einkuenfteCent : 0;
+      const t = einkommensteuerTarif(zve + k, tk);
+      const q = mitKap ? Math.min(kap.quellensteuerCent, t) : 0;
+      const zz = zuschlaege(jahr, h, e, Math.max(0, einkommensteuerTarif(bmgOhneKfb + k, tk) - q));
+      return t - q + zz.soli.soliCent + zz.kist + (mitKap ? 0 : kap.abgeltungCent + kap.soliCent + kap.kistCent);
+    };
+    if (last(true) < last(false)) {
+      estTarif = einkommensteuerTarif(zve + kap.einkuenfteCent, tk);
       abgeltung = 0;
       kapImTarif = true;
+      qstAnrechnung = Math.min(kap.quellensteuerCent, estTarif);
     }
   }
 
   // 7 Steuerermäßigungen (§ 35a, § 34g) höchstens bis zur tariflichen Steuer
-  const ermaessigung = Math.min(ab.ermaessigung35a + ab.parteispendeErmaessigung, estTarif);
+  const ermaessigung = Math.min(ab.ermaessigung35a + ab.parteispendeErmaessigung + qstAnrechnung, estTarif);
+  if (qstAnrechnung) ab.zeilen35a.push({ text: 'Ausländische Quellensteuer (§ 34c)', betragCent: qstAnrechnung });
   const estNachErm = estTarif - ermaessigung;
   const hinzurechnung = (kfbGuenstiger ? kindergeld : 0) + avHinzu;
   const est = estNachErm + hinzurechnung + abgeltung;
@@ -532,6 +572,7 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
 
   const wertStatus = schlechtesterStatus([tarifFormel(jahr).status, bw.kinderfreibetrag.status, bw.basisvorsorgeHoechstCent.status, jahreswerte(jahr).soliFreigrenzeCent.status]);
   if (wertStatus === 'entwurf') hinweise.push(`Für ${jahr} gelten teilweise Werte aus einem Gesetzentwurf.`);
+  if (jahr === 2027) hinweise.push('Basisvorsorge-Höchstbetrag und Kindergeld 2027 stehen noch nicht fest; gerechnet mit den Werten 2026.');
   if (r.fuenftel) hinweise.push('Abfindung/mehrjähriger Lohn: Fünftelregelung angewandt (§ 34 EStG).');
   if (r.pv) hinweise.push(`Progressionsvorbehalt mit ${formatEuro(r.pv)} steuerfreien Leistungen (§ 32b EStG).`);
 

@@ -4,7 +4,7 @@
  * Lohnsteuerbescheinigungen, Objekte und Kleinunternehmer-Schalter.
  */
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Buchung, Lohnsteuerbescheinigung, Objekt, PersonId } from '../domain/typen';
 import { ladeKleinunternehmer, ladeLohnsteuerbescheinigungen } from '../db/lohnsteuer';
 import { ladeObjekte } from '../db/objekte';
@@ -88,11 +88,18 @@ export function useSteuerdaten() {
   const { umgebung, jahr, datenStand } = useApp();
   const [daten, setDaten] = useState<Steuerdaten | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
+  const zaehler = useRef(0);
   const laden = useCallback(async () => {
+    // Nur das zuletzt gestartete Laden zählt (Jahreswechsel während des Ladens).
+    const nr = ++zaehler.current;
     try {
-      setDaten(await ladeSteuerdaten(umgebung.db, jahr));
+      const d = await ladeSteuerdaten(umgebung.db, jahr);
+      if (nr !== zaehler.current) return;
+      setDaten(d);
       setFehler(null);
     } catch (e) {
+      if (nr !== zaehler.current) return;
+      setDaten(null);
       setFehler(fehlerText(e));
     }
   }, [umgebung.db, jahr]);

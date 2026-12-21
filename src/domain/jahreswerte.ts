@@ -256,6 +256,8 @@ export interface Berechnungswerte {
   abgeltungsteuerProzent: Jahreswert<number>;
   /** § 10 Abs. 1 Nr. 3 Satz 4: Kürzung KV-Beiträge mit Krankengeldanspruch */
   kvKrankengeldKuerzungProzent: Jahreswert<number>;
+  /** § 84, § 85 EStG: Grundzulage, Kinderzulage (Geburt ab 2008 / vorher) */
+  altersvorsorgeZulage: Jahreswert<{ grundCent: number; kindAb2008Cent: number; kindVor2008Cent: number }>;
 }
 
 const BW_Q = 'Recherche nach Gesetzestext (Claude, 21.12.2026), nicht in SPEC 8.1';
@@ -302,6 +304,10 @@ export function berechnungswerte(jahr: number): Berechnungswerte {
     minijob35a: u({ satzProzent: 2000, hoechstbetragCent: 51000 }, '§ 35a Abs. 1 EStG'),
     abgeltungsteuerProzent: u(2500, '§ 32d Abs. 1 EStG'),
     kvKrankengeldKuerzungProzent: u(400, '§ 10 Abs. 1 Nr. 3 Buchst. a Satz 4 EStG'),
+    altersvorsorgeZulage:
+      jahr === 2027
+        ? { wert: { grundCent: 17500, kindAb2008Cent: 30000, kindVor2008Cent: 18500 }, status: 'entwurf', quelle: `§ 84, § 85 EStG; 2027 neue Zulagenförderung laut Altersvorsorgereformgesetz noch nicht abgebildet, vorläufig bisherige Zulagen; ${BW_Q}` }
+        : u({ grundCent: 17500, kindAb2008Cent: 30000, kindVor2008Cent: 18500 }, '§ 84, § 85 Abs. 1 EStG'),
   };
 }
 
@@ -373,5 +379,6 @@ function berechnungAnzeige(jahr: number, eur: (c: number) => string): WertZeile[
     z('Behinderten-Pauschbetrag', b.behinderung, (x) => `GdB 50: ${eur(x.jeGdb[50])}, GdB 100: ${eur(x.jeGdb[100])}, hilflos/blind ${eur(x.hilflosBlindCent)}`),
     z('Pflege-Pauschbetrag', b.pflegePauschbetrag, (x) => `PG 2: ${eur(x.pg2Cent)}, PG 3: ${eur(x.pg3Cent)}, PG 4/5: ${eur(x.pg45Cent)}`),
     z('Abgeltungsteuer', b.abgeltungsteuerProzent, pz),
+    z('Altersvorsorgezulage', b.altersvorsorgeZulage, (x) => `Grundzulage ${eur(x.grundCent)}, je Kind ${eur(x.kindAb2008Cent)} (vor 2008 geboren: ${eur(x.kindVor2008Cent)})`),
   ];
 }

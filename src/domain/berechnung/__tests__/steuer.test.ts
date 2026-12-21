@@ -148,3 +148,85 @@ describe('Grenzsteuersatz mit Progressionsvorbehalt', () => {
     expect(mit.grenzsteuersatzEst).not.toBe(ohne.grenzsteuersatzEst);
   });
 });
+
+describe('Korrekturen nach Prüfung Runde 1', () => {
+  const zeileIn = (r: ReturnType<typeof berechneSteuer>[number], stufe: string, text: RegExp) => r.stufen.find((s) => s.id === stufe)!.zeilen.find((z) => text.test(z.text))?.betragCent;
+  const b = lstb('B', { 3: euro(20000), 4: euro(500) });
+
+  it('Riester: nur A hat einen Vertrag → eine Grundzulage, Höchstbetrag einmal', () => {
+    const d = daten({ lstb: [normalA, b], buchungen: [buchung({ einkunftsart: 'privat', person: 'A', kategorie: 'riester', betragCent: euro(1925) })] });
+    const [r] = berechneSteuer(d, paar, 2026);
+    expect(zeileIn(r, 'sonderausgaben', /Riester/)).toBe(euro(2100));
+    expect(zeileIn(r, 'festsetzung', /Altersvorsorgezulage/)).toBe(euro(175));
+  });
+
+  it('Riester: Kinderzulage nur einmal, auch bei Einzelveranlagung mit gemeinsamem Kind', () => {
+    const kind: Kind = { id: 'k1', name: 'Beispielkind', geburtsdatum: '2020-05-01', zuordnung: 'gemeinsam', kindergeldMonate: { 2026: 12 } };
+    const d = daten({
+      lstb: [normalA, b],
+      kinder: [kind],
+      buchungen: [
+        buchung({ einkunftsart: 'privat', person: 'A', kategorie: 'riester', betragCent: euro(1925) }),
+        buchung({ einkunftsart: 'privat', person: 'B', kategorie: 'riester', betragCent: euro(1000) }),
+      ],
+    });
+    const [ra, rb] = berechneSteuer(d, paar, 2026, 'einzel');
+    const zulage = (r: typeof ra) => zeileIn(r, 'festsetzung', /Altersvorsorgezulage/) ?? 0;
+    const sa = (r: typeof ra) => zeileIn(r, 'sonderausgaben', /Riester/) ?? 0;
+    // A: 1.925 + 175 + 300 = 2.400 → Höchstbetrag 2.100; B: 1.000 + 175 = 1.175, ohne Kinderzulage
+    expect(sa(ra)).toBe(euro(2100));
+    expect(sa(rb)).toBe(euro(1175));
+    expect(zulage(ra)).toBe(euro(475));
+    expect(zulage(rb)).toBe(euro(175));
+  });
+
+  it('Arbeitslohn ohne Lohnsteuerabzug bekommt den Arbeitnehmer-Pauschbetrag', () => {
+    const d = daten({ lohnfaelle: [{ id: 'x', person: 'A', jahr: 2026, art: 'ohne_lstb', betragCent: euro(30000), beschreibung: '' }] });
+    const [r] = berechneSteuer(d, allein, 2026);
+    expect(r.summeEinkuenfteCent).toBe(euro(28770));
+  });
+
+  it('Steuerfreie Zuschüsse 24a/24c mindern KV/PV (freiwillig Versicherte)', () => {
+    const frei = lstb('A', { 3: euro(80000), 4: euro(18000), '22a': euro(7440), '23a': euro(7440), '24a': euro(4000), '24c': euro(800), 25: euro(8000), 26: euro(1600) });
+    const [r] = berechneSteuer(daten({ lstb: [frei] }), allein, 2026);
+    // KV (8.000 − 4.000) × 0,96 = 3.840 + PV (1.600 − 800) = 800 → 4.640
+    expect(zeileIn(r, 'sonderausgaben', /Kranken-/)).toBe(euro(4640));
+  });
+
+  it('Kirchensteuer-Vorauszahlungen zählen als gezahlte Kirchensteuer', () => {
+    const d = daten({ lstb: [normalA], vorauszahlungen: [{ jahr: 2026, person: 'A', estCent: 0, soliCent: 0, kistCent: euro(400) }] });
+    const [r] = berechneSteuer(d, allein, 2026);
+    expect(zeileIn(r, 'sonderausgaben', /^Kirchensteuer$/)).toBe(euro(400));
+  });
+
+  it('§ 35a bei Einzelveranlagung von Ehegatten: Höchstbetrag je Person halb', () => {
+    const d = daten({ lstb: [normalA, b], buchungen: [buchung({ einkunftsart: 'privat', person: 'A', kategorie: 'handwerker', betragCent: euro(10000), arbeitskostenCent: euro(10000) })] });
+    const [ra] = berechneSteuer(d, paar, 2026, 'einzel');
+    expect(zeileIn(ra, 'ermaessigung', /Handwerker/)).toBe(euro(600));
+    const [rz] = berechneSteuer(d, paar, 2026, 'zusammen');
+    expect(zeileIn(rz, 'ermaessigung', /Handwerker/)).toBe(euro(1200));
+  });
+
+  it('Kapital: bei niedrigem Einkommen Tarif günstiger (inkl. Zuschläge), Quellensteuer angerechnet', () => {
+    const kleinA = lstb('A', { 3: euro(14000), 4: 0 });
+    const kap: Kapitalertrag = {
+      id: 'k', person: 'A', jahr: 2026, bank: 'Beispielbank', ertraegeCent: euro(3000), aktiengewinneCent: 0, aktienverlusteCent: 0, sonstigeVerlusteCent: 0,
+      kapestCent: euro(500), soliCent: euro(27.5), kistCent: 0, quellensteuerCent: euro(30), sparerGenutztCent: euro(1000),
+    };
+    const [r] = berechneSteuer(daten({ lstb: [kleinA], kapital: [kap] }), allein, 2026);
+    expect(r.stufen.find((s) => s.id === 'tarif')!.erklaerung).toMatch(/Kapitalerträge sind hier günstiger/);
+    expect(zeileIn(r, 'ermaessigung', /Quellensteuer/)).toBeGreaterThan(0);
+  });
+
+  it('Kapital-KiSt nur auf das Konto der kirchensteuerpflichtigen Person', () => {
+    const h: Haushalt = { ...paar, personen: [{ id: 'A', name: 'Beispiel A', kirchensteuerpflichtig: true }, { id: 'B', name: 'Beispiel B', kirchensteuerpflichtig: false }] };
+    const kap = (person: 'A' | 'B'): Kapitalertrag => ({
+      id: person, person, jahr: 2026, bank: 'Beispielbank', ertraegeCent: euro(10000), aktiengewinneCent: 0, aktienverlusteCent: 0, sonstigeVerlusteCent: 0,
+      kapestCent: 0, soliCent: 0, kistCent: 0, quellensteuerCent: 0, sparerGenutztCent: 0,
+    });
+    const hoch = lstb('A', { 3: euro(150000), 4: euro(40000) });
+    const nurB = berechneSteuer(daten({ lstb: [hoch], kapital: [kap('B')] }), h, 2026)[0];
+    const nurA = berechneSteuer(daten({ lstb: [hoch], kapital: [kap('A')] }), h, 2026)[0];
+    expect(nurA.kistCent).toBeGreaterThan(nurB.kistCent);
+  });
+});
