@@ -1,36 +1,48 @@
 /**
  * Rechenhilfe im Formular für Pendlerpauschale und Homeoffice-Pauschale.
- * Rechnet mit Gesamtzahlen für das Jahr; das Wochenmuster mit Kalender folgt in Phase 4.
+ * Rechnet mit Gesamtzahlen für das Jahr und trägt das Ergebnis sofort als Betrag ein (Olis Wunsch 21.12.2026:
+ * Tage × km × Satz direkt beim Erfassen). Genauer tageweise rechnet das Wochenmuster.
  * TODO Oli prüfen: Hinweistexte (Faustregel Tage, Urlaub/Krankheit, Straßenverbindung, Kfz, Ticketkosten).
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { formatEuro } from '../domain/geld';
 import { istUnterstuetztesJahr, jahreswerte } from '../domain/jahreswerte';
-import { entfernungspauschale, homeofficePauschale } from '../domain/pauschalen';
+import { entfernungspauschale, homeofficePauschale, rechenhilfeStart } from '../domain/pauschalen';
+
+export { rechenhilfeStart };
 import { Feld, Karte, Knopf, Schalter, T } from './komponenten';
 import { useFarben } from './theme';
 
 const ganzeZahl = (t: string): number | null => (/^\d{1,4}$/.test(t.trim()) ? Number(t.trim()) : null);
+
 
 export function Rechenhilfe({
   art,
   jahr,
   farbe,
   uebernehmen,
+  start,
 }: {
   art: 'fahrt' | 'homeoffice';
   jahr: number;
   farbe: string;
   uebernehmen: (betragCent: number, beschreibung: string) => void;
+  /** Vorbelegung beim Bearbeiten (aus der Beschreibung). */
+  start?: { km: string; tage: string };
 }) {
   const f = useFarben();
   const werte = istUnterstuetztesJahr(jahr) ? jahreswerte(jahr) : null;
   const ep = werte?.entfernungspauschale.wert;
   const ho = werte?.homeofficePauschale.wert;
-  const [km, setKm] = useState('');
-  const [tage, setTage] = useState('');
-  const [mitPkw, setMitPkw] = useState(true);
+  const [km, setKmRoh] = useState(start?.km ?? '');
+  const [tage, setTageRoh] = useState(start?.tage ?? '');
+  const [mitPkw, setMitPkwRoh] = useState(true);
+  // Erst nach einer Eingabe automatisch übernehmen; reines Öffnen zum Bearbeiten ändert den Betrag nicht.
+  const [beruehrt, setBeruehrt] = useState(false);
+  const setKm = (t: string) => { setBeruehrt(true); setKmRoh(t); };
+  const setTage = (t: string) => { setBeruehrt(true); setTageRoh(t); };
+  const setMitPkw = (w: boolean) => { setBeruehrt(true); setMitPkwRoh(w); };
 
   const kmZahl = ganzeZahl(km);
   const tageZahl = ganzeZahl(tage);
@@ -52,9 +64,18 @@ export function Rechenhilfe({
     }
   }
 
+  // Ergebnis sofort als Betrag eintragen, sobald es sich durch eine Eingabe ändert.
+  const betragNeu = ergebnis?.betragCent ?? null;
+  const beschreibungNeu = ergebnis?.beschreibung ?? '';
+  useEffect(() => {
+    if (beruehrt && betragNeu !== null) uebernehmen(betragNeu, beschreibungNeu);
+    // uebernehmen ist eine neue Funktion je Darstellung; nur auf das Ergebnis reagieren
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beruehrt, betragNeu, beschreibungNeu]);
+
   return (
     <Karte akzentFarbe={farbe}>
-      <T art="ueberschrift">Rechenhilfe {art === 'fahrt' ? 'Pendlerpauschale' : 'Homeoffice'}</T>
+      <T art="ueberschrift">{art === 'fahrt' ? 'Pendlerpauschale berechnen' : 'Homeoffice-Pauschale berechnen'}</T>
       {art === 'fahrt' ? (
         <>
           <T art="klein">
@@ -98,16 +119,14 @@ export function Rechenhilfe({
         <View style={{ gap: 6 }} accessible accessibilityLabel={`Ergebnis ${formatEuro(ergebnis.betragCent)}. ${ergebnis.rechenweg}`}>
           <T art="klein">{ergebnis.rechenweg}</T>
           <T art="zahlGross">{formatEuro(ergebnis.betragCent)}</T>
+          {beruehrt ? <T art="klein">Als Betrag eingetragen.</T> : null}
         </View>
+      ) : (
+        <T art="klein">{art === 'fahrt' ? 'Trage Entfernung und Arbeitstage ein, der Betrag wird sofort berechnet.' : 'Trage die Tage ein, der Betrag wird sofort berechnet.'}</T>
+      )}
+      {betragNeu !== null && !beruehrt ? (
+        <Knopf titel="Betrag übernehmen" art="sekundaer" farbe={farbe} symbol="arrow-down" onPress={() => uebernehmen(betragNeu, beschreibungNeu)} />
       ) : null}
-      <Knopf
-        titel="Betrag übernehmen"
-        art="sekundaer"
-        farbe={farbe}
-        symbol="arrow-down"
-        deaktiviert={!ergebnis}
-        onPress={() => ergebnis && uebernehmen(ergebnis.betragCent, ergebnis.beschreibung)}
-      />
     </Karte>
   );
 }

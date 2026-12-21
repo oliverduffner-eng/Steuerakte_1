@@ -83,3 +83,11 @@ export function homeofficePauschale(jahr: number, tage: number): HomeofficeErgeb
     }`,
   };
 }
+
+/** Liest km und Tage aus einer von der Rechenhilfe erzeugten Beschreibung („Pendlerpauschale 25 km × 230 Tage“). */
+export function rechenhilfeStart(beschreibung: string): { km: string; tage: string } {
+  const p = /Pendlerpauschale (\d{1,4}) km × (\d{1,3}) Tage/.exec(beschreibung);
+  if (p) return { km: p[1], tage: p[2] };
+  const h = /Homeoffice-Pauschale (\d{1,3}) Tage/.exec(beschreibung);
+  return h ? { km: '', tage: h[1] } : { km: '', tage: '' };
+}
