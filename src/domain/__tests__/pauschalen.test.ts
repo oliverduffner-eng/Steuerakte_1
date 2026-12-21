@@ -1,4 +1,4 @@
-import { entfernungspauschale, homeofficePauschale } from '../pauschalen';
+import { entfernungspauschale, homeofficePauschale, rechenhilfeStart } from '../pauschalen';
 
 describe('Entfernungspauschale', () => {
   it('2026: 25 km × 132 Tage × 0,38 € = 1.254,00 €', () => {
@@ -74,5 +74,30 @@ describe('Homeoffice-Pauschale', () => {
   it('ungültige Tage', () => {
     expect(() => homeofficePauschale(2026, 0)).toThrow();
     expect(() => homeofficePauschale(2026, 1.5)).toThrow();
+  });
+});
+
+describe('Pendlerpauschale direkt beim Erfassen (Olis Beispiel: 230 Tage × km × Satz)', () => {
+  it('2026: 230 Tage × 25 km × 0,38 € = 2.185,00 €', () => {
+    const e = entfernungspauschale(2026, 25, 230, true);
+    expect(e.betragCent).toBe(230 * 25 * 38);
+    expect(e.betragCent).toBe(218500);
+    expect(e.beschreibung).toBe('Pendlerpauschale 25 km × 230 Tage');
+  });
+  it('2025: 230 Tage × (20 km × 0,30 € + 5 km × 0,38 €) = 1.817,00 €', () => {
+    expect(entfernungspauschale(2025, 25, 230, true).betragCent).toBe(230 * (20 * 30 + 5 * 38));
+  });
+  it('liest km und Tage aus der erzeugten Beschreibung zurück', () => {
+    expect(rechenhilfeStart('Pendlerpauschale 25 km × 230 Tage')).toEqual({ km: '25', tage: '230', mitPkw: true });
+    expect(rechenhilfeStart('Pendlerpauschale 60 km × 230 Tage (ohne Pkw)')).toEqual({ km: '60', tage: '230', mitPkw: false });
+    expect(rechenhilfeStart('Homeoffice-Pauschale 88 Tage')).toEqual({ km: '', tage: '88', mitPkw: true });
+    expect(rechenhilfeStart('Fahrten zur Arbeit')).toEqual({ km: '', tage: '', mitPkw: true });
+    expect(rechenhilfeStart('Notiz: Pendlerpauschale 25 km × 230 Tage geschätzt')).toEqual({ km: '', tage: '', mitPkw: true });
+  });
+  it('ohne Pkw: Beschreibung hält die Begrenzung fest, damit sie beim Bearbeiten erhalten bleibt', () => {
+    const e = entfernungspauschale(2026, 60, 230, false);
+    expect(e.betragCent).toBe(450000); // 230 × 60 × 0,38 € = 5.244 €, begrenzt auf 4.500 €
+    expect(e.beschreibung).toBe('Pendlerpauschale 60 km × 230 Tage (ohne Pkw)');
+    expect(rechenhilfeStart(e.beschreibung).mitPkw).toBe(false);
   });
 });

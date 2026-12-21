@@ -46,7 +46,7 @@ const ARBEITNEHMER_ROH: KategorieRoh[] = [
     id: 'fahrt',
     anzeige: 'Fahrtkosten / Pendlerpauschale',
     wasGehoertDazu:
-      'Wege zwischen Wohnung und erster Tätigkeitsstätte: Arbeitstage × einfache Entfernung × Kilometersatz, egal mit welchem Verkehrsmittel. Später rechnet das Wochenmuster das für dich aus.',
+      'Wege zwischen Wohnung und erster Tätigkeitsstätte: Arbeitstage × einfache Entfernung × Kilometersatz, egal mit welchem Verkehrsmittel. Die App rechnet das direkt aus, sobald du Entfernung und Tage einträgst; tageweise mit Homeoffice geht es über das Wochenmuster.',
     rechtsgrundlage: '§ 9 Abs. 1 Satz 3 Nr. 4 EStG',
   },
   {

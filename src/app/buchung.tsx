@@ -44,7 +44,7 @@ import {
   rechnerHerkunft,
 } from '../db/repository';
 import { useApp } from '../ui/AppZustand';
-import { Rechenhilfe } from '../ui/Rechenhilfe';
+import { Rechenhilfe, rechenhilfeStart } from '../ui/Rechenhilfe';
 import { Feld, Karte, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { akzent, TIPPFLAECHE, useFarben } from '../ui/theme';
 
@@ -105,10 +105,12 @@ export default function BuchungSeite() {
   // Automatisch erzeugter Eintrag (Wochenmuster, AfA): nur Belege änderbar
   const [rechner, setRechner] = useState<string | null>(null);
   const letzteHilfeBeschreibung = useRef<string>('');
-  /** Zurück zur Liste; ohne Verlauf (z. B. Web-Vorschau nach Neuladen) zur Startseite. */
-  const schliessen = () => (router.canGoBack() ? router.back() : router.replace('/'));
   // Nach Speichern/Löschen erst neu rendern (Sperre gegen Verwerfen aufheben), dann navigieren.
-  const [abschluss, setAbschluss] = useState<null | 'zurueck' | 'kopie'>(null);
+  const [abschluss, setAbschluss] = useState<null | 'zurueck' | 'kopie' | 'aktion'>(null);
+  // Vom Verwerfen-Dialog freigegebene Navigation (z. B. Wischgeste); wird erst nach Aufheben der Sperre ausgeführt.
+  const freigegebeneAktion = useRef<Parameters<typeof navigation.dispatch>[0] | null>(null);
+  // Immer die aktuelle Abbrechen-Funktion (die Kopfzeile wird nicht bei jeder Eingabe neu gesetzt).
+  const abbrechenRef = useRef<() => void>(() => {});
 
   // Formular vorbelegen
   useEffect(() => {
@@ -220,7 +222,7 @@ export default function BuchungSeite() {
       // Als Modal hat iOS keinen Zurück-Pfeil; daher immer ein sichtbares „Abbrechen“.
       headerLeft: () => (
         <Pressable
-          onPress={schliessen}
+          onPress={() => abbrechenRef.current()}
           disabled={speichert}
           accessibilityState={{ disabled: speichert }}
           accessibilityRole="button"
@@ -238,31 +240,61 @@ export default function BuchungSeite() {
 
   const geaendert =
     form !== null && (JSON.stringify(form) !== anfang.current || belege.map((b) => b.id).join(',') !== anfangBelege.current);
-  // „repeat“ hebt die Sperre auf und führt die Navigation dann aus (sonst käme der Dialog immer wieder).
-  const sperreAufheben = usePreventRemove(geaendert && abschluss === null, ({ repeat }) => {
+  /** Fragt, ob ungespeicherte Änderungen verworfen werden sollen; bei Ja wird `weiter` ausgeführt. */
+  const frageVerwerfen = (weiter: () => void) => {
     if (Platform.OS === 'web') {
       // Alert.alert zeigt im Browser nichts an (nur Web-Vorschau).
-      if (globalThis.confirm?.('Änderungen verwerfen? Der Eintrag ist noch nicht gespeichert.')) repeat();
+      if (globalThis.confirm?.('Änderungen verwerfen? Der Eintrag ist noch nicht gespeichert.')) weiter();
       return;
     }
     Alert.alert('Änderungen verwerfen?', 'Der Eintrag ist noch nicht gespeichert.', [
       { text: 'Weiter bearbeiten', style: 'cancel' },
-      { text: 'Verwerfen', style: 'destructive', onPress: repeat },
+      { text: 'Verwerfen', style: 'destructive', onPress: weiter },
     ]);
+  };
+  // Abbrechen: ohne Änderungen sofort zurück, sonst erst fragen. Das Zurückgehen läuft über `abschluss`,
+  // damit die Sperre vor der Navigation sicher aufgehoben ist (sonst reagierte der Knopf auf dem iPad nicht).
+  const abbrechen = () => {
+    if (speichert) return;
+    if (abschluss === 'zurueck') {
+      // Zurückgehen hing (sollte nicht vorkommen): erneut versuchen statt toter Knopf
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
+      return;
+    }
+    if (!geaendert) {
+      setAbschluss('zurueck');
+      return;
+    }
+    frageVerwerfen(() => setAbschluss('zurueck'));
+  };
+  abbrechenRef.current = abbrechen;
+  // Wischgeste, Android-Zurück usw.: dieselbe Frage; die gewünschte Navigation erst nach dem Neuzeichnen ausführen.
+  const sperreAufheben = usePreventRemove(geaendert && abschluss === null, ({ data }) => {
+    frageVerwerfen(() => {
+      freigegebeneAktion.current = data.action;
+      setAbschluss('aktion');
+    });
   });
 
+  const navigiert = useRef(false);
   useEffect(() => {
-    if (abschluss === null) return;
+    if (abschluss === null || navigiert.current) return;
+    navigiert.current = true;
     // Nach Speichern/Löschen: Sperre ausdrücklich aufheben, dann navigieren.
     sperreAufheben();
     if (abschluss === 'zurueck') {
       if (router.canGoBack()) router.back();
       else router.replace('/');
     }
+    if (abschluss === 'aktion' && freigegebeneAktion.current) {
+      navigation.dispatch(freigegebeneAktion.current);
+      freigegebeneAktion.current = null;
+    }
     if (abschluss === 'kopie' && bearbeitenId) {
       router.replace({ pathname: '/buchung', params: { einkunftsart, vorlage: bearbeitenId } });
     }
-  }, [abschluss, bearbeitenId, einkunftsart, sperreAufheben]);
+  }, [abschluss, bearbeitenId, einkunftsart, sperreAufheben, navigation]);
 
   if (ladeFehler) {
     return (
@@ -279,6 +311,8 @@ export default function BuchungSeite() {
   const jahrAusDatum = isoDatum ? steuerjahrAusDatum(isoDatum) : null;
   const steuerjahr = form.steuerjahr ?? jahrAusDatum;
   const betragCent = parseEuroEingabe(form.betrag);
+  // Pendler- und Homeoffice-Pauschale: Betrag direkt aus Tagen × km berechnen (Olis Wunsch 21.12.2026)
+  const pauschalHilfe = einkunftsart === 'arbeitnehmer' && !rechner && (form.kategorie === 'fahrt' || form.kategorie === 'homeoffice');
   const anteilWert = parseProzentEingabe(form.anteil);
   const arbeitskostenCent = form.arbeitskosten.trim() ? parseEuroEingabe(form.arbeitskosten) : null;
   const kategorie = kategorieFinden(einkunftsart, form.kategorie);
@@ -520,15 +554,17 @@ export default function BuchungSeite() {
           <Meldung text={fehler.person} />
         ) : null}
 
-        <Feld
-          label="Betrag in Euro (laut Beleg)"
-          value={form.betrag}
-          onChangeText={(t) => setze({ betrag: t })}
-          keyboardType="decimal-pad"
-          placeholder="0,00"
-          autoFocus={!bearbeitenId && !vorlageId}
-          fehler={fehler.betragCent}
-        />
+        {pauschalHilfe ? null : (
+          <Feld
+            label="Betrag in Euro (laut Beleg)"
+            value={form.betrag}
+            onChangeText={(t) => setze({ betrag: t })}
+            keyboardType="decimal-pad"
+            placeholder="0,00"
+            autoFocus={!bearbeitenId && !vorlageId}
+            fehler={fehler.betragCent}
+          />
+        )}
 
         {/* Kategorie */}
         <View style={{ gap: 6 }}>
@@ -687,20 +723,39 @@ export default function BuchungSeite() {
           </Karte>
         ) : null}
 
-        {einkunftsart === 'arbeitnehmer' && (form.kategorie === 'fahrt' || form.kategorie === 'homeoffice') ? (
+        {pauschalHilfe ? (
           <Rechenhilfe
             key={form.kategorie}
-            art={form.kategorie}
+            art={form.kategorie === 'homeoffice' ? 'homeoffice' : 'fahrt'}
+            start={rechenhilfeStart(form.beschreibung)}
             jahr={steuerjahr ?? jahr}
             farbe={farbe}
             uebernehmen={(betrag, beschreibung) =>
               {
                 // Beschreibung nur ersetzen, wenn sie leer ist oder noch von der Rechenhilfe stammt.
-                const ersetzen = form.beschreibung.trim() === '' || form.beschreibung === letzteHilfeBeschreibung.current;
+                const ersetzen =
+                  form.beschreibung.trim() === '' ||
+                  form.beschreibung === letzteHilfeBeschreibung.current ||
+                  /^(Pendlerpauschale \d+ km × \d+ Tage( \(ohne Pkw\))?|Homeoffice-Pauschale \d+ Tage)$/.test(form.beschreibung);
                 letzteHilfeBeschreibung.current = beschreibung;
+                if (betrag === null) {
+                  // Eingabe gelöscht oder ungültig: keinen veralteten Betrag stehen lassen
+                  setze({ betrag: '' });
+                  return;
+                }
                 setze({ betrag: centZuEingabe(betrag), anteil: '100', ...(ersetzen ? { beschreibung } : {}) });
               }
             }
+          />
+        ) : null}
+        {pauschalHilfe ? (
+          <Feld
+            label="Betrag in Euro (berechnet, änderbar)"
+            value={form.betrag}
+            onChangeText={(t) => setze({ betrag: t })}
+            keyboardType="decimal-pad"
+            placeholder="0,00"
+            fehler={fehler.betragCent}
           />
         ) : null}
 
@@ -828,7 +883,7 @@ export default function BuchungSeite() {
         />
 
         <Knopf titel="Speichern" symbol="check" onPress={speichern} beschaeftigt={speichert} farbe={farbe} />
-        <Knopf titel="Abbrechen" art="leise" onPress={schliessen} deaktiviert={speichert} />
+        <Knopf titel="Abbrechen" art="leise" onPress={abbrechen} deaktiviert={speichert} />
         {bearbeitenId ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
             {rechner ? null : <Knopf titel="Duplizieren" art="sekundaer" symbol="copy" onPress={duplizieren} style={{ flex: 1 }} deaktiviert={speichert} />}
