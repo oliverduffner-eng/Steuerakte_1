@@ -1,0 +1,139 @@
+/** Steuerberechnung mit erfundenen Beispielfällen (keine echten Daten). */
+import { buchung } from '../../__tests__/hilfen';
+import type { Haushalt, Kapitalertrag, Kind, Lohnsteuerbescheinigung, PersonAngaben } from '../../typen';
+import { LEERE_ANGABEN } from '../../typen';
+import { behindertenPauschbetrag, berechneSteuer, einkommensteuerTarif, pflegePauschbetrag, vergleicheVeranlagung, zumutbareBelastung, type Steuerdaten } from '../steuer';
+import { grundtarifEuro } from '../tarif';
+
+const allein: Haushalt = { veranlagung: 'einzel', bundesland: 'NI', personen: [{ id: 'A', name: 'Beispiel A', kirchensteuerpflichtig: false }] };
+const paar: Haushalt = {
+  veranlagung: 'zusammen',
+  bundesland: 'NI',
+  personen: [
+    { id: 'A', name: 'Beispiel A', kirchensteuerpflichtig: false },
+    { id: 'B', name: 'Beispiel B', kirchensteuerpflichtig: false },
+  ],
+};
+
+const lstb = (person: 'A' | 'B', zeilen: Record<string, number>, jahr = 2026): Lohnsteuerbescheinigung => ({ id: `l${person}${jahr}`, person, jahr, arbeitgeber: 'Beispiel GmbH', zeilen });
+const euro = (e: number) => e * 100;
+const daten = (x: Partial<Steuerdaten> = {}): Steuerdaten => ({
+  buchungen: [], lstb: [], objekte: [], kinder: [], kapital: [], lohnfaelle: [], angaben: [], vorauszahlungen: [], ...x,
+});
+// Beispiel-Arbeitnehmer: 50.000 € Lohn, 8.000 € Lohnsteuer, übliche Sozialversicherung
+const normalA = lstb('A', { 3: euro(50000), 4: euro(8000), '22a': euro(4650), '23a': euro(4650), 25: euro(3650), 26: euro(900), 27: euro(650) });
+
+describe('Beispiel 1: ledig, nur Arbeitslohn (2026)', () => {
+  const [r] = berechneSteuer(daten({ lstb: [normalA] }), allein, 2026);
+  it('Stufen bis zum zvE', () => {
+    expect(r.summeEinkuenfteCent).toBe(euro(48770)); // 50.000 − 1.230 Pauschbetrag
+    // Vorsorge: Basis 9.300 − AG-Anteil 4.650 = 4.650; KV 3.650 − 4 % = 3.504 + PV 900 = 4.404 (über Höchstbetrag 1.900 → Basis-KV/PV voll); Pauschbetrag 36
+    expect(r.stufen.find((s) => s.id === 'sonderausgaben')!.betragCent).toBe(-euro(4650 + 4404 + 36));
+    expect(r.zveCent).toBe(euro(48770 - 9090));
+  });
+  it('Steuer nach § 32a 2026 und Erstattung', () => {
+    // z = 2,1881 → (173,10 · 2,1881 + 2.397) · 2,1881 + 1.034,87 = 7.108,51 → 7.108
+    expect(r.estCent).toBe(euro(7108));
+    expect(r.soliCent).toBe(0);
+    expect(r.kistCent).toBe(0);
+    expect(r.ergebnis.estCent).toBe(euro(8000 - 7108));
+    expect(r.ergebnis.gesamtCent).toBe(euro(892));
+  });
+  it('Sätze: Durchschnitt und Grenzsteuersatz', () => {
+    expect(r.durchschnittssteuersatz).toBe(Math.round((7108 / 39680) * 10000));
+    // Grenzsteuersatz Zone 3 bei 39.680: (2 · 173,10 · 2,1881 + 2.397) / 10⁴ ≈ 31,5 %
+    expect(r.grenzsteuersatzEst).toBe(3155);
+    expect(Math.abs(r.grenzsteuersatz - 3155)).toBeLessThan(60);
+  });
+});
+
+describe('Beispiel 2: Paar mit Kind, Zusammenveranlagung (2026)', () => {
+  const kind: Kind = { id: 'k1', name: 'Beispielkind', geburtsdatum: '2020-05-01', zuordnung: 'gemeinsam', kindergeldMonate: { 2026: 12 } };
+  const b = lstb('B', { 3: euro(20000), 4: euro(500) });
+  const d = daten({
+    lstb: [normalA, b],
+    kinder: [kind],
+    buchungen: [buchung({ einkunftsart: 'privat', person: 'gemeinsam', kategorie: 'kinderbetreuung', kindId: 'k1', betragCent: euro(3000) })],
+  });
+  const [r] = berechneSteuer(d, paar, 2026);
+  it('Splitting, Kinderbetreuung 80 %, Kindergeld günstiger als Freibetrag', () => {
+    expect(r.splitting).toBe(true);
+    const sa = r.stufen.find((s) => s.id === 'sonderausgaben')!;
+    expect(sa.zeilen.find((z) => z.text === 'Kinderbetreuung')!.betragCent).toBe(euro(2400));
+    const zve = r.stufen.find((s) => s.id === 'zve')!;
+    expect(zve.zeilen[0].text).toContain('Kinderfreibeträge 9.756,00 €, Kindergeld 3.108,00 €');
+    expect(zve.zeilen[0].betragCent).toBe(0);
+    expect(r.estCent).toBe(2 * grundtarifEuro(2026, Math.floor(r.zveCent / 100 / 2)) * 100);
+  });
+  it('Vergleich der Veranlagungsformen: Zusammen ist bei ungleichen Einkommen günstiger', () => {
+    const v = vergleicheVeranlagung(d, paar, 2026)!;
+    expect(v.vorteilZusammenCent).toBeGreaterThan(0);
+  });
+});
+
+describe('Beispiel 3: Kapitalerträge', () => {
+  const kap: Kapitalertrag = {
+    id: 'kp', person: 'A', jahr: 2026, bank: 'Beispielbank', ertraegeCent: euro(3000), aktiengewinneCent: 0, aktienverlusteCent: 0, sonstigeVerlusteCent: 0,
+    kapestCent: euro(500), soliCent: 2750, kistCent: 0, quellensteuerCent: 0, sparerGenutztCent: euro(1000),
+  };
+  it('Hohe Einkünfte: Abgeltungsteuer 25 % deckt sich mit dem Einbehalt', () => {
+    const [r] = berechneSteuer(daten({ lstb: [normalA], kapital: [kap] }), allein, 2026);
+    const [ohne] = berechneSteuer(daten({ lstb: [normalA] }), allein, 2026);
+    expect(r.estCent - ohne.estCent).toBe(euro(500));
+    expect(r.ergebnis.gesamtCent).toBe(ohne.ergebnis.gesamtCent);
+  });
+  it('Ohne weitere Einkünfte: Günstigerprüfung, Kapitalertragsteuer kommt zurück', () => {
+    const [r] = berechneSteuer(daten({ kapital: [kap] }), allein, 2026);
+    expect(r.estCent).toBe(0);
+    expect(r.ergebnis.gesamtCent).toBe(euro(500) + 2750);
+  });
+});
+
+describe('Bausteine', () => {
+  it('zumutbare Belastung stufenweise (2 Kinder, GdE 51.835 €)', () => {
+    // 15.340 · 2 % + 35.790 · 3 % + 705 · 4 % = 306,80 + 1.073,70 + 28,20
+    expect(zumutbareBelastung(2026, euro(51835), true, 2)).toBe(140870);
+    expect(zumutbareBelastung(2026, euro(10000), false, 0)).toBe(euro(500));
+  });
+  it('Behinderten- und Pflege-Pauschbeträge', () => {
+    expect(behindertenPauschbetrag(2026, { gdb: 50, merkzeichenHBl: false })).toBe(euro(1140));
+    expect(behindertenPauschbetrag(2026, { gdb: 55, merkzeichenHBl: false })).toBe(euro(1140));
+    expect(behindertenPauschbetrag(2026, { gdb: 10, merkzeichenHBl: false })).toBe(0);
+    expect(behindertenPauschbetrag(2026, { gdb: 0, merkzeichenHBl: true })).toBe(euro(7400));
+    expect(pflegePauschbetrag(2026, 3)).toBe(euro(1100));
+  });
+  it('Fünftelregelung (§ 34)', () => {
+    const t = (x: number) => grundtarifEuro(2026, x) * 100;
+    const k = { jahr: 2026, splitting: false, pvCent: 0, fuenftelCent: euro(20000) };
+    expect(einkommensteuerTarif(euro(50000), k)).toBe(t(30000) + 5 * (t(34000) - t(30000)));
+    expect(einkommensteuerTarif(euro(50000), k)).toBeLessThan(t(50000));
+  });
+  it('Progressionsvorbehalt (§ 32b)', () => {
+    const k = { jahr: 2026, splitting: false, pvCent: euro(10000), fuenftelCent: 0 };
+    const satz = (grundtarifEuro(2026, 40000) * 100) / euro(40000);
+    expect(einkommensteuerTarif(euro(30000), k)).toBe(Math.floor((euro(30000) * satz) / 100) * 100);
+  });
+  it('§ 35a auf die Arbeitskosten, höchstens die tarifliche Steuer', () => {
+    const hw = buchung({ einkunftsart: 'privat', person: 'A', kategorie: 'handwerker', betragCent: euro(5000), arbeitskostenCent: euro(2000) });
+    const [r] = berechneSteuer(daten({ lstb: [normalA], buchungen: [hw] }), allein, 2026);
+    expect(r.stufen.find((s) => s.id === 'ermaessigung')!.betragCent).toBe(-euro(400));
+  });
+  it('Behinderung über die Angaben', () => {
+    const a: PersonAngaben = { ...LEERE_ANGABEN('A', 2026), gdb: 50 };
+    const [r] = berechneSteuer(daten({ lstb: [normalA], angaben: [a] }), allein, 2026);
+    expect(r.stufen.find((s) => s.id === 'agb')!.betragCent).toBe(-euro(1140));
+  });
+  it('Elterngeld: Progressionsvorbehalt erhöht die Steuer', () => {
+    const [mit] = berechneSteuer(daten({ lstb: [normalA], lohnfaelle: [{ id: 'e', person: 'A', jahr: 2026, art: 'elterngeld', betragCent: euro(8000), beschreibung: '' }] }), allein, 2026);
+    const [ohne] = berechneSteuer(daten({ lstb: [normalA] }), allein, 2026);
+    expect(mit.estCent).toBeGreaterThan(ohne.estCent);
+    expect(mit.zveCent).toBe(ohne.zveCent);
+  });
+  it('Soli bei hohem Einkommen (Milderungszone, Zusammenveranlagung doppelte Freigrenze)', () => {
+    const reich = lstb('A', { 3: euro(200000), 4: euro(60000) });
+    const [r] = berechneSteuer(daten({ lstb: [reich] }), allein, 2026);
+    expect(r.soliCent).toBe(Math.min(Math.floor((r.estCent * 55) / 1000), Math.floor(((r.estCent - euro(20350)) * 119) / 1000)));
+    const [z] = berechneSteuer(daten({ lstb: [reich] }), paar, 2026);
+    expect(z.soliCent).toBeLessThan(r.soliCent);
+  });
+});

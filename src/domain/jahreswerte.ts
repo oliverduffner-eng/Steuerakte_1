@@ -216,6 +216,95 @@ export function jahreswerte(jahr: number): WerteJeJahr {
   return WERTE[jahr];
 }
 
+/* ---------- Werte für die Steuerberechnung (Phase 5, SPEC 6.3) ---------- */
+// TODO Oli prüfen: Alle Werte dieses Abschnitts stehen nicht in SPEC 8.1 (dort „liefert Oli“).
+// Recherche Claude 21.12.2026 nach Gesetzestext; Status „ungeprueft“, Entwurfswerte 2027 „entwurf“.
+
+export interface Berechnungswerte {
+  /** Höchstbetrag Basisvorsorge (§ 10 Abs. 3 Satz 1 EStG = Höchstbeitrag knappschaftliche RV), einzeln */
+  basisvorsorgeHoechstCent: Jahreswert<number>;
+  /** Höchstbetrag sonstige Vorsorge (§ 10 Abs. 4 EStG): mit steuerfreien Zuschüssen / ohne */
+  sonstigeVorsorge: Jahreswert<{ mitZuschussCent: number; ohneZuschussCent: number }>;
+  /** Kinderfreibetrag je Elternteil (§ 32 Abs. 6 Satz 1): sächliches Existenzminimum und BEA-Freibetrag */
+  kinderfreibetrag: Jahreswert<{ saechlichCent: number; beaCent: number }>;
+  kindergeldJeMonatCent: Jahreswert<number>;
+  /** § 24b: Grundbetrag und Erhöhung je weiterem Kind */
+  alleinerziehend: Jahreswert<{ grundCent: number; jeWeiteresKindCent: number }>;
+  /** § 33a Abs. 1: Höchstbetrag (= Grundfreibetrag) und anrechnungsfreie eigene Einkünfte/Bezüge */
+  unterhalt33a: Jahreswert<{ hoechstCent: number; anrechnungsfreiCent: number }>;
+  /** § 10 Abs. 1a Nr. 1: Realsplitting-Höchstbetrag (zzgl. Basis-KV/PV des Empfängers) */
+  realsplittingHoechstCent: Jahreswert<number>;
+  /** § 33b Abs. 3: Behinderten-Pauschbetrag je GdB (20–100) und für hilflose/blinde Menschen */
+  behinderung: Jahreswert<{ jeGdb: Record<number, number>; hilflosBlindCent: number }>;
+  /** § 33b Abs. 6: Pflege-Pauschbetrag Pflegegrad 2, 3, 4/5 */
+  pflegePauschbetrag: Jahreswert<{ pg2Cent: number; pg3Cent: number; pg45Cent: number }>;
+  /** § 33 Abs. 2a: behinderungsbedingte Fahrtkosten-Pauschale */
+  fahrtkostenBehinderung: Jahreswert<{ gdb80Cent: number; agBlHCent: number }>;
+  /** § 33 Abs. 3: zumutbare Belastung (Stufen und Prozentsätze in Hundertstel-Prozent) */
+  zumutbar: Jahreswert<{ stufe1BisCent: number; stufe2BisCent: number; saetze: { ohneKindEinzel: number[]; ohneKindZusammen: number[]; einZweiKinder: number[]; dreiKinder: number[] } }>;
+  /** § 10b Abs. 1: Spenden höchstens 20 % des Gesamtbetrags der Einkünfte */
+  spendenProzent: Jahreswert<number>;
+  /** § 34g / § 10b Abs. 2: Parteispenden-Höchstbetrag je Stufe (einzeln, verdoppelt bei Zusammenveranlagung) */
+  parteispendenCent: Jahreswert<number>;
+  /** § 10 Abs. 1 Nr. 9: Schulgeld 30 %, höchstens je Kind */
+  schulgeld: Jahreswert<{ satzProzent: number; hoechstCent: number }>;
+  /** § 10 Abs. 1 Nr. 7: erste Berufsausbildung höchstens */
+  erstausbildungCent: Jahreswert<number>;
+  /** § 35a Abs. 1: Minijob im Haushalt */
+  minijob35a: Jahreswert<{ satzProzent: number; hoechstbetragCent: number }>;
+  /** § 32d Abs. 1: Abgeltungsteuersatz (Hundertstel-Prozent) */
+  abgeltungsteuerProzent: Jahreswert<number>;
+  /** § 10 Abs. 1 Nr. 3 Satz 4: Kürzung KV-Beiträge mit Krankengeldanspruch */
+  kvKrankengeldKuerzungProzent: Jahreswert<number>;
+}
+
+const BW_Q = 'Recherche nach Gesetzestext (Claude, 21.12.2026), nicht in SPEC 8.1';
+const u = <T>(wert: T, quelle: string): Jahreswert<T> => ({ wert, status: 'ungeprueft', quelle: `${quelle}; ${BW_Q}` });
+
+export function berechnungswerte(jahr: number): Berechnungswerte {
+  if (!istUnterstuetztesJahr(jahr)) throw new Error(`Für ${jahr} liegen keine Jahreswerte vor.`);
+  const gfb = jahreswerte(jahr).grundfreibetragCent;
+  return {
+    basisvorsorgeHoechstCent:
+      jahr === 2027
+        ? { wert: 3082600, status: 'ungeprueft', quelle: '§ 10 Abs. 3 EStG; Wert 2027 noch nicht bekannt, vorläufig 2026' }
+        : u({ 2023: 2652800, 2024: 2756600, 2025: 2934400, 2026: 3082600 }[jahr], '§ 10 Abs. 3 Satz 1 EStG'),
+    sonstigeVorsorge: u({ mitZuschussCent: 190000, ohneZuschussCent: 280000 }, '§ 10 Abs. 4 Satz 1 und 2 EStG'),
+    kinderfreibetrag:
+      jahr === 2027
+        ? { wert: { saechlichCent: 356400, beaCent: 146400 }, status: 'entwurf', quelle: ENTWURF_2027 }
+        : u({ saechlichCent: { 2023: 301200, 2024: 330600, 2025: 333600, 2026: 341400 }[jahr], beaCent: 146400 }, '§ 32 Abs. 6 Satz 1 EStG'),
+    kindergeldJeMonatCent:
+      jahr === 2027
+        ? { wert: 25900, status: 'ungeprueft', quelle: '§ 66 Abs. 1 EStG; Wert 2027 noch nicht bekannt, vorläufig 2026' }
+        : u({ 2023: 25000, 2024: 25000, 2025: 25500, 2026: 25900 }[jahr], '§ 66 Abs. 1 EStG'),
+    alleinerziehend: u({ grundCent: 426000, jeWeiteresKindCent: 24000 }, '§ 24b Abs. 2 EStG'),
+    unterhalt33a: { wert: { hoechstCent: gfb.wert, anrechnungsfreiCent: 62400 }, status: gfb.status === 'entwurf' ? 'entwurf' : 'ungeprueft', quelle: `§ 33a Abs. 1 Satz 1 und 5 EStG (Höchstbetrag = Grundfreibetrag); ${BW_Q}` },
+    realsplittingHoechstCent: u(1380500, '§ 10 Abs. 1a Nr. 1 EStG'),
+    behinderung: u(
+      { jeGdb: { 20: 38400, 30: 62000, 40: 86000, 50: 114000, 60: 144000, 70: 178000, 80: 212000, 90: 246000, 100: 284000 }, hilflosBlindCent: 740000 },
+      '§ 33b Abs. 3 EStG',
+    ),
+    pflegePauschbetrag: u({ pg2Cent: 60000, pg3Cent: 110000, pg45Cent: 180000 }, '§ 33b Abs. 6 EStG'),
+    fahrtkostenBehinderung: u({ gdb80Cent: 90000, agBlHCent: 450000 }, '§ 33 Abs. 2a EStG'),
+    zumutbar: u(
+      {
+        stufe1BisCent: 1534000,
+        stufe2BisCent: 5113000,
+        saetze: { ohneKindEinzel: [500, 600, 700], ohneKindZusammen: [400, 500, 600], einZweiKinder: [200, 300, 400], dreiKinder: [100, 100, 200] },
+      },
+      '§ 33 Abs. 3 EStG; stufenweise Berechnung nach BFH vom 19.01.2017, VI R 75/14',
+    ),
+    spendenProzent: u(2000, '§ 10b Abs. 1 Satz 1 Nr. 1 EStG'),
+    parteispendenCent: u(165000, '§ 34g Satz 2, § 10b Abs. 2 EStG'),
+    schulgeld: u({ satzProzent: 3000, hoechstCent: 500000 }, '§ 10 Abs. 1 Nr. 9 EStG'),
+    erstausbildungCent: u(600000, '§ 10 Abs. 1 Nr. 7 EStG'),
+    minijob35a: u({ satzProzent: 2000, hoechstbetragCent: 51000 }, '§ 35a Abs. 1 EStG'),
+    abgeltungsteuerProzent: u(2500, '§ 32d Abs. 1 EStG'),
+    kvKrankengeldKuerzungProzent: u(400, '§ 10 Abs. 1 Nr. 3 Buchst. a Satz 4 EStG'),
+  };
+}
+
 export function statusText(status: WertStatus): string | null {
   switch (status) {
     case 'geprueft':
@@ -265,5 +354,24 @@ export function jahreswerteAnzeige(jahr: number): WertZeile[] {
     z('Sparer-Pauschbetrag', w.sparerPauschbetrag, (x) => `${eur(x.einzelCent)} / ${eur(x.zusammenCent)} (zusammen)`),
     z('Altersvorsorge § 10a Höchstbetrag', w.altersvorsorgeHoechstbetrag10aCent, eur),
     z('Altersvorsorgedepot', w.altersvorsorgedepot, (x) => (x === null ? 'gibt es erst ab 2027' : x.text)),
+    ...berechnungAnzeige(jahr, eur),
+  ];
+}
+
+function berechnungAnzeige(jahr: number, eur: (c: number) => string): WertZeile[] {
+  const b = berechnungswerte(jahr);
+  const pz = formatProzent;
+  const z = <T>(titel: string, j: Jahreswert<T>, f: (x: T) => string): WertZeile => ({ titel, text: f(j.wert), status: j.status, quelle: j.quelle });
+  return [
+    z('Basisvorsorge Höchstbetrag', b.basisvorsorgeHoechstCent, (x) => `${eur(x)} (zusammen ${eur(2 * x)})`),
+    z('Sonstige Vorsorge Höchstbetrag', b.sonstigeVorsorge, (x) => `${eur(x.mitZuschussCent)} mit steuerfreien Zuschüssen, sonst ${eur(x.ohneZuschussCent)}`),
+    z('Kinderfreibetrag je Elternteil', b.kinderfreibetrag, (x) => `${eur(x.saechlichCent)} + ${eur(x.beaCent)} (BEA) = ${eur(x.saechlichCent + x.beaCent)}`),
+    z('Kindergeld je Monat', b.kindergeldJeMonatCent, eur),
+    z('Entlastungsbetrag Alleinerziehende', b.alleinerziehend, (x) => `${eur(x.grundCent)} + ${eur(x.jeWeiteresKindCent)} je weiterem Kind`),
+    z('Unterhalt § 33a', b.unterhalt33a, (x) => `höchstens ${eur(x.hoechstCent)}; eigene Einkünfte über ${eur(x.anrechnungsfreiCent)} mindern`),
+    z('Realsplitting Höchstbetrag', b.realsplittingHoechstCent, eur),
+    z('Behinderten-Pauschbetrag', b.behinderung, (x) => `GdB 50: ${eur(x.jeGdb[50])}, GdB 100: ${eur(x.jeGdb[100])}, hilflos/blind ${eur(x.hilflosBlindCent)}`),
+    z('Pflege-Pauschbetrag', b.pflegePauschbetrag, (x) => `PG 2: ${eur(x.pg2Cent)}, PG 3: ${eur(x.pg3Cent)}, PG 4/5: ${eur(x.pg45Cent)}`),
+    z('Abgeltungsteuer', b.abgeltungsteuerProzent, pz),
   ];
 }

@@ -160,3 +160,89 @@ export interface Lohnsteuerbescheinigung {
 
 /** Personenauswahl in der Kopfzeile. */
 export type PersonenFilter = PersonId | 'beide';
+
+/* ---------- Phase 5: Modul V und Steuerberechnung ---------- */
+
+export interface Kind {
+  id: string;
+  name: string;
+  geburtsdatum: string;
+  /** "gemeinsam": Kind beider Personen; "A"/"B": Kind nur dieser Person (anderer Elternteil außerhalb) */
+  zuordnung: Zuordnung;
+  /** Je Jahr Anzahl der Monate mit Anspruch auf Kindergeld bzw. Kinderfreibetrag (0–12) */
+  kindergeldMonate: Record<number, number>;
+}
+
+/** Jahressteuerbescheinigung der Bank (SPEC 5.5), Beträge in Cent */
+export interface Kapitalertrag {
+  id: string;
+  person: Zuordnung;
+  jahr: number;
+  bank: string;
+  /** Kapitalerträge (inkl. Gewinne aus Aktienveräußerungen) vor Sparer-Pauschbetrag */
+  ertraegeCent: number;
+  /** davon Gewinne aus Aktienveräußerungen */
+  aktiengewinneCent: number;
+  /** nicht verrechnete Verluste aus Aktien laut Verlustbescheinigung */
+  aktienverlusteCent: number;
+  /** nicht verrechnete sonstige Verluste laut Verlustbescheinigung */
+  sonstigeVerlusteCent: number;
+  kapestCent: number;
+  soliCent: number;
+  kistCent: number;
+  /** anrechenbare, noch nicht angerechnete ausländische Quellensteuer */
+  quellensteuerCent: number;
+  /** in Anspruch genommener Sparer-Pauschbetrag */
+  sparerGenutztCent: number;
+}
+
+/** Kapitalerträge ohne Steuerabzug werden als eigener Eintrag mit bank = "ohne Steuerabzug" und kapestCent 0 erfasst. */
+
+export type LohnfallArt = 'abfindung' | 'mehrjaehrig' | 'ohne_lstb' | 'steuerfrei_dba' | 'elterngeld' | 'krankengeld' | 'alg1' | 'kurzarbeitergeld' | 'lohnersatz_sonstiges';
+
+export interface BesondererLohnfall {
+  id: string;
+  person: PersonId;
+  jahr: number;
+  art: LohnfallArt;
+  betragCent: number;
+  beschreibung: string;
+}
+
+/** Persönliche Angaben je Jahr für die Berechnung (Behinderung, Pflege, Alleinerziehende …) */
+export interface PersonAngaben {
+  person: PersonId;
+  jahr: number;
+  /** Grad der Behinderung 0 oder 20–100 (Zehnerschritte) */
+  gdb: number;
+  /** Merkzeichen H, Bl oder TBl (hilflos, blind, taubblind) */
+  merkzeichenHBl: boolean;
+  /** Merkzeichen G (für die Fahrtkostenpauschale ab GdB 70) */
+  merkzeichenG: boolean;
+  /** Merkzeichen aG */
+  merkzeichenAG: boolean;
+  /** Pflegt eine Person unentgeltlich in häuslicher Umgebung: deren Pflegegrad (0 = nein) */
+  pflegtPflegegrad: number;
+  /** Monate als Alleinerziehende(r) mit Kind im Haushalt (§ 24b), 0–12 */
+  alleinerziehendMonate: number;
+  /** Anspruch auf Krankengeld (Kürzung der KV-Beiträge um 4 %) */
+  krankengeldAnspruch: boolean;
+  /** § 33a: eigene Einkünfte und Bezüge der unterstützten Person im Jahr */
+  unterhaltEmpfaengerEinkuenfteCent: number;
+  /** Weitere Einkünfte (z. B. Renten) grob geschätzt, SPEC 4 JahresEinstellungen */
+  weitereEinkuenfteCent: number;
+}
+
+export const LEERE_ANGABEN = (person: PersonId, jahr: number): PersonAngaben => ({
+  person,
+  jahr,
+  gdb: 0,
+  merkzeichenHBl: false,
+  merkzeichenG: false,
+  merkzeichenAG: false,
+  pflegtPflegegrad: 0,
+  alleinerziehendMonate: 0,
+  krankengeldAnspruch: true,
+  unterhaltEmpfaengerEinkuenfteCent: 0,
+  weitereEinkuenfteCent: 0,
+});

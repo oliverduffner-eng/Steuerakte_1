@@ -29,6 +29,12 @@ export interface Kategorie {
   /** Ein Satz „Was gehört dazu?“ mit Beispielen. */
   wasGehoertDazu: string;
   rechtsgrundlage: string;
+  /** Nur Modul V: Gruppe für die Berechnung (SPEC 5.4) */
+  gruppe?: 'vorsorge' | 'sonderausgaben' | 'agb' | '35a';
+  /** Nur Modul V: Eintrag gehört zu einem Kind (Kinderbetreuung, Schulgeld) */
+  mitKind?: boolean;
+  /** Nur Modul V § 35a: Arbeitskostenanteil abfragen */
+  mitArbeitskosten?: boolean;
 }
 
 type KategorieRoh = Omit<Kategorie, 'einkunftsart' | 'typ' | 'wirkung'> & Partial<Pick<Kategorie, 'wirkung'>>;
@@ -237,7 +243,31 @@ export const PAR18_KATEGORIEN: readonly Kategorie[] = mit('par18', [
   { id: 'sonstige_ausgabe', typ: 'ausgabe', anzeige: 'Sonstige Betriebsausgabe', wasGehoertDazu: 'Andere betriebliche Kosten, z. B. Bürobedarf, Porto, Kontoführung des Geschäftskontos.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
 ]);
 
-const ALLE: readonly Kategorie[] = [...ARBEITNEHMER_WERBUNGSKOSTEN, ...VUV_KATEGORIEN, ...PAR18_KATEGORIEN];
+/** Modul V, private Abzüge (SPEC 5.4). Alles Ausgaben (Erstattungen mindern). TODO Oli prüfen: Texte. */
+export const PRIVAT_KATEGORIEN: readonly Kategorie[] = mit('privat', [
+  { id: 'kv_pv_privat', typ: 'ausgabe', gruppe: 'vorsorge', anzeige: 'Kranken- und Pflegeversicherung (nicht über Lohn)', wasGehoertDazu: 'Beiträge zur Kranken- und Pflegeversicherung, die nicht schon in der Lohnsteuerbescheinigung stehen, z. B. private Krankenversicherung (Basistarif-Anteil laut Bescheinigung der Versicherung) oder freiwillige gesetzliche Versicherung. Zusatzleistungen wie Einbettzimmer zählen nur zu den sonstigen Vorsorgeaufwendungen.', rechtsgrundlage: '§ 10 Abs. 1 Nr. 3 EStG' },
+  { id: 'basisrente', typ: 'ausgabe', gruppe: 'vorsorge', anzeige: 'Basisrente (Rürup)', wasGehoertDazu: 'Beiträge zu einem zertifizierten Basisrentenvertrag, auch freiwillige Beiträge zur gesetzlichen Rentenversicherung.', rechtsgrundlage: '§ 10 Abs. 1 Nr. 2 Buchst. b EStG' },
+  { id: 'riester', typ: 'ausgabe', gruppe: 'vorsorge', anzeige: 'Riester-Beiträge', wasGehoertDazu: 'Eigene Beiträge zum Riester-Vertrag (ohne Zulagen). Die App vergleicht Zulage und Steuervorteil (Günstigerprüfung).', rechtsgrundlage: '§ 10a EStG, Anlage AV' },
+  { id: 'altersvorsorgedepot', typ: 'ausgabe', gruppe: 'vorsorge', anzeige: 'Altersvorsorgedepot (ab 2027)', wasGehoertDazu: 'Eigene Beiträge zum Altersvorsorgedepot ab 2027 (ohne Zulagen). Gehört zur Anlage AV, nicht zu den Kapitalerträgen.', rechtsgrundlage: '§ 10a EStG i. d. F. Altersvorsorgereformgesetz, Anlage AV' },
+  { id: 'sonstige_vorsorge', typ: 'ausgabe', gruppe: 'vorsorge', anzeige: 'Haftpflicht, Unfall, BU, Risikoleben', wasGehoertDazu: 'Privathaftpflicht, Unfall-, Berufsunfähigkeits-, Risikolebensversicherung, Kfz-Haftpflicht-Anteil, Zusatz-Krankenversicherung. Meist ist der Höchstbetrag schon durch die Krankenversicherung ausgeschöpft.', rechtsgrundlage: '§ 10 Abs. 1 Nr. 3a EStG' },
+  { id: 'kirchensteuer_gezahlt', typ: 'ausgabe', gruppe: 'sonderausgaben', anzeige: 'Gezahlte Kirchensteuer (nicht über Lohn)', wasGehoertDazu: 'Im Jahr gezahlte Kirchensteuer, z. B. Vorauszahlungen oder Nachzahlungen laut Bescheid. Die Kirchensteuer vom Lohn kommt aus der Lohnsteuerbescheinigung. Kirchensteuer auf Kapitalerträge zählt nicht.', rechtsgrundlage: '§ 10 Abs. 1 Nr. 4 EStG' },
+  { id: 'kirchensteuer_erstattet', typ: 'ausgabe', gruppe: 'sonderausgaben', wirkung: 'minderung', anzeige: 'Erstattete Kirchensteuer', wasGehoertDazu: 'Im Jahr erstattete Kirchensteuer, z. B. laut Steuerbescheid für ein Vorjahr. Mindert die gezahlte Kirchensteuer.', rechtsgrundlage: '§ 10 Abs. 4b EStG' },
+  { id: 'spende', typ: 'ausgabe', gruppe: 'sonderausgaben', anzeige: 'Spenden und Mitgliedsbeiträge', wasGehoertDazu: 'Spenden an gemeinnützige Organisationen und Kirchen. Bis 300 € reicht der Kontoauszug, darüber die Zuwendungsbestätigung.', rechtsgrundlage: '§ 10b Abs. 1 EStG; § 50 Abs. 4 EStDV' },
+  { id: 'spende_partei', typ: 'ausgabe', gruppe: 'sonderausgaben', anzeige: 'Spenden an Parteien', wasGehoertDazu: 'Spenden und Mitgliedsbeiträge an politische Parteien und unabhängige Wählervereinigungen. Die Hälfte mindert direkt die Steuer.', rechtsgrundlage: '§ 34g, § 10b Abs. 2 EStG' },
+  { id: 'kinderbetreuung', typ: 'ausgabe', gruppe: 'sonderausgaben', mitKind: true, anzeige: 'Kinderbetreuungskosten', wasGehoertDazu: 'Kita, Tagesmutter, Hort, Babysitter für Kinder unter 14 Jahren. Nur unbar gezahlt und mit Rechnung; Verpflegung zählt nicht.', rechtsgrundlage: '§ 10 Abs. 1 Nr. 5 EStG' },
+  { id: 'schulgeld', typ: 'ausgabe', gruppe: 'sonderausgaben', mitKind: true, anzeige: 'Schulgeld', wasGehoertDazu: 'Schulgeld für eine Privatschule (ohne Kosten für Beherbergung, Betreuung und Verpflegung). 30 % sind abziehbar, höchstens 5.000 € je Kind.', rechtsgrundlage: '§ 10 Abs. 1 Nr. 9 EStG' },
+  { id: 'erstausbildung', typ: 'ausgabe', gruppe: 'sonderausgaben', anzeige: 'Kosten der ersten Ausbildung', wasGehoertDazu: 'Kosten der ersten Berufsausbildung oder des Erststudiums außerhalb eines Dienstverhältnisses, höchstens 6.000 € im Jahr.', rechtsgrundlage: '§ 10 Abs. 1 Nr. 7 EStG' },
+  { id: 'unterhalt_realsplitting', typ: 'ausgabe', gruppe: 'sonderausgaben', anzeige: 'Unterhalt an Ex-Partner (Realsplitting)', wasGehoertDazu: 'Unterhalt an den geschiedenen oder dauernd getrennt lebenden Ehegatten, wenn er zustimmt (Anlage U). Er muss ihn dann selbst versteuern.', rechtsgrundlage: '§ 10 Abs. 1a Nr. 1 EStG' },
+  { id: 'krankheit', typ: 'ausgabe', gruppe: 'agb', anzeige: 'Krankheitskosten', wasGehoertDazu: 'Zuzahlungen, Brille, Zahnersatz, Medikamente auf Rezept, Fahrten zum Arzt (nach Erstattung durch die Kasse). Wirkt erst über der zumutbaren Belastung.', rechtsgrundlage: '§ 33 EStG' },
+  { id: 'pflege', typ: 'ausgabe', gruppe: 'agb', anzeige: 'Pflegekosten', wasGehoertDazu: 'Kosten für Pflege, Heimunterbringung (abzüglich Haushaltsersparnis) und Pflegedienst, soweit nicht erstattet.', rechtsgrundlage: '§ 33 EStG' },
+  { id: 'agb_sonstige', typ: 'ausgabe', gruppe: 'agb', anzeige: 'Sonstige außergewöhnliche Belastungen', wasGehoertDazu: 'Zum Beispiel Kosten der Beerdigung (soweit nicht aus dem Nachlass gedeckt) oder Wiederbeschaffung nach einem Brand.', rechtsgrundlage: '§ 33 EStG' },
+  { id: 'unterhalt_33a', typ: 'ausgabe', gruppe: 'agb', anzeige: 'Unterhalt an bedürftige Angehörige', wasGehoertDazu: 'Unterhalt an gesetzlich unterhaltsberechtigte Personen ohne Kindergeldanspruch, z. B. Eltern. Höchstbetrag in Höhe des Grundfreibetrags; eigene Einkünfte der Person über 624 € mindern ihn (unter „Angaben“).', rechtsgrundlage: '§ 33a Abs. 1 EStG' },
+  { id: 'haushaltsnahe_dl', typ: 'ausgabe', gruppe: '35a', mitArbeitskosten: true, anzeige: 'Haushaltsnahe Dienstleistungen', wasGehoertDazu: 'Reinigung, Gartenpflege, Hausmeister, Winterdienst (auch aus der Nebenkostenabrechnung). Nur Arbeits-, Fahrt- und Maschinenkosten; bar bezahlt zählt nicht.', rechtsgrundlage: '§ 35a Abs. 2 EStG' },
+  { id: 'handwerker', typ: 'ausgabe', gruppe: '35a', mitArbeitskosten: true, anzeige: 'Handwerkerleistungen', wasGehoertDazu: 'Renovierung, Reparatur, Wartung in deinem Haushalt. Nur Arbeits-, Fahrt- und Maschinenkosten; bar bezahlt zählt nicht. Für ein vermietetes Objekt gehört das in Modul III.', rechtsgrundlage: '§ 35a Abs. 3 EStG' },
+  { id: 'minijob_haushalt', typ: 'ausgabe', gruppe: '35a', anzeige: 'Minijob im Haushalt', wasGehoertDazu: 'Lohn und Abgaben für eine Haushaltshilfe im Minijob (Haushaltsscheckverfahren).', rechtsgrundlage: '§ 35a Abs. 1 EStG' },
+]);
+
+const ALLE: readonly Kategorie[] = [...ARBEITNEHMER_WERBUNGSKOSTEN, ...VUV_KATEGORIEN, ...PAR18_KATEGORIEN, ...PRIVAT_KATEGORIEN];
 
 export function kategorieFinden(einkunftsart: Einkunftsart, id: string): Kategorie | undefined {
   return ALLE.find((k) => k.einkunftsart === einkunftsart && k.id === id);
