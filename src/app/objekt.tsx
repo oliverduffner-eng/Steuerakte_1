@@ -10,6 +10,7 @@ import { centZuEingabe, formatProzent, parseEuroEingabe, parseProzentEingabe, VO
 import type { Eigentumsanteil, Objekt, PersonId } from '../domain/typen';
 import { objektHatFehler, pruefeObjekt, type ObjektFehler } from '../domain/vuv';
 import { erzeugeAfa } from '../db/anlagen';
+import { fehltFuerAfa } from '../domain/rechner';
 import { ladeObjekte, loescheObjekt, speichereObjekt } from '../db/objekte';
 import { useApp } from '../ui/AppZustand';
 import { fehlerText } from '../ui/daten';
@@ -183,9 +184,9 @@ export default function ObjektSeite() {
       if (r.geaendert > 0) {
         Alert.alert(
           'AfA angepasst',
-          r.ohneDaten.includes(o.name)
-            ? `Für die Gebäude-AfA fehlen Kaufdaten. ${r.geaendert} AfA-Einträge wurden angepasst bzw. in den Papierkorb gelegt. Mit vollständigen Kaufdaten entstehen sie über „AfA erzeugen“ wieder.`
-            : `${r.geaendert} AfA-Einträge wurden an die neuen Daten angepasst.`,
+          fehltFuerAfa({ ...o, id: id ?? '' })
+            ? 'Für die Gebäude-AfA fehlen Kaufdaten. Vorhandene AfA-Einträge dieses Objekts liegen jetzt im Papierkorb. Mit vollständigen Kaufdaten entstehen sie über „AfA erzeugen“ wieder.'
+            : 'Die vorhandenen AfA-Einträge wurden an die neuen Daten angepasst.',
         );
       }
     } catch (err) {

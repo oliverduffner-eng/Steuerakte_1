@@ -780,7 +780,7 @@ export default function BuchungSeite() {
         <Knopf titel="Abbrechen" art="leise" onPress={schliessen} deaktiviert={speichert} />
         {bearbeitenId ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <Knopf titel="Duplizieren" art="sekundaer" symbol="copy" onPress={duplizieren} style={{ flex: 1 }} deaktiviert={speichert} />
+            {rechner ? null : <Knopf titel="Duplizieren" art="sekundaer" symbol="copy" onPress={duplizieren} style={{ flex: 1 }} deaktiviert={speichert} />}
             <Knopf titel="Löschen" art="sekundaer" farbe={f.seal} symbol="trash-2" onPress={loeschen} style={{ flex: 1 }} deaktiviert={speichert} hinweis="Legt den Eintrag in den Papierkorb" />
           </View>
         ) : null}
