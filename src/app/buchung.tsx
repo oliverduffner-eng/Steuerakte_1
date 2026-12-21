@@ -506,6 +506,13 @@ export default function BuchungSeite() {
           {kategorie && !katOffen && elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr) ? (
             <T art="klein">In der Erklärung: {elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr)}</T>
           ) : null}
+          {kategorie && !katOffen ? (
+            <Pressable onPress={() => router.push({ pathname: '/leitfaden', params: { abschnitt: einkunftsart } })} accessibilityRole="link" style={{ minHeight: TIPPFLAECHE, justifyContent: 'center' }}>
+              <T art="klein" farbe={f.ink} style={{ textDecorationLine: 'underline' }}>
+                Tipps im Leitfaden
+              </T>
+            </Pressable>
+          ) : null}
           {katOffen ? (
             <View style={{ gap: 6 }}>
               {kategorien.map((k) => {

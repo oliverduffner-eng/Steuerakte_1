@@ -81,6 +81,7 @@ export default function RootLayout() {
             <Stack.Screen name="fristen" options={{ title: 'Fristen' }} />
             <Stack.Screen name="wochenmuster" options={{ title: 'Pendler und Homeoffice' }} />
             <Stack.Screen name="rechner" options={{ title: 'Rechner' }} />
+            <Stack.Screen name="leitfaden" options={{ title: 'Leitfaden' }} />
             <Stack.Screen name="anlagen" options={{ title: 'Anlagenverzeichnis' }} />
             <Stack.Screen name="jahreswerte" options={{ title: 'Jahreswerte' }} />
             <Stack.Screen name="vorauszahlungen" options={{ title: 'Vorauszahlungen' }} />
