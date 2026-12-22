@@ -53,12 +53,12 @@ export default function RechnerSeite() {
     }
   };
 
-  const afa = async () => {
+  const afa = async (bereich: 'anlagen' | 'gebaeude') => {
     if (laeuft) return;
     setLaeuft(true);
     setMeldung(null);
     try {
-      const r = await erzeugeAfa(umgebung, jahr);
+      const r = await erzeugeAfa(umgebung, jahr, bereich);
       datenGeaendert();
       setMeldung({
         text: `${r.geaendert === 0 ? 'Die AfA-Einträge waren schon aktuell.' : `${r.geaendert} AfA-Eintrag/Einträge angelegt oder aktualisiert (${jahr} und Jahre, für die es schon AfA gab).`}${r.ohneDaten.length ? ` Ohne Kaufdaten keine Gebäude-AfA: ${r.ohneDaten.join(', ')}.` : ''}`,
@@ -167,11 +167,16 @@ export default function RechnerSeite() {
           <Knopf titel={vpErg ? `${formatEuro(vpErg.betragCent)} speichern` : 'Speichern'} farbe={farbe} symbol="check" deaktiviert={!vpErg || vpErg.betragCent === 0 || laeuft} onPress={() => vpErg && speichern(eingabe(vpArt, vpErg.betragCent, vpArt === 'dhh' ? `${vpErg.beschreibung} (doppelte Haushaltsführung)` : vpErg.beschreibung))} />
         </Karte>
 
-        <Karte>
-          <T art="ueberschrift">Abschreibungen (AfA)</T>
-          <T art="klein">Arbeitsmittel über 952 € (brutto) und Geräte der selbständigen Tätigkeit stehen im Anlagenverzeichnis. Gebäude-AfA kommt aus den Kaufdaten der Objekte. Ein Tipp legt die AfA-Einträge für {jahr} an oder bringt sie auf den neuesten Stand.</T>
-          <Knopf titel={`AfA für ${jahr} erzeugen`} symbol="refresh-cw" onPress={afa} beschaeftigt={laeuft} />
+        <Karte akzentFarbe={akzent(f, 'arbeitnehmer').flaeche}>
+          <T art="ueberschrift">AfA Arbeitsmittel (Arbeitnehmer, §18)</T>
+          <T art="klein">Arbeitsmittel über 952 € (brutto) und Geräte der selbständigen Tätigkeit aus dem Anlagenverzeichnis. Ein Tipp legt nur diese AfA-Einträge für {jahr} an oder bringt sie auf den neuesten Stand; die Vermietung bleibt unberührt.</T>
+          <Knopf titel={`AfA Arbeitsmittel ${jahr} erzeugen`} symbol="refresh-cw" onPress={() => afa('anlagen')} beschaeftigt={laeuft} farbe={akzent(f, 'arbeitnehmer').flaeche} />
           <Knopf titel="Anlagenverzeichnis" art="sekundaer" symbol="list" onPress={() => router.push('/anlagen')} />
+        </Karte>
+        <Karte akzentFarbe={akzent(f, 'vuv').flaeche}>
+          <T art="ueberschrift">AfA Gebäude (Vermietung)</T>
+          <T art="klein">Gebäude-AfA aus den Kaufdaten der Objekte. Ein Tipp legt nur diese AfA-Einträge für {jahr} an; Arbeitsmittel bleiben unberührt.</T>
+          <Knopf titel={`Gebäude-AfA ${jahr} erzeugen`} symbol="refresh-cw" onPress={() => afa('gebaeude')} beschaeftigt={laeuft} farbe={akzent(f, 'vuv').flaeche} />
         </Karte>
         <KeineBeratung />
       </ScrollView>

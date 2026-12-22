@@ -194,7 +194,7 @@ export default function ObjektSeite() {
     }
     try {
       // Bereits erzeugte AfA-Jahre an geänderte Kaufdaten anpassen (E-49)
-      const r = await erzeugeAfa(umgebung);
+      const r = await erzeugeAfa(umgebung, undefined, 'gebaeude');
       datenGeaendert();
       if (r.geaendert > 0) {
         Alert.alert(

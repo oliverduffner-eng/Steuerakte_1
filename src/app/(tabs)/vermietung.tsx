@@ -10,6 +10,7 @@ import { formatEuro, formatProzent, VOLLER_ANTEIL } from '../../domain/geld';
 import { personName } from '../../domain/haushalt';
 import { afaGebaeude, fehltFuerAfa, pruefung15 } from '../../domain/rechner';
 import type { Buchung, Objekt } from '../../domain/typen';
+import { erzeugeAfa } from '../../db/anlagen';
 import { ladeBuchungenJahre } from '../../db/repository';
 import { objektErgebnis } from '../../domain/vuv';
 import { eigentumImJahr } from '../../domain/buchungen';
@@ -38,7 +39,27 @@ export default function VermietungSeite() {
   const gewaehlt = aktive.find((o) => o.id === auswahl);
 
   // Für die 15-%-Prüfung: Einträge der drei Jahre nach dem Kauf (unabhängig vom gewählten Jahr)
-  const { umgebung, datenStand } = useApp();
+  const { umgebung, datenStand, datenGeaendert } = useApp();
+  // Gebäude-AfA direkt hier erzeugen, getrennt von der AfA der Arbeitsmittel (Olis Wunsch 22.12.2026)
+  const [afaLaeuft, setAfaLaeuft] = useState(false);
+  const [afaMeldung, setAfaMeldung] = useState<{ text: string; art: 'info' | 'fehler' } | null>(null);
+  const gebaeudeAfa = async () => {
+    if (afaLaeuft) return;
+    setAfaLaeuft(true);
+    setAfaMeldung(null);
+    try {
+      const r = await erzeugeAfa(umgebung, jahr, 'gebaeude');
+      datenGeaendert();
+      setAfaMeldung({
+        text: `${r.geaendert === 0 ? 'Die Gebäude-AfA war schon aktuell.' : `${r.geaendert} Gebäude-AfA-Eintrag/Einträge angelegt oder aktualisiert.`}${r.ohneDaten.length ? ` Ohne Kaufdaten keine AfA: ${r.ohneDaten.join(', ')}.` : ''}`,
+        art: 'info',
+      });
+    } catch (e) {
+      setAfaMeldung({ text: fehlerText(e), art: 'fehler' });
+    } finally {
+      setAfaLaeuft(false);
+    }
+  };
   const [kaufBuchungen, setKaufBuchungen] = useState<Buchung[]>([]);
   const [ladeFehler15, setLadeFehler15] = useState<string | null>(null);
   const kaufJahre = useMemo(() => {
@@ -62,7 +83,8 @@ export default function VermietungSeite() {
     <View style={{ gap: 12 }}>
       {fehler ? <Meldung text={fehler} /> : null}
       {ladeFehler15 ? <Meldung text={ladeFehler15} /> : null}
-      {daten.objekte.length > 0 ? <Knopf titel="Rechner: AfA erzeugen" art="sekundaer" symbol="percent" farbe={farbe} onPress={() => router.push('/rechner')} /> : null}
+      {afaMeldung ? <Meldung text={afaMeldung.text} art={afaMeldung.art} /> : null}
+      {daten.objekte.length > 0 ? <Knopf titel={`Gebäude-AfA ${jahr} erzeugen`} art="sekundaer" symbol="refresh-cw" farbe={farbe} onPress={gebaeudeAfa} beschaeftigt={afaLaeuft} /> : null}
       {geladen && daten.objekte.length === 0 ? (
         <Karte akzentFarbe={farbe}>
           <T art="ueberschrift">Erstes Objekt anlegen</T>
@@ -177,7 +199,7 @@ function ObjektKarte({
         {afa ? (
           <T art="klein">
             AfA {jahr}: {formatEuro(afa.afaJahrCent)} ({afa.beschreibung})
-            {afaGebucht ? '' : ' · noch nicht als Eintrag gebucht (Rechner → „AfA erzeugen“)'}
+            {afaGebucht ? '' : ` · noch nicht als Eintrag gebucht (oben „Gebäude-AfA ${jahr} erzeugen“)`}
           </T>
         ) : (
           <T art="klein">{fehltFuerAfa(o)}</T>

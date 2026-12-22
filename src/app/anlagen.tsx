@@ -100,7 +100,7 @@ export default function AnlagenSeite() {
     }
     try {
       // Bereits erzeugte AfA-Jahre sofort nachziehen (E-49)
-      const r = await erzeugeAfa(umgebung);
+      const r = await erzeugeAfa(umgebung, undefined, 'anlagen');
       datenGeaendert();
       setMeldung({
         text: `Gespeichert.${r.geaendert ? ` ${r.geaendert} vorhandene AfA-Einträge angepasst.` : ''} Mit „AfA für ${jahr} erzeugen“ entsteht der Eintrag für ${jahr}.`,
@@ -134,7 +134,7 @@ export default function AnlagenSeite() {
     setLaeuft(true);
     setMeldung(null);
     try {
-      const r = await erzeugeAfa(umgebung, jahr);
+      const r = await erzeugeAfa(umgebung, jahr, 'anlagen');
       datenGeaendert();
       setMeldung({ text: r.geaendert ? `${r.geaendert} AfA-Eintrag/Einträge angelegt oder aktualisiert.` : 'Die AfA-Einträge waren schon aktuell.', art: 'info' });
     } catch (e) {
