@@ -15,6 +15,7 @@ import { fehltFuerAfa } from '../domain/rechner';
 import { ladeObjekte, loescheObjekt, speichereObjekt } from '../db/objekte';
 import { useApp } from '../ui/AppZustand';
 import { fehlerText } from '../ui/daten';
+import { DatumFeld } from '../ui/DatumFeld';
 import { Feld, Karte, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { akzent, useFarben } from '../ui/theme';
 
@@ -290,7 +291,7 @@ export default function ObjektSeite() {
         <Schalter titel="Kaufdaten erfassen (für die Abschreibung)" wert={kaufOffen} onChange={setKaufOffen} hinweis="Die App berechnet daraus die AfA (Abschreibung)." />
         {kaufOffen ? (
           <Karte>
-            <Feld label="Kaufdatum (Übergang Nutzen und Lasten)" value={e.kaufdatum} onChangeText={(t) => setze({ kaufdatum: t })} placeholder="TT.MM.JJJJ" keyboardType="numbers-and-punctuation" />
+            <DatumFeld label="Kaufdatum (Übergang Nutzen und Lasten)" value={e.kaufdatum} onChange={(t) => setze({ kaufdatum: t })} farbe={farbe} />
             <Feld label="Baujahr (Fertigstellung)" value={e.baujahr} onChangeText={(t) => setze({ baujahr: t })} keyboardType="number-pad" placeholder="z. B. 1995" />
             <Feld label="Kaufpreis in Euro" value={e.kaufpreis} onChangeText={(t) => setze({ kaufpreis: t })} keyboardType="decimal-pad" />
             <Feld label="Anschaffungsnebenkosten in Euro" value={e.nebenkosten} onChangeText={(t) => setze({ nebenkosten: t })} keyboardType="decimal-pad" hinweis="Grunderwerbsteuer, Notar und Grundbuch für den Kauf, Makler." />
@@ -310,12 +311,11 @@ export default function ObjektSeite() {
               Eine Aufteilung im Kaufvertrag gilt vorrangig, wenn sie nicht an den tatsächlichen Werten vorbeigeht (BFH vom
               16.09.2015, IX R 12/14). Sonst hilft die Arbeitshilfe des BMF zur Kaufpreisaufteilung.
             </T>
-            <Feld
+            <DatumFeld
               label="Verkauft am (optional)"
               value={e.verkauftAm}
-              onChangeText={(t) => setze({ verkauftAm: t })}
-              placeholder="TT.MM.JJJJ"
-              keyboardType="numbers-and-punctuation"
+              onChange={(t) => setze({ verkauftAm: t })}
+              farbe={farbe}
               hinweis="Übergang von Nutzen und Lasten. Die AfA endet im Verkaufsmonat (anteilig), spätere AfA-Einträge wandern in den Papierkorb."
             />
             {fehler.kauf ? <T art="klein" farbe={f.seal}>{fehler.kauf}</T> : null}

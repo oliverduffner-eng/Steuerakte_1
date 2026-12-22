@@ -17,6 +17,7 @@ import {
 import { useApp } from '../ui/AppZustand';
 import { fehlerText, useJahresdaten } from '../ui/daten';
 import { bestaetige } from '../ui/loeschFrage';
+import { DatumFeld } from '../ui/DatumFeld';
 import { Feld, Karte, KeineBeratung, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { akzent, TIPPFLAECHE, useFarben } from '../ui/theme';
 
@@ -237,7 +238,7 @@ export default function WochenmusterSeite() {
                 ))}
               </View>
               <Feld label="Einfache Entfernung in vollen km" value={entwurf.km} onChangeText={(v) => setEntwurf({ ...entwurf, km: v })} keyboardType="number-pad" placeholder="z. B. 25" hinweis="Kürzeste Straßenverbindung zur ersten Tätigkeitsstätte, angefangene km zählen nicht." />
-              <Feld label="Gültig ab (TT.MM.JJJJ)" value={entwurf.ab} onChangeText={(v) => setEntwurf({ ...entwurf, ab: v })} />
+              <DatumFeld label="Gültig ab" value={entwurf.ab} onChange={(v) => setEntwurf({ ...entwurf, ab: v })} />
               <Feld label="Gültig bis (optional)" value={entwurf.bis} onChangeText={(v) => setEntwurf({ ...entwurf, bis: v })} placeholder="leer = unbegrenzt" />
               <Schalter titel="Mit eigenem oder überlassenem Pkw" wert={entwurf.pkw} onChange={(w) => setEntwurf({ ...entwurf, pkw: w })} hinweis="Ohne Pkw (Bahn, Rad, Fahrgemeinschaft als Mitfahrer) höchstens 4.500 € im Jahr." />
               <Schalter
@@ -273,9 +274,9 @@ export default function WochenmusterSeite() {
                 }} />
             </View>
           ))}
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Feld style={{ flex: 1 }} label="Von" value={neueAbw.von} onChangeText={(v) => setNeueAbw({ ...neueAbw, von: v })} placeholder="TT.MM.JJJJ" />
-            <Feld style={{ flex: 1 }} label="Bis" value={neueAbw.bis} onChangeText={(v) => setNeueAbw({ ...neueAbw, bis: v })} placeholder="TT.MM.JJJJ" />
+          <View style={{ gap: 8 }}>
+            <DatumFeld label="Von" value={neueAbw.von} onChange={(v) => setNeueAbw({ ...neueAbw, von: v })} />
+            <DatumFeld label="Bis" value={neueAbw.bis} onChange={(v) => setNeueAbw({ ...neueAbw, bis: v })} />
           </View>
           <Segment
             optionen={[

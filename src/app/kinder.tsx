@@ -8,6 +8,7 @@ import { ladeKinder, loescheKind, speichereKind } from '../db/modulV';
 import { useApp } from '../ui/AppZustand';
 import { fehlerText } from '../ui/daten';
 import { bestaetige } from '../ui/loeschFrage';
+import { DatumFeld } from '../ui/DatumFeld';
 import { Feld, Karte, Knopf, Meldung, Segment, T } from '../ui/komponenten';
 import { TIPPFLAECHE, useFarben } from '../ui/theme';
 
@@ -118,7 +119,7 @@ export default function KinderSeite() {
           <Karte>
             <T art="ueberschrift">{entwurf.id ? 'Kind bearbeiten' : 'Neues Kind'}</T>
             <Feld label="Name" value={entwurf.name} onChangeText={(v) => setEntwurf({ ...entwurf, name: v })} placeholder="z. B. Vorname" />
-            <Feld label="Geburtsdatum" value={entwurf.geburtsdatum} onChangeText={(v) => setEntwurf({ ...entwurf, geburtsdatum: v })} placeholder="TT.MM.JJJJ" keyboardType="numbers-and-punctuation" />
+            <DatumFeld label="Geburtsdatum" value={entwurf.geburtsdatum} onChange={(v) => setEntwurf({ ...entwurf, geburtsdatum: v })} />
             {paar ? <Segment label="Kind von" optionen={zuordnungen} wert={entwurf.zuordnung} onChange={(z) => setEntwurf({ ...entwurf, zuordnung: z })} /> : null}
             <Feld
               label={`Monate mit Kindergeld in ${jahr}`}

@@ -1,4 +1,6 @@
 import {
+  monatsRaster,
+  naechsterMonat,
   formatDeutschesDatum,
   heuteIso,
   istGueltigesIsoDatum,
@@ -44,5 +46,24 @@ describe('Datum', () => {
   it('vortag', () => {
     expect(vortag('2026-01-01')).toBe('2025-12-31');
     expect(vortag('2024-03-01')).toBe('2024-02-29');
+  });
+});
+
+describe('Kalender', () => {
+  it('Dezember 2026 beginnt am Dienstag, 5 Wochen', () => {
+    const r = monatsRaster(2026, 12);
+    expect(r[0]).toEqual([null, 1, 2, 3, 4, 5, 6]);
+    expect(r).toHaveLength(5);
+    expect(r[4]).toEqual([28, 29, 30, 31, null, null, null]);
+  });
+  it('Februar 2027 (Montag, 28 Tage) genau 4 Wochen; Februar 2028 hat 29 Tage', () => {
+    expect(monatsRaster(2027, 2)).toHaveLength(4);
+    expect(monatsRaster(2027, 2)[0][0]).toBe(1);
+    expect(monatsRaster(2028, 2).flat().filter((x) => x !== null)).toHaveLength(29);
+  });
+  it('Monat blättern über den Jahreswechsel', () => {
+    expect(naechsterMonat(2026, 12, 1)).toEqual({ jahr: 2027, monat: 1 });
+    expect(naechsterMonat(2027, 1, -1)).toEqual({ jahr: 2026, monat: 12 });
+    expect(naechsterMonat(2026, 5, 1)).toEqual({ jahr: 2026, monat: 6 });
   });
 });

@@ -235,7 +235,10 @@ export function BuchungsListe({
         accessibilityLabel="Neuen Eintrag anlegen"
         style={({ pressed }) => [stile.plus, { backgroundColor: akzentFarbe, opacity: pressed ? 0.8 : 1 }]}
       >
-        <Feather name="plus" size={30} color={f.aufAkzent} />
+        <Feather name="plus" size={26} color={f.aufAkzent} />
+        <T art="textFett" farbe={f.aufAkzent}>
+          {einkunftsart === 'arbeitnehmer' ? 'Werbungskosten' : einkunftsart === 'privat' ? 'Ausgabe' : 'Einnahme / Ausgabe'}
+        </T>
       </Pressable>
     </View>
   );
@@ -369,9 +372,11 @@ const stile = StyleSheet.create({
     position: 'absolute',
     right: 20,
     bottom: 24,
-    width: 60,
     height: 60,
+    paddingHorizontal: 20,
     borderRadius: 30,
+    flexDirection: 'row',
+    gap: 8,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 4,
@@ -383,8 +388,8 @@ const stile = StyleSheet.create({
   snackbar: {
     position: 'absolute',
     left: 16,
-    right: 96,
-    bottom: 24,
+    right: 16,
+    bottom: 96,
     borderRadius: 10,
     paddingLeft: 14,
     paddingRight: 6,

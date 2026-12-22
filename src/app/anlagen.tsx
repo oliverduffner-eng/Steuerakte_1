@@ -13,6 +13,7 @@ import { erzeugeAfa, ladeWirtschaftsgueter, loescheWirtschaftsgut, speichereWirt
 import { useApp } from '../ui/AppZustand';
 import { fehlerText } from '../ui/daten';
 import { bestaetige } from '../ui/loeschFrage';
+import { DatumFeld } from '../ui/DatumFeld';
 import { Feld, Karte, KeineBeratung, Knopf, Meldung, Segment, T } from '../ui/komponenten';
 import { akzent, useFarben } from '../ui/theme';
 
@@ -204,7 +205,7 @@ export default function AnlagenSeite() {
               />
             ))}
             <T art="klein">{klasse(entwurf.art)?.quelle}</T>
-            <Feld label="Anschaffungsdatum (TT.MM.JJJJ)" value={entwurf.datum} onChangeText={(v) => setEntwurf({ ...entwurf, datum: v })} />
+            <DatumFeld label="Anschaffungsdatum" value={entwurf.datum} onChange={(v) => setEntwurf({ ...entwurf, datum: v })} />
             <Feld label="Kosten brutto in Euro" value={entwurf.kosten} onChangeText={(v) => setEntwurf({ ...entwurf, kosten: v })} keyboardType="decimal-pad" />
             <Feld label="Beruflicher Anteil in %" value={entwurf.anteil} onChangeText={(v) => setEntwurf({ ...entwurf, anteil: v })} keyboardType="decimal-pad" />
             <Feld label="Nutzungsdauer in Jahren" value={entwurf.nd} onChangeText={(v) => setEntwurf({ ...entwurf, nd: v })} keyboardType="number-pad" />
