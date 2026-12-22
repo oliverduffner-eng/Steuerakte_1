@@ -737,6 +737,7 @@ export default function BuchungSeite() {
             key={form.kategorie}
             art={form.kategorie === 'homeoffice' ? 'homeoffice' : 'fahrt'}
             start={rechenhilfeStart(form.beschreibung)}
+            land={haushalt.bundesland}
             jahr={steuerjahr ?? jahr}
             farbe={farbe}
             uebernehmen={(betrag, beschreibung) =>

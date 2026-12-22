@@ -1,4 +1,4 @@
-import { entfernungspauschale, homeofficePauschale, rechenhilfeStart } from '../pauschalen';
+import { buerotageSchaetzen, entfernungspauschale, homeofficePauschale, rechenhilfeStart } from '../pauschalen';
 
 describe('Entfernungspauschale', () => {
   it('2026: 25 km × 132 Tage × 0,38 € = 1.254,00 €', () => {
@@ -99,5 +99,23 @@ describe('Pendlerpauschale direkt beim Erfassen (Olis Beispiel: 230 Tage × km �
     expect(e.betragCent).toBe(450000); // 230 × 60 × 0,38 € = 5.244 €, begrenzt auf 4.500 €
     expect(e.beschreibung).toBe('Pendlerpauschale 60 km × 230 Tage (ohne Pkw)');
     expect(rechenhilfeStart(e.beschreibung).mitPkw).toBe(false);
+  });
+});
+
+describe('Bürotage vereinfacht (Urlaub und Krankheit nur als Anzahl)', () => {
+  it('Bayern 2026: 261 Werktage Mo–Fr − 9 Feiertage an Werktagen = 252; − 30 Urlaub − 5 Krankheit = 217', () => {
+    const e = buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 30, krankheit: 5 });
+    expect(e.werktage).toBe(252);
+    expect(e.tage).toBe(217);
+    expect(e.rechenweg).toBe('(252 Arbeitstage 2026 − 30 Urlaub − 5 Krankheit) = 217 Tage');
+  });
+  it('3 Bürotage je Woche: 217 × 3/5 = 130,2 → 130 Tage', () => {
+    const e = buerotageSchaetzen(2026, 'BY', { tageProWoche: 3, urlaub: 30, krankheit: 5 });
+    expect(e.tage).toBe(130);
+    expect(e.rechenweg).toContain('× 3/5 Bürotage je Woche = 130 Tage');
+  });
+  it('ungültige Eingaben werden abgelehnt', () => {
+    expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 6, urlaub: 0, krankheit: 0 })).toThrow();
+    expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 300, krankheit: 0 })).toThrow();
   });
 });

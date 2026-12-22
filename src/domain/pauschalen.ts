@@ -4,7 +4,9 @@
  * Kalender kommt in Phase 4 (SPEC 8.3); diese Hilfe rechnet mit Gesamtzahlen.
  */
 import { formatEuro } from './geld';
+import { feiertage, plusTage, wochentag } from './feiertage';
 import { jahreswerte } from './jahreswerte';
+import type { Bundesland } from './typen';
 
 export const MAX_TAGE = 366;
 export const MAX_KM = 1000; // Plausibilitätsgrenze gegen Tippfehler, keine gesetzliche Grenze
@@ -90,4 +92,41 @@ export function rechenhilfeStart(beschreibung: string): { km: string; tage: stri
   if (p) return { km: p[1], tage: p[2], mitPkw: !p[3] };
   const h = /^Homeoffice-Pauschale (\d{1,3}) Tage$/.exec(beschreibung.trim());
   return { km: '', tage: h ? h[1] : '', mitPkw: true };
+}
+
+export interface BuerotageErgebnis {
+  tage: number;
+  /** Arbeitstage Mo–Fr ohne Feiertage des Landes */
+  werktage: number;
+  rechenweg: string;
+}
+
+/**
+ * Bürotage vereinfacht schätzen (Olis Wunsch 22.12.2026: nur Anzahl Urlaubs- und Krankheitstage, kein Datum).
+ * Werktage Mo–Fr des Jahres ohne gesetzliche Feiertage des Landes, abzüglich Urlaub und Krankheit,
+ * mal Anteil der Bürotage je Woche (z. B. 3 von 5). Ergebnis auf ganze Tage gerundet.
+ * Urlaub und Krankheit zählen in Arbeitstagen (Mo–Fr). TODO Oli prüfen: Rundung kaufmännisch.
+ */
+export function buerotageSchaetzen(
+  jahr: number,
+  land: Bundesland,
+  e: { tageProWoche: number; urlaub: number; krankheit: number },
+): BuerotageErgebnis {
+  if (!Number.isInteger(e.tageProWoche) || e.tageProWoche < 1 || e.tageProWoche > 5) throw new Error('Bürotage je Woche: bitte 1 bis 5.');
+  if (!Number.isInteger(e.urlaub) || e.urlaub < 0 || !Number.isInteger(e.krankheit) || e.krankheit < 0) throw new Error('Urlaub und Krankheit: bitte ganze Tage.');
+  const feier = new Set(feiertage(jahr, land).map((f) => f.datum));
+  let werktage = 0;
+  for (let d = `${jahr}-01-01`; d.startsWith(String(jahr)); d = plusTage(d, 1)) {
+    const w = wochentag(d);
+    if (w >= 1 && w <= 5 && !feier.has(d)) werktage++;
+  }
+  const verfuegbar = werktage - e.urlaub - e.krankheit;
+  if (verfuegbar < 0) throw new Error('Urlaub und Krankheit sind zusammen mehr als die Arbeitstage des Jahres.');
+  const tage = Math.round((verfuegbar * e.tageProWoche) / 5);
+  const anteil = e.tageProWoche === 5 ? '' : ` × ${e.tageProWoche}/5 Bürotage je Woche`;
+  return {
+    tage,
+    werktage,
+    rechenweg: `(${werktage} Arbeitstage ${jahr} − ${e.urlaub} Urlaub − ${e.krankheit} Krankheit)${anteil} = ${tage} Tage`,
+  };
 }

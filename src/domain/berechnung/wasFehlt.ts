@@ -41,8 +41,9 @@ export function wasFehltNoch(d: Steuerdaten, h: Haushalt, jahr: number, aktiveMo
     if (aktiveModule.includes('arbeitnehmer') && !hatLstb) {
       l.push({
         id: `lstb-${p}`,
-        art: 'wichtig',
-        text: `Lohnsteuerbescheinigung ${jahr}${fuer(p)} fehlt. Ohne sie fehlen Arbeitslohn und einbehaltene Lohnsteuer; die Berechnung ist dann nicht aussagekräftig.`,
+        // Optional (Olis Entscheidung 22.12.2026): Hauptziel ist das Sammeln der Belege; die Bescheinigung macht nur die Schätzung genauer.
+        art: 'tipp',
+        text: `Optional: Lohnsteuerbescheinigung ${jahr}${fuer(p)} erfassen, dann wird die Steuerschätzung genauer. Zum Sammeln der Belege brauchst du sie nicht.`,
         fundstelle: '§ 41b EStG',
         ziel: '/lohnsteuer',
       });
