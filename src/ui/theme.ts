@@ -1,7 +1,6 @@
 /**
- * Farben und Schriften (SPEC.md, Abschnitt 12). Hell nach SPEC, Dunkel als
- * abgeleitete Gegenstücke. Kontraste mindestens WCAG AA (4,5:1 für Text);
- * Gold ist als Textfarbe zu hell, deshalb gibt es `goldText`.
+ * Farben und Schriften. Seit 22.12.2026 modernes Schema statt Papier/Braun (Olis Wunsch);
+ * SPEC.md Abschnitt 12 ist entsprechend angepasst. Kontraste mindestens WCAG AA (4,5:1 für Text).
  */
 import { useColorScheme } from 'react-native';
 import type { Einkunftsart } from '../domain/typen';
@@ -23,35 +22,38 @@ export interface Farben {
   dunkel: boolean;
 }
 
+// Modernes Farbschema (Olis Wunsch 22.12.2026: kein Braun, modern – Salbei, Anthrazit, dunkles Blau).
+// Die Namen der Schlüssel (gold, forest …) bleiben aus technischen Gründen, die Werte sind neu.
+// Alle Textfarben ≥ 4,5:1 auf Hintergrund und Karte, weiße Schrift auf jeder Akzentfläche ≥ 4,5:1.
 const HELL: Farben = {
-  paper: '#edeee7',
-  paperRaised: '#f7f6f1',
-  ink: '#1c3336',
-  inkSoft: '#4d6265',
-  hairline: '#cac3ae',
-  gold: '#976b29', // TODO Oli prüfen: etwas dunkler als SPEC (#9c6f2b), damit weiße Schrift auf Gold WCAG AA (4,5:1) erreicht
-  goldText: '#7a5622',
-  forest: '#3f6b4b',
-  slate: '#34546e',
-  plum: '#6b4a6e',
-  seal: '#a13d2e',
+  paper: '#f4f5f2', // Hintergrund, leicht salbeigrau
+  paperRaised: '#ffffff', // Karten
+  ink: '#1f2428', // Anthrazit
+  inkSoft: '#59626a',
+  hairline: '#dde2df',
+  gold: '#23507a', // Arbeitnehmer: dunkles Blau
+  goldText: '#23507a',
+  forest: '#4a7260', // Vermietung: Salbei
+  slate: '#2d6870', // §18: Petrol
+  plum: '#65588a', // Privat: gedecktes Violett
+  seal: '#b0402c', // Warnungen, Ausgaben
   aufAkzent: '#ffffff',
   dunkel: false,
 };
 
 const DUNKEL: Farben = {
-  paper: '#151c1c',
-  paperRaised: '#1f2828',
-  ink: '#e8e6dc',
-  inkSoft: '#a7b4b2',
-  hairline: '#3d4847',
-  gold: '#d9ab62',
-  goldText: '#d9ab62',
-  forest: '#86b893',
-  slate: '#93b3d1',
-  plum: '#c09cc3',
-  seal: '#e8846f',
-  aufAkzent: '#151c1c',
+  paper: '#121517',
+  paperRaised: '#1c2124',
+  ink: '#e9ecea',
+  inkSoft: '#a9b2b0',
+  hairline: '#33393c',
+  gold: '#8fb6e0',
+  goldText: '#8fb6e0',
+  forest: '#9cc4ad',
+  slate: '#86c2c9',
+  plum: '#b8aedb',
+  seal: '#f08b74',
+  aufAkzent: '#121517',
   dunkel: true,
 };
 
@@ -76,7 +78,7 @@ export function akzent(f: Farben, modul: Einkunftsart | 'uebersicht'): { flaeche
 }
 
 export const SCHRIFT = {
-  titel: 'Fraunces_600SemiBold',
+  titel: 'IBMPlexSans_600SemiBold', // moderne serifenlose Überschriften statt Fraunces
   text: 'IBMPlexSans_400Regular',
   textFett: 'IBMPlexSans_600SemiBold',
   zahl: 'IBMPlexMono_500Medium',

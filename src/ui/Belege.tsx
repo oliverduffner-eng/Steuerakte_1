@@ -26,7 +26,7 @@ export function BelegVorschau({ beleg, groesse = 72, onPress, entfernen }: { bel
         accessibilityRole={onPress === null ? 'image' : 'button'}
         accessibilityLabel={beschriftung}
         accessibilityHint={onPress === null ? undefined : 'Öffnet den Beleg groß'}
-        style={{ width: groesse, height: groesse, borderRadius: 4, overflow: 'hidden', borderWidth: 1, borderColor: f.hairline, backgroundColor: f.paperRaised, alignItems: 'center', justifyContent: 'center' }}
+        style={{ width: groesse, height: groesse, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: f.hairline, backgroundColor: f.paperRaised, alignItems: 'center', justifyContent: 'center' }}
       >
         {erste?.art === 'bild' && Platform.OS !== 'web' ? (
           <Image source={{ uri: belegUri(erste.name) }} style={{ width: groesse, height: groesse }} resizeMode="cover" />

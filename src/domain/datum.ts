@@ -52,3 +52,25 @@ export function vortag(iso: string): string {
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
 }
+
+/**
+ * Raster eines Monats für den Kalender (Wochen ab Montag). Leere Felder vor dem 1. und nach dem
+ * Monatsende sind null. Beispiel Dezember 2026: der 1. ist ein Dienstag → [null, 1, 2, …].
+ */
+export function monatsRaster(jahr: number, monat: number): (number | null)[][] {
+  const ersterWochentag = (new Date(Date.UTC(jahr, monat - 1, 1)).getUTCDay() + 6) % 7; // 0 = Montag
+  const tage = tageImMonat(jahr, monat);
+  const zellen: (number | null)[] = [...Array(ersterWochentag).fill(null), ...Array.from({ length: tage }, (_, i) => i + 1)];
+  while (zellen.length % 7 !== 0) zellen.push(null);
+  const wochen: (number | null)[][] = [];
+  for (let i = 0; i < zellen.length; i += 7) wochen.push(zellen.slice(i, i + 7));
+  return wochen;
+}
+
+/** Monat davor/danach: naechsterMonat(2026, 12, 1) = { jahr: 2027, monat: 1 } */
+export function naechsterMonat(jahr: number, monat: number, schritt: 1 | -1): { jahr: number; monat: number } {
+  const m = monat - 1 + schritt;
+  return { jahr: jahr + Math.floor(m / 12), monat: ((m % 12) + 12) % 12 + 1 };
+}
+
+export const MONATSNAMEN = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'] as const;

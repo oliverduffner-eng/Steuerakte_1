@@ -133,7 +133,7 @@ export function HaushaltFormular({
           style={{
             minHeight: TIPPFLAECHE,
             borderWidth: 1,
-            borderRadius: 4,
+            borderRadius: 10,
             padding: 12,
             borderColor: fehler.bundesland ? f.seal : f.hairline,
             backgroundColor: f.paperRaised,
@@ -162,7 +162,7 @@ export function HaushaltFormular({
                     paddingHorizontal: 12,
                     justifyContent: 'center',
                     borderWidth: 1.5,
-                    borderRadius: 6,
+                    borderRadius: 10,
                     borderColor: aktiv ? f.ink : f.hairline,
                     backgroundColor: aktiv ? f.ink : f.paperRaised,
                   }}

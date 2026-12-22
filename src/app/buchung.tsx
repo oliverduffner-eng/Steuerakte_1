@@ -4,6 +4,7 @@
  * optional typ und objekt (Vermietung) für neue Einträge.
  * Neue Einträge können als Serie (wiederkehrend) angelegt werden.
  */
+import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
@@ -45,6 +46,7 @@ import {
 } from '../db/repository';
 import { useApp } from '../ui/AppZustand';
 import { Rechenhilfe, rechenhilfeStart } from '../ui/Rechenhilfe';
+import { DatumFeld } from '../ui/DatumFeld';
 import { Feld, Karte, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { akzent, TIPPFLAECHE, useFarben } from '../ui/theme';
 
@@ -527,7 +529,7 @@ export default function BuchungSeite() {
                         minHeight: TIPPFLAECHE,
                         padding: 12,
                         borderWidth: aktiv ? 2 : 1,
-                        borderRadius: 4,
+                        borderRadius: 10,
                         borderColor: aktiv ? farbe : fehler.objektId ? f.seal : f.hairline,
                         backgroundColor: f.paperRaised,
                       }}
@@ -568,7 +570,7 @@ export default function BuchungSeite() {
 
         {/* Kategorie */}
         <View style={{ gap: 6 }}>
-          <T art="textFett">Kategorie</T>
+          <T art="textFett">Kategorie – zum Auswählen antippen</T>
           <Pressable
             onPress={() => setKatOffen((o) => !o)}
             accessibilityRole="button"
@@ -577,14 +579,21 @@ export default function BuchungSeite() {
             accessibilityState={{ expanded: katOffen }}
             style={{
               minHeight: TIPPFLAECHE,
-              borderWidth: 1,
-              borderRadius: 4,
+              borderWidth: 1.5,
+              borderRadius: 10,
               padding: 12,
-              borderColor: fehler.kategorie ? f.seal : f.hairline,
+              borderColor: fehler.kategorie ? f.seal : farbe,
               backgroundColor: f.paperRaised,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 8,
             }}
           >
-            <T>{kategorie?.anzeige ?? 'Bitte wählen …'}</T>
+            <T style={{ flex: 1 }}>{kategorie?.anzeige ?? 'Bitte wählen …'}</T>
+            <T art="klein" farbe={farbe}>
+              {katOffen ? 'Schließen' : 'Liste'}
+            </T>
+            <Feather name={katOffen ? 'chevron-up' : 'chevron-down'} size={22} color={farbe} />
           </Pressable>
           {fehler.kategorie ? <T art="klein" farbe={f.seal}>{fehler.kategorie}</T> : null}
           {kategorie && !katOffen ? <T art="klein">Was gehört dazu? {kategorie.wasGehoertDazu}</T> : null}
@@ -623,7 +632,7 @@ export default function BuchungSeite() {
                       minHeight: TIPPFLAECHE,
                       padding: 12,
                       borderWidth: aktiv ? 2 : 1,
-                      borderRadius: 4,
+                      borderRadius: 10,
                       borderColor: aktiv ? farbe : f.hairline,
                       backgroundColor: f.paperRaised,
                       gap: 2,
@@ -728,6 +737,7 @@ export default function BuchungSeite() {
             key={form.kategorie}
             art={form.kategorie === 'homeoffice' ? 'homeoffice' : 'fahrt'}
             start={rechenhilfeStart(form.beschreibung)}
+            land={haushalt.bundesland}
             jahr={steuerjahr ?? jahr}
             farbe={farbe}
             uebernehmen={(betrag, beschreibung) =>
@@ -761,14 +771,7 @@ export default function BuchungSeite() {
 
         {/* Datum und Steuerjahr */}
         <View style={{ gap: 8 }}>
-          <Feld
-            label="Datum (bezahlt am)"
-            value={form.datum}
-            onChangeText={(t) => setze({ datum: t })}
-            placeholder="TT.MM.JJJJ"
-            keyboardType="numbers-and-punctuation"
-            fehler={fehler.datum}
-          />
+          <DatumFeld label="Datum (bezahlt am)" value={form.datum} onChange={(t) => setze({ datum: t })} fehler={fehler.datum} farbe={farbe} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Knopf titel="Heute" art="sekundaer" onPress={() => setze({ datum: formatDeutschesDatum(heuteIso()) })} />
             <Knopf titel="Gestern" art="sekundaer" onPress={() => setze({ datum: formatDeutschesDatum(vortag(heuteIso())) })} />
@@ -846,14 +849,7 @@ export default function BuchungSeite() {
                   onChange={(r) => setze({ rhythmus: r })}
                   farbe={farbe}
                 />
-                <Feld
-                  label="Endet am (leer lassen, wenn offen)"
-                  value={form.ende}
-                  onChangeText={(t) => setze({ ende: t })}
-                  placeholder="TT.MM.JJJJ"
-                  keyboardType="numbers-and-punctuation"
-                  fehler={endeFehler}
-                />
+                <DatumFeld label="Endet am (leer lassen, wenn offen)" value={form.ende} onChange={(t) => setze({ ende: t })} fehler={endeFehler} farbe={farbe} />
                 <T art="klein">
                   {isoDatum
                     ? `Erster Termin: ${formatDeutschesDatum(isoDatum)}, dann ${RHYTHMUS_TEXT[form.rhythmus]} am ${Number(isoDatum.slice(8, 10))}. (in kürzeren Monaten am Monatsletzten). Einträge bis heute entstehen sofort, spätere beim Öffnen der App.`

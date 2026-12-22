@@ -106,9 +106,9 @@ interface Soll {
 }
 
 /** Jahre, für die es schon automatisch erzeugte AfA-Einträge gibt. */
-async function jahreMitAfa(db: Db): Promise<number[]> {
+async function jahreMitAfa(db: Db, rechner: readonly string[]): Promise<number[]> {
   const z = await lese(
-    () => db.getAllAsync<{ steuerjahr: number }>("SELECT DISTINCT steuerjahr FROM buchung WHERE rechner IN ('afa_anlage', 'afa_gebaeude') AND geloescht_am IS NULL", []),
+    () => db.getAllAsync<{ steuerjahr: number }>(`SELECT DISTINCT steuerjahr FROM buchung WHERE rechner IN (${rechner.map(() => '?').join(', ')}) AND geloescht_am IS NULL`, [...rechner]),
     'Die AfA-Einträge konnten nicht geladen werden.',
   );
   return z.map((x) => x.steuerjahr);
@@ -122,10 +122,18 @@ async function jahreMitAfa(db: Db): Promise<number[]> {
  * Eintrag in den Papierkorb. Archivierte Objekte (z. B. verkauft) bleiben unberührt: keine neuen
  * Einträge, vorhandene bleiben stehen (E-53). Gibt die Zahl der angelegten oder geänderten Einträge zurück.
  */
-export async function erzeugeAfa(u: Umgebung, jahr?: number): Promise<{ geaendert: number; ohneDaten: string[] }> {
-  const gueter = await ladeWirtschaftsgueter(u.db);
-  const objekte = await ladeObjekte(u.db, true);
-  const jahre = [...new Set([...(await jahreMitAfa(u.db)), ...(jahr === undefined ? [] : [jahr])])].sort();
+/**
+ * Bereich (Olis Wunsch 22.12.2026: AfA Vermietung und Arbeitnehmer komplett getrennt):
+ * 'anlagen' = Anlagenverzeichnis (Arbeitnehmer, §18), 'gebaeude' = Gebäude-AfA der Objekte (Vermietung).
+ * Die Oberfläche ruft immer genau einen Bereich auf; 'alle' nur für interne Zwecke und Tests.
+ */
+export type AfaBereich = 'anlagen' | 'gebaeude' | 'alle';
+
+export async function erzeugeAfa(u: Umgebung, jahr?: number, bereich: AfaBereich = 'alle'): Promise<{ geaendert: number; ohneDaten: string[] }> {
+  const gueter = bereich === 'gebaeude' ? [] : await ladeWirtschaftsgueter(u.db);
+  const objekte = bereich === 'anlagen' ? [] : await ladeObjekte(u.db, true);
+  const rechner = bereich === 'anlagen' ? ['afa_anlage'] : bereich === 'gebaeude' ? ['afa_gebaeude'] : ['afa_anlage', 'afa_gebaeude'];
+  const jahre = [...new Set([...(await jahreMitAfa(u.db, rechner)), ...(jahr === undefined ? [] : [jahr])])].sort();
   const soll: Soll[] = [];
   const ohneDaten = new Set<string>();
   for (const j of jahre) {

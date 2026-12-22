@@ -58,6 +58,27 @@ describe('Anlagenverzeichnis und AfA-Einträge', () => {
     await expect(speichereWirtschaftsgut(u, { ...handy, ausgeschiedenAm: '2025-01-01' })).rejects.toThrow(/Abgang/);
   });
 
+  it('AfA Arbeitsmittel und Gebäude-AfA sind getrennt: jeder Bereich legt nur seine Einträge an (Olis Wunsch 22.12.2026)', async () => {
+    const u = await bereit();
+    await speichereWirtschaftsgut(u, handy);
+    await speichereObjekt(u, {
+      name: 'Beispielhaus', art: 'haus', eigentum: [{ person: 'A', anteilProzent: 10000 }], vermieteterAnteilProzent: 10000,
+      kaufdatum: '2026-10-01', fertigstellungsjahr: 1995, kaufpreisCent: 30000000, anschaffungsnebenkostenCent: 3000000, gebaeudeanteilProzent: 7500,
+      gebaeudeanteilQuelle: 'kaufvertrag', notiz: '', archiviert: false,
+    }, paar, 2026);
+    expect((await erzeugeAfa(u, 2026, 'anlagen')).geaendert).toBe(1);
+    expect(await ladeBuchungen(u.db, 2026, 'vuv')).toHaveLength(0);
+    expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).map((b) => b.rechner)).toEqual(['afa_anlage']);
+    const g = await erzeugeAfa(u, 2026, 'gebaeude');
+    expect(g.geaendert).toBe(1);
+    // (300.000 + 30.000) × 75 % × 2 % × 3/12 = 1.237,50 €
+    expect((await ladeBuchungen(u.db, 2026, 'vuv')).map((b) => [b.rechner, b.betragCent])).toEqual([['afa_gebaeude', 123750]]);
+    // 2027 nur für Arbeitsmittel: die Gebäude-AfA 2027 entsteht dadurch nicht
+    await erzeugeAfa(u, 2027, 'anlagen');
+    expect(await ladeBuchungen(u.db, 2027, 'vuv')).toHaveLength(0);
+    expect(await ladeBuchungen(u.db, 2027, 'arbeitnehmer')).toHaveLength(1);
+  });
+
   it('Gebäude-AfA je Objekt mit vermietetem Anteil und Miteigentum; fehlende Daten werden gemeldet', async () => {
     const u = await bereit();
     const o = await speichereObjekt(u, {
@@ -92,6 +113,28 @@ describe('Anlagenverzeichnis und AfA-Einträge', () => {
     expect(await ladeBuchungen(u.db, 2025, 'arbeitnehmer')).toEqual([]);
     await erzeugeAfa(u, 2026);
     expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).map((b) => b.betragCent)).toEqual([149900]);
+  });
+
+  it('Papierkorb je Bereich: Gebäude ohne Kaufdaten räumt nur Gebäude-AfA, gelöschtes Wirtschaftsgut nur Arbeitsmittel-AfA', async () => {
+    const u = await bereit();
+    const gutId = await speichereWirtschaftsgut(u, handy);
+    const o = await speichereObjekt(u, haus, paar, 2026);
+    await erzeugeAfa(u, 2026, 'anlagen');
+    await erzeugeAfa(u, 2026, 'gebaeude');
+    expect(await ladeBuchungen(u.db, 2026, 'vuv')).toHaveLength(1);
+    expect(await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).toHaveLength(1);
+    // Gebäude ohne Kaufpreis: Lauf „gebaeude“ verschiebt nur die Gebäude-AfA
+    await speichereObjekt(u, { ...haus, kaufpreisCent: undefined }, paar, 2026, o);
+    await erzeugeAfa(u, undefined, 'gebaeude');
+    expect(await ladeBuchungen(u.db, 2026, 'vuv')).toHaveLength(0);
+    expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).map((b) => b.rechner)).toEqual(['afa_anlage']);
+    // Kaufdaten zurück, Gebäude-AfA neu; dann Wirtschaftsgut löschen: nur die Arbeitsmittel-AfA geht
+    await speichereObjekt(u, haus, paar, 2026, o);
+    await erzeugeAfa(u, 2026, 'gebaeude');
+    await loescheWirtschaftsgut(u, gutId);
+    await erzeugeAfa(u, undefined, 'anlagen');
+    expect(await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).toHaveLength(0);
+    expect((await ladeBuchungen(u.db, 2026, 'vuv')).map((b) => b.rechner)).toEqual(['afa_gebaeude']);
   });
 
   it('Gebäude: geänderte Kaufdaten wirken auf alle Jahre; fehlen Daten, wandern Einträge in den Papierkorb; archiviert bleibt unberührt', async () => {

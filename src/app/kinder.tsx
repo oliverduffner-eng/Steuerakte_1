@@ -6,8 +6,12 @@ import { kindergeldMonateVorschlag } from '../domain/kinder';
 import type { Kind, Zuordnung } from '../domain/typen';
 import { ladeKinder, loescheKind, speichereKind } from '../db/modulV';
 import { useApp } from '../ui/AppZustand';
-import { fehlerText } from '../ui/daten';
+import { fehlerText, useSteuerdaten } from '../ui/daten';
+import { ergebnisTitel, useSteuerErgebnis } from '../ui/SteuerKarte';
+import { formatEuro } from '../domain/geld';
+import { berechnungswerte } from '../domain/jahreswerte';
 import { bestaetige } from '../ui/loeschFrage';
+import { DatumFeld } from '../ui/DatumFeld';
 import { Feld, Karte, Knopf, Meldung, Segment, T } from '../ui/komponenten';
 import { TIPPFLAECHE, useFarben } from '../ui/theme';
 
@@ -25,6 +29,8 @@ interface Entwurf {
 export default function KinderSeite() {
   const f = useFarben();
   const { umgebung, haushalt, jahr, datenGeaendert } = useApp();
+  const { daten, fehler: steuerLadeFehler } = useSteuerdaten();
+  const { ergebnisse, fehler: steuerFehler } = useSteuerErgebnis(daten, haushalt, jahr);
   const [kinder, setKinder] = useState<Kind[]>([]);
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null);
   const [meldung, setMeldung] = useState<{ text: string; art: 'fehler' | 'info' } | null>(null);
@@ -118,7 +124,7 @@ export default function KinderSeite() {
           <Karte>
             <T art="ueberschrift">{entwurf.id ? 'Kind bearbeiten' : 'Neues Kind'}</T>
             <Feld label="Name" value={entwurf.name} onChangeText={(v) => setEntwurf({ ...entwurf, name: v })} placeholder="z. B. Vorname" />
-            <Feld label="Geburtsdatum" value={entwurf.geburtsdatum} onChangeText={(v) => setEntwurf({ ...entwurf, geburtsdatum: v })} placeholder="TT.MM.JJJJ" keyboardType="numbers-and-punctuation" />
+            <DatumFeld label="Geburtsdatum" value={entwurf.geburtsdatum} onChange={(v) => setEntwurf({ ...entwurf, geburtsdatum: v })} />
             {paar ? <Segment label="Kind von" optionen={zuordnungen} wert={entwurf.zuordnung} onChange={(z) => setEntwurf({ ...entwurf, zuordnung: z })} /> : null}
             <Feld
               label={`Monate mit Kindergeld in ${jahr}`}
@@ -155,9 +161,45 @@ export default function KinderSeite() {
                 </Karte>
               </Pressable>
             ))}
-            <View>
-              <Knopf titel="Kind hinzufügen" symbol="plus" onPress={neu} />
+            <View style={{ gap: 6 }}>
+              <Knopf titel={kinder.length ? 'Weiteres Kind hinzufügen' : 'Kind hinzufügen'} symbol="plus" onPress={neu} />
+              <T art="klein">Du kannst beliebig viele Kinder anlegen; jedes wird einzeln geprüft.</T>
             </View>
+            {steuerLadeFehler ? <Meldung text={steuerLadeFehler} /> : null}
+            {steuerFehler ? <Meldung text={steuerFehler} /> : null}
+            {ergebnisse.some((r) => r.kinder.length) ? (
+              <Karte>
+                <T art="ueberschrift" accessibilityRole="header">
+                  Kindergeld oder Kinderfreibetrag? ({jahr})
+                </T>
+                <T art="klein">
+                  Das Finanzamt prüft für jedes Kind, beginnend mit dem ältesten, was günstiger ist (§ 31 EStG): Spart der Kinderfreibetrag
+                  samt Freibetrag für Betreuung, Erziehung und Ausbildung mehr Einkommensteuer als das Kindergeld, werden die Freibeträge
+                  abgezogen und das Kindergeld wird der Steuer wieder hinzugerechnet. Sonst bleibt es beim Kindergeld.
+                  {' '}Freibeträge {jahr} je Kind (beide Eltern zusammen): {formatEuro(2 * (berechnungswerte(jahr).kinderfreibetrag.wert.saechlichCent + berechnungswerte(jahr).kinderfreibetrag.wert.beaCent))}.
+                </T>
+                {ergebnisse.map((r) =>
+                  r.kinder.length ? (
+                    <View key={r.personen.join('')} style={{ gap: 6 }}>
+                      {ergebnisTitel(r, haushalt) ? <T art="textFett">{ergebnisTitel(r, haushalt)}</T> : null}
+                      {r.kinder.map((k) => (
+                        <View key={k.kindId} style={{ gap: 2 }} accessible accessibilityLabel={`${k.kind}: Freibeträge ${formatEuro(k.freibetraegeCent)} sparen ${formatEuro(k.ersparnisCent)} Einkommensteuer, Kindergeld ${formatEuro(k.kindergeldCent)}. ${k.freibetragGuenstiger ? 'Freibeträge günstiger' : 'Kindergeld günstiger'}`}>
+                          <T art="textFett">{k.kind}</T>
+                          <T art="zahl">Freibeträge {formatEuro(k.freibetraegeCent)} → Steuerersparnis {formatEuro(k.ersparnisCent)}</T>
+                          <T art="zahl">Kindergeld {formatEuro(k.kindergeldCent)}</T>
+                          <T art="textFett" farbe={k.freibetragGuenstiger ? f.forest : undefined}>
+                            {k.freibetragGuenstiger
+                              ? `→ Freibeträge günstiger, Vorteil ${formatEuro(k.ersparnisCent - k.kindergeldCent)}`
+                              : `→ Kindergeld günstiger (um ${formatEuro(k.kindergeldCent - k.ersparnisCent)})`}
+                          </T>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null,
+                )}
+                <T art="klein">Schätzung mit den erfassten Einkünften; Soli und Kirchensteuer rechnen immer mit den Freibeträgen (§ 51a EStG).</T>
+              </Karte>
+            ) : null}
           </>
         )}
       </ScrollView>

@@ -1,4 +1,4 @@
-import { afaAnlage, afaGebaeude, afaSatzGebaeude, fehltFuerAfa, gwgGrenzeBruttoCent, istUeberGwgGrenze, kontofuehrung, pruefung15, telefonPauschal, verpflegung } from '../rechner';
+import { afaAnlage, afaGebaeude, afaGrundlage, afaPlan, gebaeudeanteilAusVertrag, gebaeudeanteilUeberschlag, afaSatzGebaeude, fehltFuerAfa, gwgGrenzeBruttoCent, istUeberGwgGrenze, kontofuehrung, pruefung15, telefonPauschal, verpflegung } from '../rechner';
 import { buchung, objekt } from './hilfen';
 
 describe('kleine Rechner', () => {
@@ -110,5 +110,48 @@ describe('15-%-Prüfung', () => {
     expect(pruefung15(o, [b(2380000, '2027-05-01'), b(595000, '2029-03-15')])!.ampel).toBe('gelb');
     expect(pruefung15(o, [b(2380000, '2027-05-01'), b(595000, '2028-01-01', { jaehrlichUeblich: true })])!.ampel).toBe('gelb');
     expect(pruefung15(objekt(), [])).toBeNull();
+  });
+});
+
+describe('AfA-Plan, Grundlage und Gebäudeanteil (Olis Wunsch 22.12.2026)', () => {
+  const haus = {
+    id: 'o1', name: 'Beispielhaus', art: 'haus' as const, eigentum: [{ person: 'A' as const, anteilProzent: 10000 }], vermieteterAnteilProzent: 10000,
+    kaufdatum: '2026-10-01', fertigstellungsjahr: 1995, kaufpreisCent: 30000000, anschaffungsnebenkostenCent: 3000000, gebaeudeanteilProzent: 7500,
+    gebaeudeanteilQuelle: 'kaufvertrag' as const, notiz: '', archiviert: false,
+  };
+  it('Plan: BMG 247.500 €, 2 % = 4.950 €; 2026: 3/12 = 1.237,50 €; Summe = BMG, Restwert 0 im letzten Jahr', () => {
+    const p = afaPlan(haus);
+    expect(p[0]).toEqual({ jahr: 2026, afaCent: 123750, restwertCent: 24750000 - 123750 });
+    expect(p[1]).toEqual({ jahr: 2027, afaCent: 495000, restwertCent: 24750000 - 123750 - 495000 });
+    expect(p.reduce((s, z) => s + z.afaCent, 0)).toBe(24750000);
+    expect(p[p.length - 1].restwertCent).toBe(0);
+    // 50 Jahre ab Oktober 2026: letzte Rate im Jahr 2076 (9 Monate)
+    expect(p[p.length - 1]).toEqual({ jahr: 2076, afaCent: 371250, restwertCent: 0 });
+  });
+  it('Plan bei Verkauf im Kaufjahr: nur ein Jahr, Okt. bis Dez. = 3/12', () => {
+    const p = afaPlan({ ...haus, verkauftAm: '2026-12-20' });
+    expect(p).toEqual([{ jahr: 2026, afaCent: 123750, restwertCent: 24750000 - 123750 }]);
+  });
+  it('Plan endet im Verkaufsjahr', () => {
+    const p = afaPlan({ ...haus, verkauftAm: '2028-05-15' });
+    expect(p.map((z) => z.jahr)).toEqual([2026, 2027, 2028]);
+    expect(p[2].afaCent).toBe(206250); // 5/12 von 4.950 €
+  });
+  it('Grundlage nach Fertigstellungsjahr', () => {
+    expect(afaGrundlage(1900)).toContain('2,5 %');
+    expect(afaGrundlage(1900)).toContain('Buchst. c');
+    expect(afaGrundlage(2024)).toContain('Buchst. a');
+    expect(afaGrundlage(1995)).toContain('Buchst. b');
+    expect(afaGrundlage(2024)).toContain('3 %');
+  });
+  it('Gebäudeanteil aus Kaufvertrag: 240.000 € von 300.000 € = 80 %', () => {
+    expect(gebaeudeanteilAusVertrag(30000000, 24000000)).toBe(8000);
+    expect(() => gebaeudeanteilAusVertrag(30000000, 40000000)).toThrow();
+  });
+  it('Überschlag: 300.000 €, Bodenrichtwert 400 €/m², 150 m² → Boden 60.000 €, Gebäude 80 %', () => {
+    const u = gebaeudeanteilUeberschlag(30000000, 40000, 150);
+    expect(u.bodenwertCent).toBe(6000000);
+    expect(u.anteil).toBe(8000);
+    expect(() => gebaeudeanteilUeberschlag(30000000, 400000, 1000)).toThrow();
   });
 });

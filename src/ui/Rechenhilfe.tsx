@@ -7,9 +7,10 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { formatEuro } from '../domain/geld';
-import { istUnterstuetztesJahr, jahreswerte } from '../domain/jahreswerte';
-import { entfernungspauschale, homeofficePauschale, rechenhilfeStart } from '../domain/pauschalen';
-import { Feld, Karte, Knopf, Schalter, T } from './komponenten';
+import { berechnungswerte, istUnterstuetztesJahr, jahreswerte } from '../domain/jahreswerte';
+import { buerotageSchaetzen, entfernungspauschale, homeofficePauschale, rechenhilfeStart } from '../domain/pauschalen';
+import type { Bundesland } from '../domain/typen';
+import { Feld, Karte, Knopf, Schalter, Segment, T } from './komponenten';
 import { useFarben } from './theme';
 
 export { rechenhilfeStart };
@@ -22,9 +23,12 @@ export function Rechenhilfe({
   farbe,
   uebernehmen,
   start,
+  land,
 }: {
   art: 'fahrt' | 'homeoffice';
   jahr: number;
+  /** Bundesland für die Feiertage bei der Schätzung der Bürotage */
+  land: Bundesland;
   farbe: string;
   /** null: Eingabe leer oder ungültig, der Betrag wird geleert (kein veralteter Betrag bleibt stehen). */
   uebernehmen: (betragCent: number | null, beschreibung: string) => void;
@@ -33,6 +37,8 @@ export function Rechenhilfe({
 }) {
   const f = useFarben();
   const werte = istUnterstuetztesJahr(jahr) ? jahreswerte(jahr) : null;
+  // Annahme aus jahreswerte.ts (Status „ungeprüft“); für Jahre ohne Werte gibt es keine Pauschale
+  const PAUSCHAL_TAGE: number | null = istUnterstuetztesJahr(jahr) ? berechnungswerte(jahr).pendlerTagePauschal.wert : null;
   const ep = werte?.entfernungspauschale.wert;
   const ho = werte?.homeofficePauschale.wert;
   const [km, setKmRoh] = useState(start?.km ?? '');
@@ -43,14 +49,49 @@ export function Rechenhilfe({
   const setKm = (t: string) => { setBeruehrt(true); setKmRoh(t); };
   const setTage = (t: string) => { setBeruehrt(true); setTageRoh(t); };
   const setMitPkw = (w: boolean) => { setBeruehrt(true); setMitPkwRoh(w); };
+  // Pendler: Tage pauschal (230), geschätzt aus Urlaub/Krankheit oder selbst eingegeben
+  const [modus, setModusRoh] = useState<'pauschal' | 'schaetzen' | 'eigene'>(start?.tage ? (start.tage === String(PAUSCHAL_TAGE) ? 'pauschal' : 'eigene') : 'pauschal');
+  const setModus = (m: typeof modus) => { setBeruehrt(true); setModusRoh(m); };
+  const [proWoche, setProWocheRoh] = useState('5');
+  // Vorbelegung 30 Urlaubstage bei 5 Bürotagen; bei weniger Bürotagen anteilig, solange nicht selbst geändert
+  const [urlaub, setUrlaubRoh] = useState('30');
+  const [urlaubEigen, setUrlaubEigen] = useState(false);
+  const setProWoche = (t: string) => {
+    setProWocheRoh(t);
+    const w = ganzeZahl(t);
+    if (!urlaubEigen && w !== null && w >= 1 && w <= 5) setUrlaubRoh(String(Math.round((30 * w) / 5)));
+  };
+  const setUrlaub = (t: string) => {
+    setUrlaubEigen(true);
+    setUrlaubRoh(t);
+  };
+  const [krank, setKrankRoh] = useState('0');
+  const mitBeruehrt = (setter: (t: string) => void) => (t: string) => { setBeruehrt(true); setter(t); };
+
+  let schaetzung: ReturnType<typeof buerotageSchaetzen> | null = null;
+  let schaetzFehler: string | null = null;
+  if (art === 'fahrt' && modus === 'schaetzen' && istUnterstuetztesJahr(jahr)) {
+    const w = ganzeZahl(proWoche), u = ganzeZahl(urlaub), k = ganzeZahl(krank);
+    if (w === null || u === null || k === null) schaetzFehler = 'Bitte ganze Zahlen eingeben.';
+    else {
+      try {
+        schaetzung = buerotageSchaetzen(jahr, land, { tageProWoche: w, urlaub: u, krankheit: k });
+      } catch (e) {
+        schaetzFehler = e instanceof Error ? e.message : String(e);
+      }
+    }
+  }
+  const tageEffektiv = art === 'fahrt' ? (modus === 'pauschal' ? (PAUSCHAL_TAGE === null ? '' : String(PAUSCHAL_TAGE)) : modus === 'schaetzen' ? (schaetzung ? String(schaetzung.tage) : '') : tage) : tage;
 
   const kmZahl = ganzeZahl(km);
-  const tageZahl = ganzeZahl(tage);
+  const tageZahl = ganzeZahl(tageEffektiv);
   let ergebnis: { betragCent: number; beschreibung: string; rechenweg: string } | null = null;
   let fehler: string | null = null;
   if (!istUnterstuetztesJahr(jahr)) {
     fehler = 'Für dieses Steuerjahr gibt es keine Werte.';
-  } else if (tage.trim() !== '' && (art === 'homeoffice' || km.trim() !== '')) {
+  } else if (schaetzFehler) {
+    fehler = schaetzFehler;
+  } else if (tageEffektiv.trim() !== '' && (art === 'homeoffice' || km.trim() !== '')) {
     try {
       if (tageZahl === null) throw new Error('Tage: bitte eine ganze Zahl.');
       if (art === 'fahrt') {
@@ -88,15 +129,36 @@ export function Rechenhilfe({
             Homeoffice-Tage, Urlaub und Krankheit nicht mitzählen.
           </T>
           <Feld label="Einfache Entfernung in km" value={km} onChangeText={setKm} keyboardType="number-pad" maxLength={4} placeholder="z. B. 25" />
-          <Feld
+          <Segment
             label="Arbeitstage im Büro"
-            value={tage}
-            onChangeText={setTage}
-            keyboardType="number-pad"
-            maxLength={3}
-            placeholder="z. B. 132"
-            hinweis="Faustregel: 5-Tage-Woche ohne Homeoffice etwa 220 Tage, 3 Bürotage je Woche etwa 132."
+            optionen={[
+              { wert: 'pauschal', titel: `${PAUSCHAL_TAGE ?? '–'} Tage` },
+              { wert: 'schaetzen', titel: 'Urlaub/Krankheit angeben' },
+              { wert: 'eigene', titel: 'Selbst eingeben' },
+            ]}
+            wert={modus}
+            onChange={setModus}
+            farbe={farbe}
           />
+          {modus === 'pauschal' ? (
+            <T art="klein">
+              {PAUSCHAL_TAGE} Tage sind eine übliche Annahme für eine 5-Tage-Woche. Das Finanzamt kann bei mehr Tagen oder Zweifeln Nachweise verlangen.
+            </T>
+          ) : null}
+          {modus === 'schaetzen' ? (
+            <View style={{ gap: 8 }}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Feld style={{ flex: 1 }} label="Bürotage/Woche" value={proWoche} onChangeText={mitBeruehrt(setProWoche)} keyboardType="number-pad" maxLength={1} />
+                <Feld style={{ flex: 1 }} label="Urlaubstage" value={urlaub} onChangeText={mitBeruehrt(setUrlaub)} keyboardType="number-pad" maxLength={3} />
+                <Feld style={{ flex: 1 }} label="Krankheitstage" value={krank} onChangeText={mitBeruehrt(setKrankRoh)} keyboardType="number-pad" maxLength={3} />
+              </View>
+              <T art="klein">Urlaub und Krankheit: nur die Tage zählen, an denen du sonst ins Büro gefahren wärst.</T>
+              {schaetzung ? <T art="klein">{schaetzung.rechenweg} (Feiertage: {land})</T> : null}
+            </View>
+          ) : null}
+          {modus === 'eigene' ? (
+            <Feld label="Arbeitstage im Büro" value={tage} onChangeText={setTage} keyboardType="number-pad" maxLength={3} placeholder="z. B. 132" />
+          ) : null}
           <Schalter
             titel="Mit eigenem oder überlassenem Auto gefahren"
             wert={mitPkw}
@@ -117,7 +179,8 @@ export function Rechenhilfe({
       {fehler ? <T art="klein" farbe={f.seal}>{fehler}</T> : null}
       {ergebnis ? (
         <View style={{ gap: 6 }} accessible accessibilityLabel={`Ergebnis ${formatEuro(ergebnis.betragCent)}. ${ergebnis.rechenweg}`}>
-          <T art="klein">{ergebnis.rechenweg}</T>
+          <T art="klein">So wird gerechnet ({art === 'fahrt' ? '§ 9 Abs. 1 Satz 3 Nr. 4 EStG' : '§ 9 Abs. 5 i. V. m. § 4 Abs. 5 Satz 1 Nr. 6c EStG'}):</T>
+          <T art="ueberschrift">{ergebnis.rechenweg}</T>
           <T art="zahlGross">{formatEuro(ergebnis.betragCent)}</T>
           {beruehrt ? <T art="klein">Als Betrag eingetragen.</T> : null}
         </View>

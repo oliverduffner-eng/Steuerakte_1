@@ -15,6 +15,8 @@ import { fehltFuerAfa } from '../domain/rechner';
 import { ladeObjekte, loescheObjekt, speichereObjekt } from '../db/objekte';
 import { useApp } from '../ui/AppZustand';
 import { fehlerText } from '../ui/daten';
+import { DatumFeld } from '../ui/DatumFeld';
+import { AfaRechenweg, GebaeudeanteilHilfe } from '../ui/GebaeudeanteilHilfe';
 import { Feld, Karte, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { akzent, useFarben } from '../ui/theme';
 
@@ -106,6 +108,22 @@ export default function ObjektSeite() {
   const setze = (t: Partial<Entwurf>) => setE((alt) => (alt ? { ...alt, ...t } : alt));
   const aktuellesJahr = new Date().getFullYear();
 
+  // Vorschau für Rechenweg und AfA-Plan: nur wenn alle Kaufdaten lesbar sind, ohne Fehlermeldungen
+  const vorschau: Omit<Objekt, 'id'> | null = (() => {
+    const kaufdatum = parseDeutschesDatum(e.kaufdatum.trim());
+    const verkauftAm = e.verkauftAm.trim() ? parseDeutschesDatum(e.verkauftAm.trim()) : undefined;
+    const baujahr = Number(e.baujahr.trim());
+    const kaufpreis = parseEuroEingabe(e.kaufpreis.trim());
+    const nebenkosten = e.nebenkosten.trim() ? parseEuroEingabe(e.nebenkosten.trim()) : 0;
+    const gebaeude = parseProzentEingabe(e.gebaeudeanteil.trim());
+    if (!kaufdatum || verkauftAm === null || !Number.isInteger(baujahr) || baujahr < 1000 || !kaufpreis || nebenkosten === null || !gebaeude) return null;
+    return {
+      name: e.name, art: e.art, eigentum: [], vermieteterAnteilProzent: VOLLER_ANTEIL, kaufdatum, verkauftAm: verkauftAm ?? undefined,
+      fertigstellungsjahr: baujahr, kaufpreisCent: kaufpreis, anschaffungsnebenkostenCent: nebenkosten, gebaeudeanteilProzent: gebaeude,
+      notiz: '', archiviert: false,
+    };
+  })();
+
   const objektAus = (): Omit<Objekt, 'id'> | null => {
     const lokal: typeof fehler = {};
     const eigentum: Eigentumsanteil[] = [];
@@ -193,7 +211,7 @@ export default function ObjektSeite() {
     }
     try {
       // Bereits erzeugte AfA-Jahre an geänderte Kaufdaten anpassen (E-49)
-      const r = await erzeugeAfa(umgebung);
+      const r = await erzeugeAfa(umgebung, undefined, 'gebaeude');
       datenGeaendert();
       if (r.geaendert > 0) {
         Alert.alert(
@@ -290,7 +308,7 @@ export default function ObjektSeite() {
         <Schalter titel="Kaufdaten erfassen (für die Abschreibung)" wert={kaufOffen} onChange={setKaufOffen} hinweis="Die App berechnet daraus die AfA (Abschreibung)." />
         {kaufOffen ? (
           <Karte>
-            <Feld label="Kaufdatum (Übergang Nutzen und Lasten)" value={e.kaufdatum} onChangeText={(t) => setze({ kaufdatum: t })} placeholder="TT.MM.JJJJ" keyboardType="numbers-and-punctuation" />
+            <DatumFeld label="Kaufdatum (Übergang Nutzen und Lasten)" value={e.kaufdatum} onChange={(t) => setze({ kaufdatum: t })} farbe={farbe} />
             <Feld label="Baujahr (Fertigstellung)" value={e.baujahr} onChangeText={(t) => setze({ baujahr: t })} keyboardType="number-pad" placeholder="z. B. 1995" />
             <Feld label="Kaufpreis in Euro" value={e.kaufpreis} onChangeText={(t) => setze({ kaufpreis: t })} keyboardType="decimal-pad" />
             <Feld label="Anschaffungsnebenkosten in Euro" value={e.nebenkosten} onChangeText={(t) => setze({ nebenkosten: t })} keyboardType="decimal-pad" hinweis="Grunderwerbsteuer, Notar und Grundbuch für den Kauf, Makler." />
@@ -306,22 +324,29 @@ export default function ObjektSeite() {
               onChange={(q) => setze({ quelle: q })}
               farbe={farbe}
             />
-            <T art="klein">
-              Eine Aufteilung im Kaufvertrag gilt vorrangig, wenn sie nicht an den tatsächlichen Werten vorbeigeht (BFH vom
-              16.09.2015, IX R 12/14). Sonst hilft die Arbeitshilfe des BMF zur Kaufpreisaufteilung.
-            </T>
-            <Feld
+            <GebaeudeanteilHilfe
+              key={e.quelle || 'kaufvertrag'}
+              quelle={(e.quelle || 'kaufvertrag') as NonNullable<Objekt['gebaeudeanteilQuelle']>}
+              kaufpreis={e.kaufpreis}
+              farbe={farbe}
+              onUebernehmen={(t) => setze({ gebaeudeanteil: t })}
+            />
+            <DatumFeld
               label="Verkauft am (optional)"
               value={e.verkauftAm}
-              onChangeText={(t) => setze({ verkauftAm: t })}
-              placeholder="TT.MM.JJJJ"
-              keyboardType="numbers-and-punctuation"
+              onChange={(t) => setze({ verkauftAm: t })}
+              farbe={farbe}
               hinweis="Übergang von Nutzen und Lasten. Die AfA endet im Verkaufsmonat (anteilig), spätere AfA-Einträge wandern in den Papierkorb."
             />
             {fehler.kauf ? <T art="klein" farbe={f.seal}>{fehler.kauf}</T> : null}
           </Karte>
         ) : fehler.kauf ? (
           <Meldung text={fehler.kauf} />
+        ) : null}
+        {kaufOffen && vorschau ? (
+          <Karte akzentFarbe={farbe}>
+            <AfaRechenweg objekt={vorschau} jahr={jahr} farbe={farbe} />
+          </Karte>
         ) : null}
 
         <Feld label="Notiz" value={e.notiz} onChangeText={(t) => setze({ notiz: t })} multiline maxLength={500} />

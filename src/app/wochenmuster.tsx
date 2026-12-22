@@ -17,6 +17,7 @@ import {
 import { useApp } from '../ui/AppZustand';
 import { fehlerText, useJahresdaten } from '../ui/daten';
 import { bestaetige } from '../ui/loeschFrage';
+import { DatumFeld } from '../ui/DatumFeld';
 import { Feld, Karte, KeineBeratung, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { akzent, TIPPFLAECHE, useFarben } from '../ui/theme';
 
@@ -225,7 +226,7 @@ export default function WochenmusterSeite() {
                     accessibilityRole="button"
                     accessibilityLabel={`${WT_LANG[i]}: ${ART_TEXT[c as TagArt]}`}
                     accessibilityHint="Tippen wechselt zwischen Büro, Homeoffice und frei"
-                    style={{ flex: 1, minHeight: TIPPFLAECHE + 12, borderRadius: 6, borderWidth: 1, borderColor: f.hairline, backgroundColor: zelleFarbe(c as TagArt), alignItems: 'center', justifyContent: 'center' }}
+                    style={{ flex: 1, minHeight: TIPPFLAECHE + 12, borderRadius: 10, borderWidth: 1, borderColor: f.hairline, backgroundColor: zelleFarbe(c as TagArt), alignItems: 'center', justifyContent: 'center' }}
                   >
                     <T art="klein" farbe={c === 'F' ? f.ink : f.aufAkzent}>
                       {WT[i]}
@@ -237,7 +238,7 @@ export default function WochenmusterSeite() {
                 ))}
               </View>
               <Feld label="Einfache Entfernung in vollen km" value={entwurf.km} onChangeText={(v) => setEntwurf({ ...entwurf, km: v })} keyboardType="number-pad" placeholder="z. B. 25" hinweis="Kürzeste Straßenverbindung zur ersten Tätigkeitsstätte, angefangene km zählen nicht." />
-              <Feld label="Gültig ab (TT.MM.JJJJ)" value={entwurf.ab} onChangeText={(v) => setEntwurf({ ...entwurf, ab: v })} />
+              <DatumFeld label="Gültig ab" value={entwurf.ab} onChange={(v) => setEntwurf({ ...entwurf, ab: v })} />
               <Feld label="Gültig bis (optional)" value={entwurf.bis} onChangeText={(v) => setEntwurf({ ...entwurf, bis: v })} placeholder="leer = unbegrenzt" />
               <Schalter titel="Mit eigenem oder überlassenem Pkw" wert={entwurf.pkw} onChange={(w) => setEntwurf({ ...entwurf, pkw: w })} hinweis="Ohne Pkw (Bahn, Rad, Fahrgemeinschaft als Mitfahrer) höchstens 4.500 € im Jahr." />
               <Schalter
@@ -273,9 +274,9 @@ export default function WochenmusterSeite() {
                 }} />
             </View>
           ))}
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Feld style={{ flex: 1 }} label="Von" value={neueAbw.von} onChangeText={(v) => setNeueAbw({ ...neueAbw, von: v })} placeholder="TT.MM.JJJJ" />
-            <Feld style={{ flex: 1 }} label="Bis" value={neueAbw.bis} onChangeText={(v) => setNeueAbw({ ...neueAbw, bis: v })} placeholder="TT.MM.JJJJ" />
+          <View style={{ gap: 8 }}>
+            <DatumFeld label="Von" value={neueAbw.von} onChange={(v) => setNeueAbw({ ...neueAbw, von: v })} />
+            <DatumFeld label="Bis" value={neueAbw.bis} onChange={(v) => setNeueAbw({ ...neueAbw, bis: v })} />
           </View>
           <Segment
             optionen={[
@@ -314,7 +315,7 @@ export default function WochenmusterSeite() {
                   accessibilityRole="button"
                   accessibilityLabel={`${formatDeutschesDatum(t.datum)}: ${ART_TEXT[t.art]}${t.feiertag ? `, ${t.feiertag}` : ''}${t.grund === 'abwesend' ? ', abwesend' : ''}${t.grund === 'ausnahme' ? ', umgestellt' : ''}`}
                   accessibilityHint="Tippen wechselt zwischen Büro, Homeoffice und frei"
-                  style={{ minHeight: TIPPFLAECHE, borderRadius: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: zelleFarbe(t.art), borderWidth: t.grund === 'ausnahme' ? 2 : 1, borderColor: t.grund === 'ausnahme' ? f.seal : f.hairline }}
+                  style={{ minHeight: TIPPFLAECHE, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: zelleFarbe(t.art), borderWidth: t.grund === 'ausnahme' ? 2 : 1, borderColor: t.grund === 'ausnahme' ? f.seal : f.hairline }}
                 >
                   <T art="textFett" farbe={t.art === 'F' ? (t.feiertag || t.grund === 'abwesend' ? f.seal : f.inkSoft) : f.aufAkzent}>
                     {Number(t.datum.slice(8))}

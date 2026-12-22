@@ -21,7 +21,7 @@ export function LohnsteuerKarte({ daten, akzentFarbe }: { daten: Jahresdaten; ak
         Lohnsteuerbescheinigungen {jahr}
       </T>
       {liste.length === 0 ? (
-        <T art="klein">Noch keine erfasst. Du bekommst sie vom Arbeitgeber, meist im Februar, oder findest sie in ELSTER (Belegabruf).</T>
+        <T art="klein">Optional. Nur für eine genauere Steuerschätzung; zum Sammeln der Belege brauchst du sie nicht. Du bekommst sie vom Arbeitgeber (meist im Februar) oder in ELSTER (Belegabruf). Die Felder tragen die Zeilennummern der Bescheinigung.</T>
       ) : (
         liste.map((l) => (
           <Pressable

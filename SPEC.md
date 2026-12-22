@@ -562,24 +562,24 @@ Die Übersicht zeigt die nächste Frist auch ohne Benachrichtigung.
 
 ## 12. Gestaltung und Barrierefreiheit
 
-Aus dem Prototyp übernehmen: Aktenordner auf Papier, Reiter mit römischen Ziffern, je Modul eine Akzentfarbe, Stempel „erfasst“ (leicht schräg, Rahmen in Siegelrot) mit kurzer Animation beim Speichern (respektiert „Bewegung reduzieren“).
+Modernes, ruhiges Design (Olis Entscheidung 22.12.2026, ersetzt den Papier-/Braun-Look des Prototyps): heller, leicht salbeigrauer Hintergrund, weiße Karten mit runden Ecken, Anthrazit für Text, je Modul eine Akzentfarbe, Reiter mit römischen Ziffern, Stempel „erfasst“ bei Einträgen mit Beleg.
 
-Farben hell (für Dunkelmodus passende Gegenstücke ableiten):
+Farben hell (Dunkelmodus in `src/ui/theme.ts`):
 
 | Token | Wert | Verwendung |
 |---|---|---|
-| `paper` | `#edeee7` | Hintergrund |
-| `paperRaised` | `#f7f6f1` | Karten, Blätter |
-| `ink` | `#1c3336` | Text, Übersicht |
-| `inkSoft` | `#4d6265` | Nebentext |
-| `hairline` | `#cac3ae` | Linien |
-| `gold` | `#9c6f2b` | Arbeitnehmer |
-| `forest` | `#3f6b4b` | Vermietung, Erstattung |
-| `slate` | `#34546e` | §18 EStG |
-| `plum` | `#6b4a6e` | Private Abzüge (neu, Vorschlag) |
-| `seal` | `#a13d2e` | Leitfaden, Stempel, Warnungen, Ausgaben |
+| `paper` | `#f4f5f2` | Hintergrund |
+| `paperRaised` | `#ffffff` | Karten |
+| `ink` | `#1f2428` | Text (Anthrazit) |
+| `inkSoft` | `#59626a` | Nebentext |
+| `hairline` | `#dde2df` | Linien |
+| `gold` | `#23507a` | Arbeitnehmer (dunkles Blau; Name historisch) |
+| `forest` | `#4a7260` | Vermietung (Salbei) |
+| `slate` | `#2d6870` | §18 EStG (Petrol) |
+| `plum` | `#65588a` | Private Abzüge |
+| `seal` | `#b0402c` | Stempel, Warnungen, Ausgaben |
 
-Schriften (über `@expo-google-fonts`): Fraunces für Überschriften, IBM Plex Sans für Text, IBM Plex Mono für Beträge.
+Schriften (über `@expo-google-fonts`): IBM Plex Sans für Überschriften und Text, IBM Plex Mono für Beträge.
 
 **Barrierefreiheit:** dynamische Schriftgröße des Systems wird unterstützt, alle Bedienelemente mit VoiceOver/TalkBack-Beschriftung, Kontrast mindestens WCAG AA, Farbe nie als einziges Signal (Nachzahlung/Erstattung auch als Text), Tippflächen mindestens 44 × 44 pt. Bedienbar mit einer Hand, Beleg in unter 20 Sekunden erfasst.
 

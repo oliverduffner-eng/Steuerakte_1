@@ -7,12 +7,13 @@ import React, { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { formatDeutschesDatum, parseDeutschesDatum } from '../domain/datum';
 import { centZuEingabe, formatEuro, formatProzent, parseEuroEingabe, parseProzentEingabe } from '../domain/geld';
-import { afaAnlage, GERAETEKLASSEN, type Wirtschaftsgut } from '../domain/rechner';
+import { afaAnlage, GERAETEKLASSEN, gwgGrenzeBruttoCent, type Wirtschaftsgut } from '../domain/rechner';
 import type { PersonId } from '../domain/typen';
 import { erzeugeAfa, ladeWirtschaftsgueter, loescheWirtschaftsgut, speichereWirtschaftsgut } from '../db/anlagen';
 import { useApp } from '../ui/AppZustand';
 import { fehlerText } from '../ui/daten';
 import { bestaetige } from '../ui/loeschFrage';
+import { DatumFeld } from '../ui/DatumFeld';
 import { Feld, Karte, KeineBeratung, Knopf, Meldung, Segment, T } from '../ui/komponenten';
 import { akzent, useFarben } from '../ui/theme';
 
@@ -99,7 +100,7 @@ export default function AnlagenSeite() {
     }
     try {
       // Bereits erzeugte AfA-Jahre sofort nachziehen (E-49)
-      const r = await erzeugeAfa(umgebung);
+      const r = await erzeugeAfa(umgebung, undefined, 'anlagen');
       datenGeaendert();
       setMeldung({
         text: `Gespeichert.${r.geaendert ? ` ${r.geaendert} vorhandene AfA-Einträge angepasst.` : ''} Mit „AfA für ${jahr} erzeugen“ entsteht der Eintrag für ${jahr}.`,
@@ -133,7 +134,7 @@ export default function AnlagenSeite() {
     setLaeuft(true);
     setMeldung(null);
     try {
-      const r = await erzeugeAfa(umgebung, jahr);
+      const r = await erzeugeAfa(umgebung, jahr, 'anlagen');
       datenGeaendert();
       setMeldung({ text: r.geaendert ? `${r.geaendert} AfA-Eintrag/Einträge angelegt oder aktualisiert.` : 'Die AfA-Einträge waren schon aktuell.', art: 'info' });
     } catch (e) {
@@ -149,7 +150,7 @@ export default function AnlagenSeite() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: f.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         <T art="klein">
-          Was über 952 € brutto kostet, wird über die Nutzungsdauer abgeschrieben. Computer, Tablets, Peripherie und Software: 1 Jahr (BMF-Schreiben, Wahlrecht). Smartphones fallen nicht darunter, für sie gelten 5 Jahre.
+          Was über {formatEuro(gwgGrenzeBruttoCent(jahr))} brutto kostet, wird über die Nutzungsdauer abgeschrieben. Computer, Tablets, Peripherie und Software: 1 Jahr (BMF-Schreiben, Wahlrecht). Smartphones fallen nicht darunter, für sie gelten 5 Jahre.
         </T>
         {meldung ? <Meldung text={meldung.text} art={meldung.art} /> : null}
         {liste.map((w) => (
@@ -204,7 +205,7 @@ export default function AnlagenSeite() {
               />
             ))}
             <T art="klein">{klasse(entwurf.art)?.quelle}</T>
-            <Feld label="Anschaffungsdatum (TT.MM.JJJJ)" value={entwurf.datum} onChangeText={(v) => setEntwurf({ ...entwurf, datum: v })} />
+            <DatumFeld label="Anschaffungsdatum" value={entwurf.datum} onChange={(v) => setEntwurf({ ...entwurf, datum: v })} />
             <Feld label="Kosten brutto in Euro" value={entwurf.kosten} onChangeText={(v) => setEntwurf({ ...entwurf, kosten: v })} keyboardType="decimal-pad" />
             <Feld label="Beruflicher Anteil in %" value={entwurf.anteil} onChangeText={(v) => setEntwurf({ ...entwurf, anteil: v })} keyboardType="decimal-pad" />
             <Feld label="Nutzungsdauer in Jahren" value={entwurf.nd} onChangeText={(v) => setEntwurf({ ...entwurf, nd: v })} keyboardType="number-pad" />

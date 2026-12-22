@@ -12,9 +12,9 @@ const lstb: Lohnsteuerbescheinigung = { id: 'l1', person: 'A', jahr: 2026, arbei
 const ids = (l: { id: string }[]) => l.map((x) => x.id);
 
 describe('wasFehltNoch', () => {
-  it('ohne Lohnsteuerbescheinigung: wichtig und zuerst', () => {
+  it('ohne Lohnsteuerbescheinigung: nur optionaler Tipp (Olis Entscheidung 22.12.2026)', () => {
     const l = wasFehltNoch(daten(), allein, 2026, ['arbeitnehmer', 'privat']);
-    expect(l[0]).toMatchObject({ id: 'lstb-A', art: 'wichtig', fundstelle: '§ 41b EStG' });
+    expect(l.find((x) => x.id === 'lstb-A')).toMatchObject({ art: 'tipp', fundstelle: '§ 41b EStG' });
   });
   it('kein Hinweis auf die Bescheinigung, wenn das Modul aus ist', () => {
     expect(ids(wasFehltNoch(daten(), allein, 2026, ['privat']))).not.toContain('lstb-A');
