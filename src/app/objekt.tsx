@@ -16,6 +16,7 @@ import { ladeObjekte, loescheObjekt, speichereObjekt } from '../db/objekte';
 import { useApp } from '../ui/AppZustand';
 import { fehlerText } from '../ui/daten';
 import { DatumFeld } from '../ui/DatumFeld';
+import { AfaRechenweg, GebaeudeanteilHilfe } from '../ui/GebaeudeanteilHilfe';
 import { Feld, Karte, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { akzent, useFarben } from '../ui/theme';
 
@@ -106,6 +107,22 @@ export default function ObjektSeite() {
   }
   const setze = (t: Partial<Entwurf>) => setE((alt) => (alt ? { ...alt, ...t } : alt));
   const aktuellesJahr = new Date().getFullYear();
+
+  // Vorschau für Rechenweg und AfA-Plan: nur wenn alle Kaufdaten lesbar sind, ohne Fehlermeldungen
+  const vorschau: Omit<Objekt, 'id'> | null = (() => {
+    const kaufdatum = parseDeutschesDatum(e.kaufdatum.trim());
+    const verkauftAm = e.verkauftAm.trim() ? parseDeutschesDatum(e.verkauftAm.trim()) : undefined;
+    const baujahr = Number(e.baujahr.trim());
+    const kaufpreis = parseEuroEingabe(e.kaufpreis.trim());
+    const nebenkosten = e.nebenkosten.trim() ? parseEuroEingabe(e.nebenkosten.trim()) : 0;
+    const gebaeude = parseProzentEingabe(e.gebaeudeanteil.trim());
+    if (!kaufdatum || verkauftAm === null || !Number.isInteger(baujahr) || baujahr < 1000 || !kaufpreis || nebenkosten === null || !gebaeude) return null;
+    return {
+      name: e.name, art: e.art, eigentum: [], vermieteterAnteilProzent: VOLLER_ANTEIL, kaufdatum, verkauftAm: verkauftAm ?? undefined,
+      fertigstellungsjahr: baujahr, kaufpreisCent: kaufpreis, anschaffungsnebenkostenCent: nebenkosten, gebaeudeanteilProzent: gebaeude,
+      notiz: '', archiviert: false,
+    };
+  })();
 
   const objektAus = (): Omit<Objekt, 'id'> | null => {
     const lokal: typeof fehler = {};
@@ -307,10 +324,13 @@ export default function ObjektSeite() {
               onChange={(q) => setze({ quelle: q })}
               farbe={farbe}
             />
-            <T art="klein">
-              Eine Aufteilung im Kaufvertrag gilt vorrangig, wenn sie nicht an den tatsächlichen Werten vorbeigeht (BFH vom
-              16.09.2015, IX R 12/14). Sonst hilft die Arbeitshilfe des BMF zur Kaufpreisaufteilung.
-            </T>
+            <GebaeudeanteilHilfe
+              key={e.quelle || 'kaufvertrag'}
+              quelle={(e.quelle || 'kaufvertrag') as NonNullable<Objekt['gebaeudeanteilQuelle']>}
+              kaufpreis={e.kaufpreis}
+              farbe={farbe}
+              onUebernehmen={(t) => setze({ gebaeudeanteil: t })}
+            />
             <DatumFeld
               label="Verkauft am (optional)"
               value={e.verkauftAm}
@@ -322,6 +342,11 @@ export default function ObjektSeite() {
           </Karte>
         ) : fehler.kauf ? (
           <Meldung text={fehler.kauf} />
+        ) : null}
+        {kaufOffen && vorschau ? (
+          <Karte akzentFarbe={farbe}>
+            <AfaRechenweg objekt={vorschau} jahr={jahr} farbe={farbe} />
+          </Karte>
         ) : null}
 
         <Feld label="Notiz" value={e.notiz} onChangeText={(t) => setze({ notiz: t })} multiline maxLength={500} />

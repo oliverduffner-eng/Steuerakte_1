@@ -276,3 +276,61 @@ export function pruefung15(o: Objekt, buchungen: readonly Buchung[]): Pruefung15
         : `15-%-Grenze: ${formatEuro(netto)} netto von ${formatEuro(grenze)} (bis ${bis.split('-').reverse().join('.')}).`;
   return { grenzeCent: grenze, aufwandNettoCent: netto, bis, ampel, text };
 }
+
+/** Gesetzliche Grundlage des Gebäude-AfA-Satzes (Wohngebäude im Privatvermögen). */
+export function afaGrundlage(fertigstellungsjahr: number): string {
+  if (fertigstellungsjahr < 1925) return '§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. b EStG (fertiggestellt vor 1925): 2,5 % im Jahr, 40 Jahre';
+  if (fertigstellungsjahr <= 2022) return '§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. b EStG (fertiggestellt 1925 bis 2022): 2 % im Jahr, 50 Jahre';
+  return '§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. a EStG (fertiggestellt ab 2023): 3 % im Jahr, 33⅓ Jahre';
+}
+
+export interface AfaPlanZeile {
+  jahr: number;
+  afaCent: number;
+  /** Restbuchwert am Jahresende */
+  restwertCent: number;
+}
+
+/**
+ * AfA-Plan des Gebäudes vom Kaufjahr bis zur vollen Abschreibung (oder bis zum Verkauf):
+ * je Jahr AfA und Restbuchwert. Grundlage ist afaGebaeude, die Summe ergibt genau die Bemessungsgrundlage.
+ */
+export function afaPlan(o: Objekt): AfaPlanZeile[] {
+  const erstes = afaGebaeude(o, Number(o.kaufdatum?.slice(0, 4) ?? 0));
+  if (!erstes || !o.kaufdatum) return [];
+  const start = Number(o.kaufdatum.slice(0, 4));
+  const ende = o.verkauftAm ? Number(o.verkauftAm.slice(0, 4)) : start + 60;
+  const zeilen: AfaPlanZeile[] = [];
+  let rest = erstes.bemessungsgrundlageCent;
+  for (let j = start; j <= ende && rest > 0; j++) {
+    const a = afaGebaeude(o, j);
+    const afa = a ? a.afaJahrCent : 0;
+    rest -= afa;
+    zeilen.push({ jahr: j, afaCent: afa, restwertCent: rest });
+  }
+  return zeilen;
+}
+
+/** Gebäudeanteil aus der Aufteilung im Kaufvertrag: Kaufpreis Gebäude / Gesamtkaufpreis, in Hundertstel-Prozent. */
+export function gebaeudeanteilAusVertrag(gesamtCent: number, gebaeudeCent: number): number {
+  if (!(gesamtCent > 0) || !(gebaeudeCent > 0) || gebaeudeCent > gesamtCent) throw new Error('Bitte Gesamtkaufpreis und Gebäudeanteil (höchstens der Gesamtpreis) eingeben.');
+  return Math.round((gebaeudeCent * 10000) / gesamtCent);
+}
+
+/**
+ * Überschlag zur Plausibilisierung (keine Kaufpreisaufteilung nach BMF-Arbeitshilfe): Bodenwert =
+ * Bodenrichtwert × anteilige Grundstücksfläche; Gebäudeanteil = (Kaufpreis − Bodenwert) / Kaufpreis.
+ * Diese Restwertmethode ist steuerlich nicht maßgeblich (BFH vom 10.10.2000, IX R 86/97: Aufteilung im
+ * Verhältnis der Verkehrswerte); sie zeigt nur, ob ein Wert grob passt. TODO Oli prüfen.
+ */
+export function gebaeudeanteilUeberschlag(kaufpreisCent: number, bodenrichtwertCentProQm: number, flaecheQm: number): { anteil: number; bodenwertCent: number; rechenweg: string } {
+  if (!(kaufpreisCent > 0) || !(bodenrichtwertCentProQm > 0) || !(flaecheQm > 0)) throw new Error('Bitte Kaufpreis, Bodenrichtwert und Fläche eingeben.');
+  const boden = Math.round(bodenrichtwertCentProQm * flaecheQm);
+  if (boden >= kaufpreisCent) throw new Error('Der Bodenwert ist so hoch wie der Kaufpreis oder höher; ein Überschlag ist so nicht möglich.');
+  const anteil = Math.round(((kaufpreisCent - boden) * 10000) / kaufpreisCent);
+  return {
+    anteil,
+    bodenwertCent: boden,
+    rechenweg: `Bodenwert ${formatEuro(bodenrichtwertCentProQm)}/m² × ${String(flaecheQm).replace('.', ',')} m² = ${formatEuro(boden)}; Gebäude ${formatEuro(kaufpreisCent)} − ${formatEuro(boden)} = ${formatEuro(kaufpreisCent - boden)} = ${formatProzent(anteil)} des Kaufpreises`,
+  };
+}
