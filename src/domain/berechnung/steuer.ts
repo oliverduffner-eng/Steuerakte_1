@@ -47,8 +47,42 @@ export interface Stufe {
   zeilen: Zeile[];
 }
 
+/** Auswertung der Vorsorge-Höchstbeträge und der Kinderbetreuung (Olis Wunsch 22.12.2026) */
+export interface VorsorgeAuswertung {
+  /** Altersvorsorge § 10 Abs. 1 Nr. 2, Abs. 3: Beiträge inkl. Arbeitgeberanteil */
+  basisBeitraegeCent: number;
+  basisHoechstCent: number;
+  agAnteilCent: number;
+  basisAbzugCent: number;
+  /** Basis-Kranken- und Pflegeversicherung (nach Zuschüssen und Krankengeld-Kürzung), immer voll abziehbar */
+  kvPvBasisCent: number;
+  /** sonstige Vorsorge (Zusatz-KV, Haftpflicht, Unfall, BU, Arbeitslosenversicherung …) */
+  sonstigeCent: number;
+  /** Höchstbetrag § 10 Abs. 4 (Summe der Personen der Einheit) */
+  hoechstSonstigeCent: number;
+  abzugCent: number;
+  /** Teil der sonstigen Vorsorge, der wegen des Höchstbetrags nicht wirkt */
+  ohneWirkungCent: number;
+  /** Platz bis zum Höchstbetrag (0, wenn ausgeschöpft) */
+  restCent: number;
+  betreuung: { kind: string; kostenCent: number; abziehbarCent: number; hoechstCent: number; satzProzent: number; zuAlt: boolean }[];
+}
+
+/** Günstigerprüfung § 31 je Kind: Steuerersparnis durch die Freibeträge gegen das Kindergeld */
+export interface KindVergleich {
+  kind: string;
+  /** Kinderfreibetrag + BEA-Freibetrag dieser Einheit */
+  freibetraegeCent: number;
+  kindergeldCent: number;
+  /** Einkommensteuer-Ersparnis durch die Freibeträge */
+  ersparnisCent: number;
+  freibetragGuenstiger: boolean;
+}
+
 export interface Steuerergebnis {
   personen: PersonId[];
+  vorsorge: VorsorgeAuswertung;
+  kinder: KindVergleich[];
   splitting: boolean;
   stufen: Stufe[];
   summeEinkuenfteCent: number;
@@ -236,6 +270,7 @@ interface Abzuege {
   zeilen35a: Zeile[];
   altersvorsorgeSA: number;
   altersvorsorgeZulage: number;
+  vorsorge: VorsorgeAuswertung;
 }
 
 function abzuege(d: Steuerdaten, h: Haushalt, e: Einheit, jahr: number, gdeVorSA: number, kinderZahl: number, hinweise: string[]): Abzuege {
@@ -320,12 +355,18 @@ function abzuege(d: Steuerdaten, h: Haushalt, e: Einheit, jahr: number, gdeVorSA
   const kb = w.kinderbetreuung.wert;
   let betreuung = 0;
   let schulgeld = 0;
+  const betreuungListe: VorsorgeAuswertung['betreuung'] = [];
   for (const kind of d.kinder) {
     const b = summe('kinderbetreuung', (x) => x.kindId === kind.id);
-    if (b > 0 && alterAmJahresbeginn(kind.geburtsdatum, jahr) < 14) {
-      // Einzelveranlagung von Ehegatten, gemeinsames Kind: Höchstbetrag je Elternteil zur Hälfte (§ 26a Abs. 2 Satz 1 EStG)
-      const hoechst = kind.zuordnung === 'gemeinsam' && !e.splitting && h.personen.length > 1 ? Math.floor(kb.hoechstbetragCent / 2) : kb.hoechstbetragCent;
-      betreuung += Math.min(Math.floor((b * kb.satzProzent) / 10000), hoechst);
+    // Einzelveranlagung von Ehegatten, gemeinsames Kind: Höchstbetrag je Elternteil zur Hälfte (§ 26a Abs. 2 Satz 1 EStG)
+    const hoechst = kind.zuordnung === 'gemeinsam' && !e.splitting && h.personen.length > 1 ? Math.floor(kb.hoechstbetragCent / 2) : kb.hoechstbetragCent;
+    const zuAlt = alterAmJahresbeginn(kind.geburtsdatum, jahr) >= 14;
+    if (b > 0 && !zuAlt) {
+      const abziehbar = Math.min(Math.floor((b * kb.satzProzent) / 10000), hoechst);
+      betreuung += abziehbar;
+      betreuungListe.push({ kind: kind.name, kostenCent: b, abziehbarCent: abziehbar, hoechstCent: hoechst, satzProzent: kb.satzProzent, zuAlt });
+    } else if (b > 0) {
+      betreuungListe.push({ kind: kind.name, kostenCent: b, abziehbarCent: 0, hoechstCent: hoechst, satzProzent: kb.satzProzent, zuAlt });
     }
     const sg = summe('schulgeld', (x) => x.kindId === kind.id);
     if (sg > 0) schulgeld += Math.min(Math.floor((sg * bw.schulgeld.wert.satzProzent) / 10000), bw.schulgeld.wert.hoechstCent);
@@ -409,6 +450,19 @@ function abzuege(d: Steuerdaten, h: Haushalt, e: Einheit, jahr: number, gdeVorSA
     zeilen35a,
     altersvorsorgeSA: avSA,
     altersvorsorgeZulage: avZulage,
+    vorsorge: {
+      basisBeitraegeCent: basis,
+      basisHoechstCent: bw.basisvorsorgeHoechstCent.wert * f,
+      agAnteilCent: agAnteil,
+      basisAbzugCent: basisAbzug,
+      kvPvBasisCent: basisKvPv,
+      sonstigeCent: sonstige,
+      hoechstSonstigeCent: hoechstSonstige,
+      abzugCent: vorsorgeSonstig,
+      ohneWirkungCent: basisKvPv + sonstige - vorsorgeSonstig,
+      restCent: Math.max(0, hoechstSonstige - basisKvPv - sonstige),
+      betreuung: betreuungListe,
+    },
   };
 }
 
@@ -530,6 +584,7 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
   let kfbAbzug = 0;
   let kindergeldHinzu = 0;
   const kinderZeilen: Zeile[] = [];
+  const kinderVergleich: KindVergleich[] = [];
   for (const k of jeKind) {
     const ersparnis = estFuer(einkommen - kfbAbzug, false) - estFuer(einkommen - kfbAbzug - k.kfb, false);
     const guenstiger = ersparnis > k.kindergeld;
@@ -537,6 +592,7 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
       kfbAbzug += k.kfb;
       kindergeldHinzu += k.kindergeld;
     }
+    kinderVergleich.push({ kind: k.name, freibetraegeCent: k.kfb, kindergeldCent: k.kindergeld, ersparnisCent: ersparnis, freibetragGuenstiger: guenstiger });
     kinderZeilen.push({ text: `${k.name}: Freibeträge ${formatEuro(k.kfb)}, Kindergeld ${formatEuro(k.kindergeld)} → ${guenstiger ? 'Freibeträge günstiger' : 'Kindergeld günstiger'}`, betragCent: guenstiger ? -k.kfb : 0 });
   }
   const kfbGuenstiger = kfbAbzug > 0;
@@ -664,6 +720,8 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
 
   return {
     personen: e.personen,
+    vorsorge: ab.vorsorge,
+    kinder: kinderVergleich,
     splitting: e.splitting,
     stufen,
     summeEinkuenfteCent: r.summeEinkuenfte,

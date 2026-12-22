@@ -11,12 +11,13 @@ import { BuchungsListe } from '../../ui/BuchungsListe';
 import { useSteuerdaten } from '../../ui/daten';
 import { Karte, Knopf, Meldung, T } from '../../ui/komponenten';
 import { Kopfzeile } from '../../ui/Kopfzeile';
+import { VorsorgeKarte } from '../../ui/VorsorgeKarte';
 import { akzent, useFarben } from '../../ui/theme';
 
 export default function PrivatSeite() {
   const f = useFarben();
   const farbe = akzent(f, 'privat').flaeche;
-  const { jahr } = useApp();
+  const { jahr, haushalt, personFilter } = useApp();
   const { daten, fehler } = useSteuerdaten();
   const kinder = daten?.kinder.filter((k) => (k.kindergeldMonate[jahr] ?? 0) > 0).length ?? 0;
   const kapital = daten?.kapital.reduce((s, k) => s + k.ertraegeCent, 0) ?? 0;
@@ -34,6 +35,7 @@ export default function PrivatSeite() {
         <Knopf titel="Behinderung, Pflege, Alleinerziehend" art="sekundaer" symbol="heart" farbe={farbe} onPress={() => router.push('/angaben')} />
         <Knopf titel={`Besondere Lohnfälle${lohnfaelle ? ` (${lohnfaelle})` : ''}`} art="sekundaer" symbol="briefcase" farbe={farbe} onPress={() => router.push('/lohnfaelle')} />
       </Karte>
+      {haushalt ? <VorsorgeKarte daten={daten} haushalt={haushalt} jahr={jahr} personFilter={personFilter} farbe={farbe} /> : null}
     </View>
   );
   return (

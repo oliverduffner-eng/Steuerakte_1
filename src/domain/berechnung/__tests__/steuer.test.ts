@@ -64,6 +64,10 @@ describe('Beispiel 2: Paar mit Kind, Zusammenveranlagung (2026)', () => {
     const zve = r.stufen.find((s) => s.id === 'zve')!;
     expect(zve.zeilen[0].text).toBe('Beispielkind: Freibeträge 9.756,00 €, Kindergeld 3.108,00 € → Kindergeld günstiger');
     expect(zve.zeilen[0].betragCent).toBe(0);
+    expect(r.kinder).toHaveLength(1);
+    expect(r.kinder[0]).toMatchObject({ kind: 'Beispielkind', freibetraegeCent: euro(9756), kindergeldCent: euro(3108), freibetragGuenstiger: false });
+    expect(r.kinder[0].ersparnisCent).toBeLessThan(euro(3108));
+    expect(r.kinder[0].ersparnisCent).toBeGreaterThan(0);
     expect(r.estCent).toBe(2 * grundtarifEuro(2026, Math.floor(r.zveCent / 100 / 2)) * 100);
   });
   it('Vergleich der Veranlagungsformen: Zusammen ist bei ungleichen Einkommen günstiger', () => {
@@ -310,6 +314,9 @@ describe('Günstigerprüfung § 31 je Kind (R 31 Abs. 1 EStR)', () => {
         expect(r.stufen.find((s) => s.id === 'festsetzung')!.zeilen.find((x) => x.text === 'Hinzurechnung Kindergeld')!.betragCent).toBe(euro(3108));
         expect(z[0].betragCent).toBe(-euro(9756));
         expect(z[1].betragCent).toBe(0);
+        expect(r.kinder.map((k) => [k.kind, k.freibetragGuenstiger])).toEqual([['Älteres', true], ['Jüngeres', false]]);
+        expect(r.kinder[0].ersparnisCent).toBeGreaterThan(r.kinder[0].kindergeldCent);
+        expect(r.kinder[1].ersparnisCent).toBeLessThanOrEqual(r.kinder[1].kindergeldCent);
       }
       // Reihenfolge immer: älteres Kind zuerst
       expect(z[0].text.startsWith('Älteres')).toBe(true);
@@ -322,5 +329,39 @@ describe('Hinweis Versorgungsbezüge', () => {
   it('Zeile 8 > 0: Hinweis, dass der Versorgungsfreibetrag fehlt', () => {
     const [r] = berechneSteuer(daten({ lstb: [lstb('A', { 3: euro(30000), 4: euro(3000), 8: euro(30000) })] }), allein, 2026);
     expect(r.hinweise.some((h) => h.includes('Versorgungsfreibetrag'))).toBe(true);
+  });
+});
+
+describe('Auswertung Vorsorge-Höchstbeträge und Kinderbetreuung (Olis Wunsch 22.12.2026)', () => {
+  it('Beispiel 1: Basis-KV/PV 4.404 € über dem Höchstbetrag 1.900 € → voll abziehbar, sonstige Vorsorge 796 € wirkt nicht', () => {
+    const [r] = berechneSteuer(daten({ lstb: [normalA] }), allein, 2026);
+    expect(r.vorsorge).toMatchObject({
+      basisBeitraegeCent: euro(9300),
+      agAnteilCent: euro(4650),
+      basisAbzugCent: euro(4650),
+      kvPvBasisCent: euro(4404),
+      sonstigeCent: euro(650 + 146), // Zeile 27 + 4 % Krankengeld-Kürzung
+      hoechstSonstigeCent: euro(1900),
+      abzugCent: euro(4404),
+      ohneWirkungCent: euro(796),
+      restCent: 0,
+      betreuung: [],
+    });
+  });
+  it('Ohne Lohn (privat versichert): Höchstbetrag 2.800 €, 1.000 € PKV + 500 € Zusatz-KV voll, 1.300 € Platz', () => {
+    const d = daten({
+      buchungen: [
+        buchung({ einkunftsart: 'privat', person: 'A', kategorie: 'kv_pv_privat', betragCent: euro(1000) }),
+        buchung({ einkunftsart: 'privat', person: 'A', kategorie: 'sonstige_vorsorge', betragCent: euro(500) }),
+      ],
+    });
+    const [r] = berechneSteuer(d, allein, 2026);
+    expect(r.vorsorge).toMatchObject({ kvPvBasisCent: euro(1000), sonstigeCent: euro(500), hoechstSonstigeCent: euro(2800), abzugCent: euro(1500), ohneWirkungCent: 0, restCent: euro(1300) });
+  });
+  it('Beispiel 2: Kinderbetreuung 3.000 € → 80 % = 2.400 € je Kind', () => {
+    const kind: Kind = { id: 'k1', name: 'Beispielkind', geburtsdatum: '2020-05-01', zuordnung: 'gemeinsam', kindergeldMonate: { 2026: 12 } };
+    const b = lstb('B', { 3: euro(20000), 4: euro(500) });
+    const [r] = berechneSteuer(daten({ lstb: [normalA, b], kinder: [kind], buchungen: [buchung({ einkunftsart: 'privat', person: 'gemeinsam', kategorie: 'kinderbetreuung', kindId: 'k1', betragCent: euro(3000) })] }), paar, 2026);
+    expect(r.vorsorge.betreuung).toEqual([{ kind: 'Beispielkind', kostenCent: euro(3000), abziehbarCent: euro(2400), hoechstCent: jahreswerte(2026).kinderbetreuung.wert.hoechstbetragCent, satzProzent: 8000, zuAlt: false }]);
   });
 });
