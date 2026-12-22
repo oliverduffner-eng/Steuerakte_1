@@ -66,7 +66,7 @@ export default function RootLayout() {
               screenOptions={{
                 headerStyle: { backgroundColor: f.paper },
                 headerTintColor: f.ink,
-                headerTitleStyle: { fontFamily: 'Fraunces_600SemiBold' },
+                headerTitleStyle: { fontFamily: 'IBMPlexSans_600SemiBold' },
                 contentStyle: { backgroundColor: f.paper },
                 headerBackTitle: 'Zurück',
               }}

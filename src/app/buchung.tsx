@@ -527,7 +527,7 @@ export default function BuchungSeite() {
                         minHeight: TIPPFLAECHE,
                         padding: 12,
                         borderWidth: aktiv ? 2 : 1,
-                        borderRadius: 4,
+                        borderRadius: 10,
                         borderColor: aktiv ? farbe : fehler.objektId ? f.seal : f.hairline,
                         backgroundColor: f.paperRaised,
                       }}
@@ -578,7 +578,7 @@ export default function BuchungSeite() {
             style={{
               minHeight: TIPPFLAECHE,
               borderWidth: 1,
-              borderRadius: 4,
+              borderRadius: 10,
               padding: 12,
               borderColor: fehler.kategorie ? f.seal : f.hairline,
               backgroundColor: f.paperRaised,
@@ -623,7 +623,7 @@ export default function BuchungSeite() {
                       minHeight: TIPPFLAECHE,
                       padding: 12,
                       borderWidth: aktiv ? 2 : 1,
-                      borderRadius: 4,
+                      borderRadius: 10,
                       borderColor: aktiv ? farbe : f.hairline,
                       backgroundColor: f.paperRaised,
                       gap: 2,

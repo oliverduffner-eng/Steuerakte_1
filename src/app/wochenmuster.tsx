@@ -225,7 +225,7 @@ export default function WochenmusterSeite() {
                     accessibilityRole="button"
                     accessibilityLabel={`${WT_LANG[i]}: ${ART_TEXT[c as TagArt]}`}
                     accessibilityHint="Tippen wechselt zwischen Büro, Homeoffice und frei"
-                    style={{ flex: 1, minHeight: TIPPFLAECHE + 12, borderRadius: 6, borderWidth: 1, borderColor: f.hairline, backgroundColor: zelleFarbe(c as TagArt), alignItems: 'center', justifyContent: 'center' }}
+                    style={{ flex: 1, minHeight: TIPPFLAECHE + 12, borderRadius: 10, borderWidth: 1, borderColor: f.hairline, backgroundColor: zelleFarbe(c as TagArt), alignItems: 'center', justifyContent: 'center' }}
                   >
                     <T art="klein" farbe={c === 'F' ? f.ink : f.aufAkzent}>
                       {WT[i]}
@@ -314,7 +314,7 @@ export default function WochenmusterSeite() {
                   accessibilityRole="button"
                   accessibilityLabel={`${formatDeutschesDatum(t.datum)}: ${ART_TEXT[t.art]}${t.feiertag ? `, ${t.feiertag}` : ''}${t.grund === 'abwesend' ? ', abwesend' : ''}${t.grund === 'ausnahme' ? ', umgestellt' : ''}`}
                   accessibilityHint="Tippen wechselt zwischen Büro, Homeoffice und frei"
-                  style={{ minHeight: TIPPFLAECHE, borderRadius: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: zelleFarbe(t.art), borderWidth: t.grund === 'ausnahme' ? 2 : 1, borderColor: t.grund === 'ausnahme' ? f.seal : f.hairline }}
+                  style={{ minHeight: TIPPFLAECHE, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: zelleFarbe(t.art), borderWidth: t.grund === 'ausnahme' ? 2 : 1, borderColor: t.grund === 'ausnahme' ? f.seal : f.hairline }}
                 >
                   <T art="textFett" farbe={t.art === 'F' ? (t.feiertag || t.grund === 'abwesend' ? f.seal : f.inkSoft) : f.aufAkzent}>
                     {Number(t.datum.slice(8))}

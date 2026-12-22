@@ -78,7 +78,7 @@ export default function BelegZuordnen() {
           onPress={() => waehlen(b)}
           accessibilityRole="button"
           accessibilityLabel={`Zuordnen zu ${b.beschreibung || kategorieAnzeige(b.einkunftsart, b.kategorie)}, ${formatEuro(wirksamerBetragCent(b))}, ${formatDeutschesDatum(b.datum)}`}
-          style={{ minHeight: TIPPFLAECHE, padding: 12, borderRadius: 4, borderWidth: 1, borderColor: f.hairline, borderLeftWidth: 4, borderLeftColor: akzent(f, b.einkunftsart).flaeche, backgroundColor: f.paperRaised }}
+          style={{ minHeight: TIPPFLAECHE, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: f.hairline, borderLeftWidth: 4, borderLeftColor: akzent(f, b.einkunftsart).flaeche, backgroundColor: f.paperRaised }}
         >
           <T art="textFett">{b.beschreibung || kategorieAnzeige(b.einkunftsart, b.kategorie)}</T>
           <T art="klein">
