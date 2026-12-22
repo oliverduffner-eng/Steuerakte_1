@@ -101,7 +101,7 @@ export function DatumFeld({
             >
               <Feather name="chevron-left" size={26} color={akzent} />
             </Pressable>
-            <T art="textFett" style={{ flex: 1, textAlign: 'center' }} accessibilityLiveRegion="polite">
+            <T art="textFett" style={{ flex: 1, textAlign: 'center' }} numberOfLines={1} adjustsFontSizeToFit accessibilityLiveRegion="polite">
               {MONATSNAMEN[ansicht.monat - 1]} {ansicht.jahr}
             </T>
             <Pressable

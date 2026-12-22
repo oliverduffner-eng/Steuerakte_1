@@ -15,8 +15,6 @@ import { useFarben } from './theme';
 
 export { rechenhilfeStart };
 
-/** Übliche Annahme für eine 5-Tage-Woche. TODO Oli prüfen */
-
 const ganzeZahl = (t: string): number | null => (/^\d{1,4}$/.test(t.trim()) ? Number(t.trim()) : null);
 
 export function Rechenhilfe({
@@ -39,8 +37,8 @@ export function Rechenhilfe({
 }) {
   const f = useFarben();
   const werte = istUnterstuetztesJahr(jahr) ? jahreswerte(jahr) : null;
-  // Annahme aus jahreswerte.ts (Status „ungeprüft“); 230 nur als Rückfall für nicht unterstützte Jahre
-  const PAUSCHAL_TAGE = istUnterstuetztesJahr(jahr) ? berechnungswerte(jahr).pendlerTagePauschal.wert : 230;
+  // Annahme aus jahreswerte.ts (Status „ungeprüft“); für Jahre ohne Werte gibt es keine Pauschale
+  const PAUSCHAL_TAGE: number | null = istUnterstuetztesJahr(jahr) ? berechnungswerte(jahr).pendlerTagePauschal.wert : null;
   const ep = werte?.entfernungspauschale.wert;
   const ho = werte?.homeofficePauschale.wert;
   const [km, setKmRoh] = useState(start?.km ?? '');
@@ -55,7 +53,18 @@ export function Rechenhilfe({
   const [modus, setModusRoh] = useState<'pauschal' | 'schaetzen' | 'eigene'>(start?.tage ? (start.tage === String(PAUSCHAL_TAGE) ? 'pauschal' : 'eigene') : 'pauschal');
   const setModus = (m: typeof modus) => { setBeruehrt(true); setModusRoh(m); };
   const [proWoche, setProWocheRoh] = useState('5');
+  // Vorbelegung 30 Urlaubstage bei 5 Bürotagen; bei weniger Bürotagen anteilig, solange nicht selbst geändert
   const [urlaub, setUrlaubRoh] = useState('30');
+  const [urlaubEigen, setUrlaubEigen] = useState(false);
+  const setProWoche = (t: string) => {
+    setProWocheRoh(t);
+    const w = ganzeZahl(t);
+    if (!urlaubEigen && w !== null && w >= 1 && w <= 5) setUrlaubRoh(String(Math.round((30 * w) / 5)));
+  };
+  const setUrlaub = (t: string) => {
+    setUrlaubEigen(true);
+    setUrlaubRoh(t);
+  };
   const [krank, setKrankRoh] = useState('0');
   const mitBeruehrt = (setter: (t: string) => void) => (t: string) => { setBeruehrt(true); setter(t); };
 
@@ -72,7 +81,7 @@ export function Rechenhilfe({
       }
     }
   }
-  const tageEffektiv = art === 'fahrt' ? (modus === 'pauschal' ? String(PAUSCHAL_TAGE) : modus === 'schaetzen' ? (schaetzung ? String(schaetzung.tage) : '') : tage) : tage;
+  const tageEffektiv = art === 'fahrt' ? (modus === 'pauschal' ? (PAUSCHAL_TAGE === null ? '' : String(PAUSCHAL_TAGE)) : modus === 'schaetzen' ? (schaetzung ? String(schaetzung.tage) : '') : tage) : tage;
 
   const kmZahl = ganzeZahl(km);
   const tageZahl = ganzeZahl(tageEffektiv);
@@ -123,7 +132,7 @@ export function Rechenhilfe({
           <Segment
             label="Arbeitstage im Büro"
             optionen={[
-              { wert: 'pauschal', titel: `${PAUSCHAL_TAGE} Tage` },
+              { wert: 'pauschal', titel: `${PAUSCHAL_TAGE ?? '–'} Tage` },
               { wert: 'schaetzen', titel: 'Urlaub/Krankheit angeben' },
               { wert: 'eigene', titel: 'Selbst eingeben' },
             ]}
@@ -139,8 +148,8 @@ export function Rechenhilfe({
           {modus === 'schaetzen' ? (
             <View style={{ gap: 8 }}>
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Feld style={{ flex: 1 }} label="Bürotage/Woche" value={proWoche} onChangeText={mitBeruehrt(setProWocheRoh)} keyboardType="number-pad" maxLength={1} />
-                <Feld style={{ flex: 1 }} label="Urlaubstage" value={urlaub} onChangeText={mitBeruehrt(setUrlaubRoh)} keyboardType="number-pad" maxLength={3} />
+                <Feld style={{ flex: 1 }} label="Bürotage/Woche" value={proWoche} onChangeText={mitBeruehrt(setProWoche)} keyboardType="number-pad" maxLength={1} />
+                <Feld style={{ flex: 1 }} label="Urlaubstage" value={urlaub} onChangeText={mitBeruehrt(setUrlaub)} keyboardType="number-pad" maxLength={3} />
                 <Feld style={{ flex: 1 }} label="Krankheitstage" value={krank} onChangeText={mitBeruehrt(setKrankRoh)} keyboardType="number-pad" maxLength={3} />
               </View>
               <T art="klein">Urlaub und Krankheit: nur die Tage zählen, an denen du sonst ins Büro gefahren wärst.</T>

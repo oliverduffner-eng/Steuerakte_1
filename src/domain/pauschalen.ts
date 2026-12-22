@@ -103,9 +103,8 @@ export interface BuerotageErgebnis {
 
 /**
  * Bürotage vereinfacht schätzen (Olis Wunsch 22.12.2026: nur Anzahl Urlaubs- und Krankheitstage, kein Datum).
- * Werktage Mo–Fr des Jahres ohne gesetzliche Feiertage des Landes, abzüglich Urlaub und Krankheit,
- * mal Anteil der Bürotage je Woche (z. B. 3 von 5). Ergebnis auf ganze Tage gerundet.
- * Urlaub und Krankheit zählen in Arbeitstagen (Mo–Fr). TODO Oli prüfen: Rundung kaufmännisch.
+ * Werktage Mo–Fr des Jahres ohne gesetzliche Feiertage des Landes × Bürotage je Woche ÷ 5 (kaufmännisch
+ * gerundet), danach abzüglich Urlaub und Krankheit in eigenen Bürotagen (E-70). TODO Oli prüfen.
  */
 export function buerotageSchaetzen(
   jahr: number,
