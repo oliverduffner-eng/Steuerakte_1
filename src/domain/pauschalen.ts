@@ -120,13 +120,14 @@ export function buerotageSchaetzen(
     const w = wochentag(d);
     if (w >= 1 && w <= 5 && !feier.has(d)) werktage++;
   }
-  const verfuegbar = werktage - e.urlaub - e.krankheit;
-  if (verfuegbar < 0) throw new Error('Urlaub und Krankheit sind zusammen mehr als die Arbeitstage des Jahres.');
-  const tage = Math.round((verfuegbar * e.tageProWoche) / 5);
-  const anteil = e.tageProWoche === 5 ? '' : ` × ${e.tageProWoche}/5 Bürotage je Woche`;
+  // Urlaub und Krankheit in eigenen Bürotagen (bei Teilzeit nicht hochgerechnet), daher erst nach der Wochen-Quote abziehen
+  const buero = Math.round((werktage * e.tageProWoche) / 5);
+  const tage = buero - e.urlaub - e.krankheit;
+  if (tage < 0) throw new Error('Urlaub und Krankheit sind zusammen mehr als die Bürotage des Jahres.');
+  const anteil = e.tageProWoche === 5 ? '' : ` × ${e.tageProWoche}/5 = ${buero} Bürotage`;
   return {
     tage,
     werktage,
-    rechenweg: `(${werktage} Arbeitstage ${jahr} − ${e.urlaub} Urlaub − ${e.krankheit} Krankheit)${anteil} = ${tage} Tage`,
+    rechenweg: `${werktage} Arbeitstage ${jahr}${anteil} − ${e.urlaub} Urlaub − ${e.krankheit} Krankheit = ${tage} Tage`,
   };
 }

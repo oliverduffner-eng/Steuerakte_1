@@ -95,7 +95,7 @@ function Einheit({ r, titel, oben }: { r: Steuerergebnis; titel: string; oben: b
         <>
           <T art="klein" style={{ letterSpacing: 1, marginTop: 8 }}>KINDERBETREUUNG (§ 10 ABS. 1 NR. 5 ESTG)</T>
           {v.betreuung.map((b) => (
-            <T key={b.kind} art="zahl">
+            <T key={b.kindId} art="zahl">
               {b.zuAlt
                 ? `${b.kind}: ${formatEuro(b.kostenCent)} – nicht abziehbar (14 oder älter)`
                 : `${b.kind}: ${formatEuro(b.kostenCent)} × ${formatProzent(b.satzProzent)} = ${formatEuro(Math.floor((b.kostenCent * b.satzProzent) / 10000))}, höchstens ${formatEuro(b.hoechstCent)} → ${formatEuro(b.abziehbarCent)}`}

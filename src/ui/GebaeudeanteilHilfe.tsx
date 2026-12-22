@@ -37,6 +37,24 @@ export function GebaeudeanteilHilfe({
 
   const gesamtText = gesamt.trim() || kaufpreis;
 
+  // Gutachten: Verhältnis der Verkehrswerte, Gebäudewert ÷ (Gebäudewert + Bodenwert); kein Kaufpreis als Vorgabe
+  const rechneGutachten = () => {
+    setFehler(null);
+    setErgebnis(null);
+    const geb = parseEuroEingabe(gesamt);
+    const boden = parseEuroEingabe(teil);
+    if (geb === null || boden === null || geb <= 0) {
+      setFehler('Bitte Gebäudewert und Bodenwert aus dem Gutachten als Zahl eingeben.');
+      return;
+    }
+    try {
+      const anteil = gebaeudeanteilAusVertrag(geb + boden, geb);
+      setErgebnis({ anteil, text: `Gebäude ${formatEuro(geb)} ÷ (${formatEuro(geb)} + Boden ${formatEuro(boden)}) = ${formatProzent(anteil)}` });
+    } catch (err) {
+      setFehler(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const rechneVerhaeltnis = (teilIstBoden: boolean) => {
     setFehler(null);
     setErgebnis(null);
@@ -80,7 +98,7 @@ export function GebaeudeanteilHilfe({
 
   const gesamtFeld = (
     <Feld
-      label={quelle === 'gutachten' ? 'Verkehrswert gesamt laut Gutachten (€)' : 'Gesamtkaufpreis (€)'}
+      label="Gesamtkaufpreis (€)"
       value={gesamt}
       onChangeText={setGesamt}
       placeholder={kaufpreis ? `wie oben: ${kaufpreis}` : 'z. B. 300.000'}
@@ -107,12 +125,12 @@ export function GebaeudeanteilHilfe({
           <T art="textFett">So geht’s mit einem Gutachten</T>
           <T art="klein">
             Ein Verkehrswertgutachten (z. B. eines öffentlich bestellten Sachverständigen) weist Bodenwert und Gebäudewert
-            getrennt aus. Der Gebäudeanteil ist Gebäudewert ÷ Verkehrswert gesamt (Aufteilung nach dem Verhältnis der
+            getrennt aus. Der Gebäudeanteil ist Gebäudewert ÷ (Gebäudewert + Bodenwert) (Aufteilung nach dem Verhältnis der
             Verkehrswerte, BFH vom 10.10.2000, IX R 86/97).
           </T>
-          {gesamtFeld}
-          <Feld label="Davon Bodenwert laut Gutachten (€)" value={teil} onChangeText={setTeil} keyboardType="decimal-pad" />
-          <Knopf titel="Gebäudeanteil ausrechnen" art="sekundaer" farbe={farbe} onPress={() => rechneVerhaeltnis(true)} />
+          <Feld label="Gebäudewert laut Gutachten (€)" value={gesamt} onChangeText={setGesamt} keyboardType="decimal-pad" />
+          <Feld label="Bodenwert laut Gutachten (€)" value={teil} onChangeText={setTeil} keyboardType="decimal-pad" />
+          <Knopf titel="Gebäudeanteil ausrechnen" art="sekundaer" farbe={farbe} onPress={rechneGutachten} />
         </>
       ) : (
         <>
@@ -137,7 +155,7 @@ export function GebaeudeanteilHilfe({
           <T art="klein">
             Grob: Bodenwert = Bodenrichtwert × (anteilige) Grundstücksfläche; der Rest des Kaufpreises ist Gebäude. Das ist nur ein
             Plausibilitätscheck und ersetzt die Arbeitshilfe nicht: das Finanzamt teilt nach dem Verhältnis der Werte auf, der
-            Überschlag ergibt meist einen etwas höheren Gebäudeanteil.
+            Überschlag kann davon spürbar abweichen.
           </T>
           {gesamtFeld}
           <Feld label="Bodenrichtwert (€ je m²)" value={richtwert} onChangeText={setRichtwert} keyboardType="decimal-pad" placeholder="z. B. 450" />

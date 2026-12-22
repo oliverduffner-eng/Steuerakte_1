@@ -232,7 +232,7 @@ export function BuchungsListe({
           router.push({ pathname: '/buchung', params: { einkunftsart, ...plusParams } });
         }}
         accessibilityRole="button"
-        accessibilityLabel="Neuen Eintrag anlegen"
+        accessibilityLabel={`${einkunftsart === 'arbeitnehmer' ? 'Werbungskosten' : einkunftsart === 'privat' ? 'Ausgabe' : 'Einnahme / Ausgabe'}: neuen Eintrag anlegen`}
         style={({ pressed }) => [stile.plus, { backgroundColor: akzentFarbe, opacity: pressed ? 0.8 : 1 }]}
       >
         <Feather name="plus" size={26} color={f.aufAkzent} />
@@ -372,7 +372,8 @@ const stile = StyleSheet.create({
     position: 'absolute',
     right: 20,
     bottom: 24,
-    height: 60,
+    minHeight: 60,
+    paddingVertical: 8,
     paddingHorizontal: 20,
     borderRadius: 30,
     flexDirection: 'row',

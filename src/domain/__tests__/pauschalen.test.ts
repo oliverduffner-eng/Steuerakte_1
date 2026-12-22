@@ -107,12 +107,16 @@ describe('Bürotage vereinfacht (Urlaub und Krankheit nur als Anzahl)', () => {
     const e = buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 30, krankheit: 5 });
     expect(e.werktage).toBe(252);
     expect(e.tage).toBe(217);
-    expect(e.rechenweg).toBe('(252 Arbeitstage 2026 − 30 Urlaub − 5 Krankheit) = 217 Tage');
+    expect(e.rechenweg).toBe('252 Arbeitstage 2026 − 30 Urlaub − 5 Krankheit = 217 Tage');
   });
-  it('3 Bürotage je Woche: 217 × 3/5 = 130,2 → 130 Tage', () => {
-    const e = buerotageSchaetzen(2026, 'BY', { tageProWoche: 3, urlaub: 30, krankheit: 5 });
+  it('3 Bürotage je Woche: 252 × 3/5 = 151,2 → 151; Urlaub/Krankheit in eigenen Bürotagen: 151 − 18 − 3 = 130 Tage', () => {
+    const e = buerotageSchaetzen(2026, 'BY', { tageProWoche: 3, urlaub: 18, krankheit: 3 });
     expect(e.tage).toBe(130);
-    expect(e.rechenweg).toContain('× 3/5 Bürotage je Woche = 130 Tage');
+    expect(e.rechenweg).toBe('252 Arbeitstage 2026 × 3/5 = 151 Bürotage − 18 Urlaub − 3 Krankheit = 130 Tage');
+  });
+  it('anderes Bundesland: NW 2026 hat 253 Arbeitstage (ein Feiertag weniger als BY); 2 Tage je Woche: 253 × 2/5 = 101,2 → 101', () => {
+    expect(buerotageSchaetzen(2026, 'NW', { tageProWoche: 5, urlaub: 0, krankheit: 0 }).werktage).toBe(253);
+    expect(buerotageSchaetzen(2026, 'NW', { tageProWoche: 2, urlaub: 0, krankheit: 0 }).tage).toBe(101);
   });
   it('ungültige Eingaben werden abgelehnt', () => {
     expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 6, urlaub: 0, krankheit: 0 })).toThrow();

@@ -1,4 +1,3 @@
-import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
 import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono/500Medium';
 import { IBMPlexSans_400Regular } from '@expo-google-fonts/ibm-plex-sans/400Regular';
 import { IBMPlexSans_600SemiBold } from '@expo-google-fonts/ibm-plex-sans/600SemiBold';
@@ -44,7 +43,6 @@ function Startfehler({ meldung, erneut }: { meldung: string; erneut: () => void 
 export default function RootLayout() {
   const f = useFarben();
   const [schriftenGeladen, schriftFehler] = useFonts({
-    Fraunces_600SemiBold,
     IBMPlexSans_400Regular,
     IBMPlexSans_600SemiBold,
     IBMPlexMono_500Medium,

@@ -115,6 +115,28 @@ describe('Anlagenverzeichnis und AfA-Einträge', () => {
     expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).map((b) => b.betragCent)).toEqual([149900]);
   });
 
+  it('Papierkorb je Bereich: Gebäude ohne Kaufdaten räumt nur Gebäude-AfA, gelöschtes Wirtschaftsgut nur Arbeitsmittel-AfA', async () => {
+    const u = await bereit();
+    const gutId = await speichereWirtschaftsgut(u, handy);
+    const o = await speichereObjekt(u, haus, paar, 2026);
+    await erzeugeAfa(u, 2026, 'anlagen');
+    await erzeugeAfa(u, 2026, 'gebaeude');
+    expect(await ladeBuchungen(u.db, 2026, 'vuv')).toHaveLength(1);
+    expect(await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).toHaveLength(1);
+    // Gebäude ohne Kaufpreis: Lauf „gebaeude“ verschiebt nur die Gebäude-AfA
+    await speichereObjekt(u, { ...haus, kaufpreisCent: undefined }, paar, 2026, o);
+    await erzeugeAfa(u, undefined, 'gebaeude');
+    expect(await ladeBuchungen(u.db, 2026, 'vuv')).toHaveLength(0);
+    expect((await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).map((b) => b.rechner)).toEqual(['afa_anlage']);
+    // Kaufdaten zurück, Gebäude-AfA neu; dann Wirtschaftsgut löschen: nur die Arbeitsmittel-AfA geht
+    await speichereObjekt(u, haus, paar, 2026, o);
+    await erzeugeAfa(u, 2026, 'gebaeude');
+    await loescheWirtschaftsgut(u, gutId);
+    await erzeugeAfa(u, undefined, 'anlagen');
+    expect(await ladeBuchungen(u.db, 2026, 'arbeitnehmer')).toHaveLength(0);
+    expect((await ladeBuchungen(u.db, 2026, 'vuv')).map((b) => b.rechner)).toEqual(['afa_gebaeude']);
+  });
+
   it('Gebäude: geänderte Kaufdaten wirken auf alle Jahre; fehlen Daten, wandern Einträge in den Papierkorb; archiviert bleibt unberührt', async () => {
     const u = await bereit();
     const o = await speichereObjekt(u, haus, paar, 2026);

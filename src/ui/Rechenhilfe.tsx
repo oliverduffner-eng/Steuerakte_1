@@ -7,7 +7,7 @@
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { formatEuro } from '../domain/geld';
-import { istUnterstuetztesJahr, jahreswerte } from '../domain/jahreswerte';
+import { berechnungswerte, istUnterstuetztesJahr, jahreswerte } from '../domain/jahreswerte';
 import { buerotageSchaetzen, entfernungspauschale, homeofficePauschale, rechenhilfeStart } from '../domain/pauschalen';
 import type { Bundesland } from '../domain/typen';
 import { Feld, Karte, Knopf, Schalter, Segment, T } from './komponenten';
@@ -16,7 +16,6 @@ import { useFarben } from './theme';
 export { rechenhilfeStart };
 
 /** Übliche Annahme für eine 5-Tage-Woche. TODO Oli prüfen */
-const PAUSCHAL_TAGE = 230;
 
 const ganzeZahl = (t: string): number | null => (/^\d{1,4}$/.test(t.trim()) ? Number(t.trim()) : null);
 
@@ -40,6 +39,8 @@ export function Rechenhilfe({
 }) {
   const f = useFarben();
   const werte = istUnterstuetztesJahr(jahr) ? jahreswerte(jahr) : null;
+  // Annahme aus jahreswerte.ts (Status „ungeprüft“); 230 nur als Rückfall für nicht unterstützte Jahre
+  const PAUSCHAL_TAGE = istUnterstuetztesJahr(jahr) ? berechnungswerte(jahr).pendlerTagePauschal.wert : 230;
   const ep = werte?.entfernungspauschale.wert;
   const ho = werte?.homeofficePauschale.wert;
   const [km, setKmRoh] = useState(start?.km ?? '');
@@ -142,6 +143,7 @@ export function Rechenhilfe({
                 <Feld style={{ flex: 1 }} label="Urlaubstage" value={urlaub} onChangeText={mitBeruehrt(setUrlaubRoh)} keyboardType="number-pad" maxLength={3} />
                 <Feld style={{ flex: 1 }} label="Krankheitstage" value={krank} onChangeText={mitBeruehrt(setKrankRoh)} keyboardType="number-pad" maxLength={3} />
               </View>
+              <T art="klein">Urlaub und Krankheit: nur die Tage zählen, an denen du sonst ins Büro gefahren wärst.</T>
               {schaetzung ? <T art="klein">{schaetzung.rechenweg} (Feiertage: {land})</T> : null}
             </View>
           ) : null}

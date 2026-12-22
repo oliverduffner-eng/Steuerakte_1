@@ -65,11 +65,12 @@ export interface VorsorgeAuswertung {
   ohneWirkungCent: number;
   /** Platz bis zum Höchstbetrag (0, wenn ausgeschöpft) */
   restCent: number;
-  betreuung: { kind: string; kostenCent: number; abziehbarCent: number; hoechstCent: number; satzProzent: number; zuAlt: boolean }[];
+  betreuung: { kindId: string; kind: string; kostenCent: number; abziehbarCent: number; hoechstCent: number; satzProzent: number; zuAlt: boolean }[];
 }
 
 /** Günstigerprüfung § 31 je Kind: Steuerersparnis durch die Freibeträge gegen das Kindergeld */
 export interface KindVergleich {
+  kindId: string;
   kind: string;
   /** Kinderfreibetrag + BEA-Freibetrag dieser Einheit */
   freibetraegeCent: number;
@@ -364,9 +365,9 @@ function abzuege(d: Steuerdaten, h: Haushalt, e: Einheit, jahr: number, gdeVorSA
     if (b > 0 && !zuAlt) {
       const abziehbar = Math.min(Math.floor((b * kb.satzProzent) / 10000), hoechst);
       betreuung += abziehbar;
-      betreuungListe.push({ kind: kind.name, kostenCent: b, abziehbarCent: abziehbar, hoechstCent: hoechst, satzProzent: kb.satzProzent, zuAlt });
+      betreuungListe.push({ kindId: kind.id, kind: kind.name, kostenCent: b, abziehbarCent: abziehbar, hoechstCent: hoechst, satzProzent: kb.satzProzent, zuAlt });
     } else if (b > 0) {
-      betreuungListe.push({ kind: kind.name, kostenCent: b, abziehbarCent: 0, hoechstCent: hoechst, satzProzent: kb.satzProzent, zuAlt });
+      betreuungListe.push({ kindId: kind.id, kind: kind.name, kostenCent: b, abziehbarCent: 0, hoechstCent: hoechst, satzProzent: kb.satzProzent, zuAlt });
     }
     const sg = summe('schulgeld', (x) => x.kindId === kind.id);
     if (sg > 0) schulgeld += Math.min(Math.floor((sg * bw.schulgeld.wert.satzProzent) / 10000), bw.schulgeld.wert.hoechstCent);
@@ -551,6 +552,7 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
     .map((k) => {
       const haelften = k.kind.zuordnung === 'gemeinsam' ? (e.splitting ? 2 : 1) : 1;
       return {
+        id: k.kind.id,
         name: k.kind.name,
         kfb: Math.floor(((kfbW.saechlichCent + kfbW.beaCent) * haelften * k.monate) / 12),
         kindergeld: Math.floor((bw.kindergeldJeMonatCent.wert * k.monate * haelften) / 2),
@@ -592,7 +594,7 @@ export function berechneEinheit(d: Steuerdaten, h: Haushalt, jahr: number, e: Ei
       kfbAbzug += k.kfb;
       kindergeldHinzu += k.kindergeld;
     }
-    kinderVergleich.push({ kind: k.name, freibetraegeCent: k.kfb, kindergeldCent: k.kindergeld, ersparnisCent: ersparnis, freibetragGuenstiger: guenstiger });
+    kinderVergleich.push({ kindId: k.id, kind: k.name, freibetraegeCent: k.kfb, kindergeldCent: k.kindergeld, ersparnisCent: ersparnis, freibetragGuenstiger: guenstiger });
     kinderZeilen.push({ text: `${k.name}: Freibeträge ${formatEuro(k.kfb)}, Kindergeld ${formatEuro(k.kindergeld)} → ${guenstiger ? 'Freibeträge günstiger' : 'Kindergeld günstiger'}`, betragCent: guenstiger ? -k.kfb : 0 });
   }
   const kfbGuenstiger = kfbAbzug > 0;

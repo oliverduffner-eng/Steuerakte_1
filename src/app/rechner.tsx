@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { formatEuro, parseEuroEingabe } from '../domain/geld';
-import { kontofuehrung, telefonPauschal, verpflegung } from '../domain/rechner';
+import { gwgGrenzeBruttoCent, kontofuehrung, telefonPauschal, verpflegung } from '../domain/rechner';
 import type { BuchungEingabe, PersonId } from '../domain/typen';
 import { erzeugeAfa } from '../db/anlagen';
 import { legeBuchungAn } from '../db/repository';
@@ -169,7 +169,7 @@ export default function RechnerSeite() {
 
         <Karte akzentFarbe={akzent(f, 'arbeitnehmer').flaeche}>
           <T art="ueberschrift">AfA Arbeitsmittel (Arbeitnehmer, §18)</T>
-          <T art="klein">Arbeitsmittel über 952 € (brutto) und Geräte der selbständigen Tätigkeit aus dem Anlagenverzeichnis. Ein Tipp legt nur diese AfA-Einträge für {jahr} an oder bringt sie auf den neuesten Stand; die Vermietung bleibt unberührt.</T>
+          <T art="klein">Arbeitsmittel über {formatEuro(gwgGrenzeBruttoCent(jahr))} (brutto) und Geräte der selbständigen Tätigkeit aus dem Anlagenverzeichnis. Ein Tipp legt nur diese AfA-Einträge für {jahr} an oder bringt sie auf den neuesten Stand; die Vermietung bleibt unberührt.</T>
           <Knopf titel={`AfA Arbeitsmittel ${jahr} erzeugen`} symbol="refresh-cw" onPress={() => afa('anlagen')} beschaeftigt={laeuft} farbe={akzent(f, 'arbeitnehmer').flaeche} />
           <Knopf titel="Anlagenverzeichnis" art="sekundaer" symbol="list" onPress={() => router.push('/anlagen')} />
         </Karte>

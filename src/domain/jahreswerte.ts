@@ -230,6 +230,8 @@ export interface Berechnungswerte {
   basisvorsorgeHoechstCent: Jahreswert<number>;
   /** Höchstbetrag sonstige Vorsorge (§ 10 Abs. 4 EStG): mit steuerfreien Zuschüssen / ohne */
   sonstigeVorsorge: Jahreswert<{ mitZuschussCent: number; ohneZuschussCent: number }>;
+  /** Übliche Annahme Arbeitstage (5-Tage-Woche) für die Pendler-Rechenhilfe; nicht gesetzlich, TODO Oli prüfen */
+  pendlerTagePauschal: Jahreswert<number>;
   /** Kinderfreibetrag je Elternteil (§ 32 Abs. 6 Satz 1): sächliches Existenzminimum und BEA-Freibetrag */
   kinderfreibetrag: Jahreswert<{ saechlichCent: number; beaCent: number }>;
   kindergeldJeMonatCent: Jahreswert<number>;
@@ -279,6 +281,7 @@ export function berechnungswerte(jahr: number): Berechnungswerte {
         ? { wert: 3082600, status: 'ungeprueft', quelle: '§ 10 Abs. 3 EStG; Wert 2027 noch nicht bekannt, vorläufig 2026' }
         : u({ 2023: 2652800, 2024: 2756600, 2025: 2934400, 2026: 3082600 }[jahr], '§ 10 Abs. 3 Satz 1 EStG'),
     sonstigeVorsorge: u({ mitZuschussCent: 190000, ohneZuschussCent: 280000 }, '§ 10 Abs. 4 Satz 1 und 2 EStG'),
+    pendlerTagePauschal: u(230, 'keine gesetzliche Zahl; übliche Annahme für eine 5-Tage-Woche (Oli 22.12.2026: „jeder weiß, dass man 230 Tage ansetzen kann“)'),
     kinderfreibetrag:
       jahr === 2027
         ? { wert: { saechlichCent: 356400, beaCent: 146400 }, status: 'entwurf', quelle: ENTWURF_2027 }
@@ -381,6 +384,7 @@ function berechnungAnzeige(jahr: number, eur: (c: number) => string): WertZeile[
   const z = <T>(titel: string, j: Jahreswert<T>, f: (x: T) => string): WertZeile => ({ titel, text: f(j.wert), status: j.status, quelle: j.quelle });
   return [
     z('Basisvorsorge Höchstbetrag', b.basisvorsorgeHoechstCent, (x) => `${eur(x)} (zusammen ${eur(2 * x)})`),
+    z('Pendler-Rechenhilfe: Tage pauschal', b.pendlerTagePauschal, (x) => `${x} Arbeitstage`),
     z('Sonstige Vorsorge Höchstbetrag', b.sonstigeVorsorge, (x) => `${eur(x.mitZuschussCent)} mit steuerfreien Zuschüssen, sonst ${eur(x.ohneZuschussCent)}`),
     z('Kinderfreibetrag je Elternteil', b.kinderfreibetrag, (x) => `${eur(x.saechlichCent)} + ${eur(x.beaCent)} (BEA) = ${eur(x.saechlichCent + x.beaCent)}`),
     z('Kindergeld je Monat', b.kindergeldJeMonatCent, eur),

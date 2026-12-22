@@ -29,8 +29,8 @@ interface Entwurf {
 export default function KinderSeite() {
   const f = useFarben();
   const { umgebung, haushalt, jahr, datenGeaendert } = useApp();
-  const { daten } = useSteuerdaten();
-  const { ergebnisse } = useSteuerErgebnis(daten, haushalt, jahr);
+  const { daten, fehler: steuerLadeFehler } = useSteuerdaten();
+  const { ergebnisse, fehler: steuerFehler } = useSteuerErgebnis(daten, haushalt, jahr);
   const [kinder, setKinder] = useState<Kind[]>([]);
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null);
   const [meldung, setMeldung] = useState<{ text: string; art: 'fehler' | 'info' } | null>(null);
@@ -165,6 +165,8 @@ export default function KinderSeite() {
               <Knopf titel={kinder.length ? 'Weiteres Kind hinzufügen' : 'Kind hinzufügen'} symbol="plus" onPress={neu} />
               <T art="klein">Du kannst beliebig viele Kinder anlegen; jedes wird einzeln geprüft.</T>
             </View>
+            {steuerLadeFehler ? <Meldung text={steuerLadeFehler} /> : null}
+            {steuerFehler ? <Meldung text={steuerFehler} /> : null}
             {ergebnisse.some((r) => r.kinder.length) ? (
               <Karte>
                 <T art="ueberschrift" accessibilityRole="header">
@@ -181,7 +183,7 @@ export default function KinderSeite() {
                     <View key={r.personen.join('')} style={{ gap: 6 }}>
                       {ergebnisTitel(r, haushalt) ? <T art="textFett">{ergebnisTitel(r, haushalt)}</T> : null}
                       {r.kinder.map((k) => (
-                        <View key={k.kind} style={{ gap: 2 }} accessible accessibilityLabel={`${k.kind}: Freibeträge ${formatEuro(k.freibetraegeCent)} sparen ${formatEuro(k.ersparnisCent)} Einkommensteuer, Kindergeld ${formatEuro(k.kindergeldCent)}. ${k.freibetragGuenstiger ? 'Freibeträge günstiger' : 'Kindergeld günstiger'}`}>
+                        <View key={k.kindId} style={{ gap: 2 }} accessible accessibilityLabel={`${k.kind}: Freibeträge ${formatEuro(k.freibetraegeCent)} sparen ${formatEuro(k.ersparnisCent)} Einkommensteuer, Kindergeld ${formatEuro(k.kindergeldCent)}. ${k.freibetragGuenstiger ? 'Freibeträge günstiger' : 'Kindergeld günstiger'}`}>
                           <T art="textFett">{k.kind}</T>
                           <T art="zahl">Freibeträge {formatEuro(k.freibetraegeCent)} → Steuerersparnis {formatEuro(k.ersparnisCent)}</T>
                           <T art="zahl">Kindergeld {formatEuro(k.kindergeldCent)}</T>

@@ -86,6 +86,14 @@ export function DatumFeld({
         <View style={{ borderWidth: 1, borderColor: f.hairline, borderRadius: 14, padding: 8, backgroundColor: f.paperRaised, gap: 4 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Pressable
+              onPress={() => setAnsicht({ jahr: ansicht.jahr - 1, monat: ansicht.monat })}
+              accessibilityRole="button"
+              accessibilityLabel="Ein Jahr zurück"
+              style={{ width: TIPPFLAECHE, height: TIPPFLAECHE, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Feather name="chevrons-left" size={24} color={akzent} />
+            </Pressable>
+            <Pressable
               onPress={() => setAnsicht(naechsterMonat(ansicht.jahr, ansicht.monat, -1))}
               accessibilityRole="button"
               accessibilityLabel="Vorheriger Monat"
@@ -103,6 +111,14 @@ export function DatumFeld({
               style={{ width: TIPPFLAECHE, height: TIPPFLAECHE, alignItems: 'center', justifyContent: 'center' }}
             >
               <Feather name="chevron-right" size={26} color={akzent} />
+            </Pressable>
+            <Pressable
+              onPress={() => setAnsicht({ jahr: ansicht.jahr + 1, monat: ansicht.monat })}
+              accessibilityRole="button"
+              accessibilityLabel="Ein Jahr vor"
+              style={{ width: TIPPFLAECHE, height: TIPPFLAECHE, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Feather name="chevrons-right" size={24} color={akzent} />
             </Pressable>
           </View>
           <View style={{ flexDirection: 'row' }}>

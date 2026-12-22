@@ -277,9 +277,9 @@ export function pruefung15(o: Objekt, buchungen: readonly Buchung[]): Pruefung15
   return { grenzeCent: grenze, aufwandNettoCent: netto, bis, ampel, text };
 }
 
-/** Gesetzliche Grundlage des Gebäude-AfA-Satzes (Wohngebäude im Privatvermögen). */
+/** Gesetzliche Grundlage des Gebäude-AfA-Satzes (Wohngebäude im Privatvermögen). TODO Oli prüfen (Texte nicht aus SPEC). */
 export function afaGrundlage(fertigstellungsjahr: number): string {
-  if (fertigstellungsjahr < 1925) return '§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. b EStG (fertiggestellt vor 1925): 2,5 % im Jahr, 40 Jahre';
+  if (fertigstellungsjahr < 1925) return '§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. c EStG (fertiggestellt vor 1925): 2,5 % im Jahr, 40 Jahre';
   if (fertigstellungsjahr <= 2022) return '§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. b EStG (fertiggestellt 1925 bis 2022): 2 % im Jahr, 50 Jahre';
   return '§ 7 Abs. 4 Satz 1 Nr. 2 Buchst. a EStG (fertiggestellt ab 2023): 3 % im Jahr, 33⅓ Jahre';
 }

@@ -362,6 +362,6 @@ describe('Auswertung Vorsorge-Höchstbeträge und Kinderbetreuung (Olis Wunsch 2
     const kind: Kind = { id: 'k1', name: 'Beispielkind', geburtsdatum: '2020-05-01', zuordnung: 'gemeinsam', kindergeldMonate: { 2026: 12 } };
     const b = lstb('B', { 3: euro(20000), 4: euro(500) });
     const [r] = berechneSteuer(daten({ lstb: [normalA, b], kinder: [kind], buchungen: [buchung({ einkunftsart: 'privat', person: 'gemeinsam', kategorie: 'kinderbetreuung', kindId: 'k1', betragCent: euro(3000) })] }), paar, 2026);
-    expect(r.vorsorge.betreuung).toEqual([{ kind: 'Beispielkind', kostenCent: euro(3000), abziehbarCent: euro(2400), hoechstCent: jahreswerte(2026).kinderbetreuung.wert.hoechstbetragCent, satzProzent: 8000, zuAlt: false }]);
+    expect(r.vorsorge.betreuung).toEqual([{ kindId: 'k1', kind: 'Beispielkind', kostenCent: euro(3000), abziehbarCent: euro(2400), hoechstCent: jahreswerte(2026).kinderbetreuung.wert.hoechstbetragCent, satzProzent: 8000, zuAlt: false }]);
   });
 });

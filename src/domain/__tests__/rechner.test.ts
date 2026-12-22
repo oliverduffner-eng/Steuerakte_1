@@ -128,6 +128,10 @@ describe('AfA-Plan, Grundlage und Gebäudeanteil (Olis Wunsch 22.12.2026)', () =
     // 50 Jahre ab Oktober 2026: letzte Rate im Jahr 2076 (9 Monate)
     expect(p[p.length - 1]).toEqual({ jahr: 2076, afaCent: 371250, restwertCent: 0 });
   });
+  it('Plan bei Verkauf im Kaufjahr: nur ein Jahr, Okt. bis Dez. = 3/12', () => {
+    const p = afaPlan({ ...haus, verkauftAm: '2026-12-20' });
+    expect(p).toEqual([{ jahr: 2026, afaCent: 123750, restwertCent: 24750000 - 123750 }]);
+  });
   it('Plan endet im Verkaufsjahr', () => {
     const p = afaPlan({ ...haus, verkauftAm: '2028-05-15' });
     expect(p.map((z) => z.jahr)).toEqual([2026, 2027, 2028]);
@@ -135,6 +139,8 @@ describe('AfA-Plan, Grundlage und Gebäudeanteil (Olis Wunsch 22.12.2026)', () =
   });
   it('Grundlage nach Fertigstellungsjahr', () => {
     expect(afaGrundlage(1900)).toContain('2,5 %');
+    expect(afaGrundlage(1900)).toContain('Buchst. c');
+    expect(afaGrundlage(2024)).toContain('Buchst. a');
     expect(afaGrundlage(1995)).toContain('Buchst. b');
     expect(afaGrundlage(2024)).toContain('3 %');
   });

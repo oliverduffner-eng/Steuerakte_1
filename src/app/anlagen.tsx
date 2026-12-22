@@ -7,7 +7,7 @@ import React, { useCallback, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { formatDeutschesDatum, parseDeutschesDatum } from '../domain/datum';
 import { centZuEingabe, formatEuro, formatProzent, parseEuroEingabe, parseProzentEingabe } from '../domain/geld';
-import { afaAnlage, GERAETEKLASSEN, type Wirtschaftsgut } from '../domain/rechner';
+import { afaAnlage, GERAETEKLASSEN, gwgGrenzeBruttoCent, type Wirtschaftsgut } from '../domain/rechner';
 import type { PersonId } from '../domain/typen';
 import { erzeugeAfa, ladeWirtschaftsgueter, loescheWirtschaftsgut, speichereWirtschaftsgut } from '../db/anlagen';
 import { useApp } from '../ui/AppZustand';
@@ -150,7 +150,7 @@ export default function AnlagenSeite() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: f.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         <T art="klein">
-          Was über 952 € brutto kostet, wird über die Nutzungsdauer abgeschrieben. Computer, Tablets, Peripherie und Software: 1 Jahr (BMF-Schreiben, Wahlrecht). Smartphones fallen nicht darunter, für sie gelten 5 Jahre.
+          Was über {formatEuro(gwgGrenzeBruttoCent(jahr))} brutto kostet, wird über die Nutzungsdauer abgeschrieben. Computer, Tablets, Peripherie und Software: 1 Jahr (BMF-Schreiben, Wahlrecht). Smartphones fallen nicht darunter, für sie gelten 5 Jahre.
         </T>
         {meldung ? <Meldung text={meldung.text} art={meldung.art} /> : null}
         {liste.map((w) => (
