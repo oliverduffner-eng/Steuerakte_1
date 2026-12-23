@@ -167,7 +167,7 @@ export function Rechenhilfe({
               <Feld label="Bürotage je Woche" value={proWoche} onChangeText={mitBeruehrt(setProWoche)} keyboardType="number-pad" maxLength={1} hinweis="Tage, an denen du ins Büro fährst, z. B. 3 bei 2 Tagen Homeoffice." />
               <Feld label="Krankheitstage" value={krank} onChangeText={mitBeruehrt(setKrankRoh)} keyboardType="number-pad" maxLength={3} placeholder="z. B. 7" />
               <Feld label="Urlaubstage" value={urlaub} onChangeText={mitBeruehrt(setUrlaub)} keyboardType="number-pad" maxLength={3} placeholder="z. B. 30" hinweis="Nur Tage, an denen du sonst ins Büro gefahren wärst." />
-              <DatumFeld label="Gearbeitet von" value={von} onChange={mitBeruehrt(setVonRoh)} farbe={farbe} fehler={zeitraumFehler ? ' ' : undefined} />
+              <DatumFeld label="Gearbeitet von" value={von} onChange={mitBeruehrt(setVonRoh)} farbe={farbe} />
               <DatumFeld label="bis" value={bis} onChange={mitBeruehrt(setBisRoh)} farbe={farbe} fehler={zeitraumFehler ?? undefined} hinweis="Ganzes Jahr: 01.01. bis 31.12. Bei Jobwechsel oder Elternzeit den Zeitraum anpassen." />
               {schaetzung ? (
                 <View style={{ gap: 2 }} accessibilityLiveRegion="polite">

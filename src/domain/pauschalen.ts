@@ -134,7 +134,7 @@ export function buerotageSchaetzen(
   const ganzesJahr = von === `${jahr}-01-01` && bis === `${jahr}-12-31`;
   const dt = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
   const zeitraum = ganzesJahr ? `${jahr}` : `${dt(von)}–${dt(bis)}${jahr}`;
-  const anteil = e.tageProWoche === 5 ? '' : ` × ${e.tageProWoche}/5 = ${buero} Bürotage`;
+  const anteil = e.tageProWoche === 5 ? '' : ` × ${e.tageProWoche}/5 = ${n(buero, 'Bürotag', 'Bürotage')}`;
   return {
     tage,
     werktage,

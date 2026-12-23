@@ -137,6 +137,8 @@ describe('Bürotage vereinfacht (Urlaub und Krankheit nur als Anzahl)', () => {
   it('ein Tag: Mittwoch 01.07.2026 = 1 Arbeitstag; Feiertag 25.12.2026 allein = 0', () => {
     expect(buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2026-07-01', bis: '2026-07-01' }).rechenweg).toBe('1 Arbeitstag 01.07.–01.07.2026 − 0 Urlaub − 0 Krankheit = 1 Tag');
     expect(buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2026-12-25', bis: '2026-12-25' }).tage).toBe(0);
+    // 1 Arbeitstag × 3/5 = 0,6 → 1 Bürotag (Einzahl)
+    expect(buerotageSchaetzen(2026, 'BY', { tageProWoche: 3, urlaub: 0, krankheit: 0, von: '2026-07-01', bis: '2026-07-01' }).rechenweg).toBe('1 Arbeitstag 01.07.–01.07.2026 × 3/5 = 1 Bürotag − 0 Urlaub − 0 Krankheit = 1 Tag');
   });
   it('ungültiges Datum 30.02. wird abgelehnt; Schaltjahr 2028 zählt den 29.02. (Dienstag)', () => {
     expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2026-02-30', bis: '2026-03-01' })).toThrow(/gültige Daten/);
