@@ -57,7 +57,7 @@ export interface ArbeitszimmerAngaben {
   zimmerkostenCent: number;
   /** Homeoffice-Tage im ganzen Jahr (für die Tagespauschale) */
   homeofficeTage: number;
-  /** davon in Monaten ohne Arbeitszimmer-Voraussetzungen (bleiben neben dem Arbeitszimmer möglich) */
+  /** davon Tage außerhalb des Zeitraums mit Mittelpunkt (bleiben neben dem Arbeitszimmer möglich) */
   homeofficeTageUebrigeMonate: number;
 }
 
@@ -69,7 +69,7 @@ export interface ArbeitszimmerVergleich {
   homeofficeCent: number;
   pauschaleCent: number;
   tatsaechlichCent: number;
-  /** Arbeitszimmer (bessere Variante) plus Tagespauschale für die übrigen Monate */
+  /** Arbeitszimmer (bessere Variante) plus Tagespauschale für Tage außerhalb des Zeitraums */
   arbeitszimmerGesamtCent: number;
   arbeitszimmerArt: 'pauschale' | 'tatsaechlich';
   empfehlung: 'arbeitszimmer' | 'homeoffice';
@@ -184,7 +184,12 @@ export function vergleicheArbeitszimmer(a: ArbeitszimmerAngaben): ArbeitszimmerV
     rechenweg.push(
       `Tatsächliche Kosten: (Miete/AfA + Nebenkosten) × ${tage}/${tageJahr} Tage${a.zimmerkostenCent ? ` + ${formatEuro(a.zimmerkostenCent)} Zimmer` : ''} = ${formatEuro(tatsaechlichCent)}`,
     );
-    if (restHo) rechenweg.push(`Dazu Homeoffice-Pauschale für Tage außerhalb: ${restTage} Tage = ${formatEuro(restHo)}`);
+    if (restHo)
+      rechenweg.push(
+        `Dazu Homeoffice-Pauschale für Tage außerhalb: ${restTage} Tage = ${formatEuro(restHo)}${
+          restTage < a.homeofficeTageUebrigeMonate ? ` (ohne ${a.homeofficeTageUebrigeMonate - restTage} Tage im angebrochenen Monat, der für die Jahrespauschale voll zählt)` : ''
+        }`,
+      );
     rechenweg.push(`Arbeitszimmer insgesamt: ${formatEuro(arbeitszimmerGesamtCent)}`);
   }
   return { zulaessig, gruende, mittelpunkt, homeofficeCent, pauschaleCent, tatsaechlichCent, arbeitszimmerGesamtCent, arbeitszimmerArt, empfehlung, mehrCent, rechenweg };

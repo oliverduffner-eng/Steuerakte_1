@@ -99,6 +99,19 @@ describe('Arbeitszimmer oder Homeoffice-Pauschale (E-79, E-80)', () => {
     expect(monateOhneMittelpunkt(2028, '2028-03-01', '2028-12-31')).toBe(2);
     expect(tageAusserhalb(2028, '2028-03-01', '2028-12-31')).toEqual({ gesamt: 60, angebrochen: 0 });
   });
+  it('Pauschale allein höher, aber tatsächliche Kosten gewinnen wegen der Tage außerhalb (ab 15.03., 30 Tage außerhalb)', () => {
+    // tatsächlich: (Miete 6.250 €) × 12 % × 292/365 = 600 €; Pauschale 1.050 €
+    const r = vergleicheArbeitszimmer({ ...basis, von: '2026-03-15', grundkostenJahrCent: 625000, nutzungskostenJahrCent: 0, homeofficeTage: 100, homeofficeTageUebrigeMonate: 30 });
+    expect(r.tatsaechlichCent).toBe(60000);
+    // Pauschale + 16 Tage = 1.146 €; tatsächlich + 30 Tage = 780 € → Pauschale
+    expect([r.arbeitszimmerArt, r.arbeitszimmerGesamtCent]).toEqual(['pauschale', 114600]);
+    // tatsächlich 1.000 €: 1.000 + 180 = 1.180 € > 1.146 € → tatsächlich, obwohl Pauschale allein höher
+    const t = vergleicheArbeitszimmer({ ...basis, von: '2026-03-15', grundkostenJahrCent: 1041667, nutzungskostenJahrCent: 0, homeofficeTage: 100, homeofficeTageUebrigeMonate: 30 });
+    expect(t.tatsaechlichCent).toBe(100000);
+    expect(t.pauschaleCent).toBeGreaterThan(t.tatsaechlichCent);
+    expect([t.arbeitszimmerArt, t.arbeitszimmerGesamtCent]).toEqual(['tatsaechlich', 118000]);
+    expect(t.rechenweg.join('\n')).toContain('30 Tage = 180,00 €');
+  });
   it('Eingabefehler werden gemeldet', () => {
     expect(pruefeArbeitszimmerAngaben({ ...basis, von: '2025-12-01', zimmerQm: 120 })).toHaveLength(2);
     expect(pruefeArbeitszimmerAngaben({ ...basis, von: '2026-06-01', bis: '2026-05-01' })).toHaveLength(1);

@@ -66,7 +66,7 @@ export default function ArbeitszimmerSeite() {
     wohnungQm: wohnungQm.trim() === '' ? 0 : (ganz(wohnungQm) ?? -1),
     grundkostenJahrCent: grundkosten.trim() === '' ? 0 : (parseEuroEingabe(grundkosten) ?? -1),
     // 0 % ist erlaubt (Wohnung gehört allein dem Partner und er zahlt), parseProzentEingabe lässt 0 nicht zu
-    eigenerAnteilProzent: /^0+([,.]0*)?$/.test(eigenerAnteil.trim()) ? 0 : (parseProzentEingabe(eigenerAnteil) ?? -1),
+    eigenerAnteilProzent: /^0+([,.]0*)?\s*%?$/.test(eigenerAnteil.trim()) ? 0 : (parseProzentEingabe(eigenerAnteil) ?? -1),
     nutzungskostenJahrCent: nutzungskosten.trim() === '' ? 0 : (parseEuroEingabe(nutzungskosten) ?? -1),
     zimmerkostenCent: zimmerkosten.trim() === '' ? 0 : (parseEuroEingabe(zimmerkosten) ?? -1),
     homeofficeTage: hoTage.trim() === '' ? 0 : (ganz(hoTage) ?? -1),
@@ -79,7 +79,8 @@ export default function ArbeitszimmerSeite() {
 
   const uebernehmen = () => {
     if (!r) return;
-    const az = Math.max(r.pauschaleCent, r.tatsaechlichCent);
+    // Die Variante, die die Fachlogik gewählt hat (zusammen mit der Tagespauschale außerhalb)
+    const az = r.arbeitszimmerArt === 'pauschale' ? r.pauschaleCent : r.tatsaechlichCent;
     router.push({
       pathname: '/buchung',
       params: {
