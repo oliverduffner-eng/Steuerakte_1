@@ -75,6 +75,8 @@ describe('Belegsuche', () => {
     expect(belegPasst(b2, '1.234,56 €', t)).toBe(true);
     expect(belegPasst(b2, '1234', t)).toBe(true);
     expect(belegPasst(b2, '01.04.2026', t)).toBe(true);
+    const t3 = () => eintragSuchtexte({ beschreibung: '', einkunftsart: 'vuv', kategorie: 'erhaltung', betragCent: 123456789, datum: '2026-04-01' });
+    expect(belegPasst({ ...b2, buchungIds: ['e3'] }, '1234567,89', t3)).toBe(true);
   });
   it('mehrere verknüpfte Einträge werden alle durchsucht', () => {
     const t = (id: string) => (id === 'x' ? ['Fachbuch'] : id === 'y' ? ['Druckerpapier'] : []);

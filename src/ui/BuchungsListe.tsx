@@ -359,7 +359,7 @@ function Zeile({
               accessibilityRole="button"
               accessibilityLabel="Beleg erfasst, Beleg ansehen"
               hitSlop={8}
-              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: TIPPFLAECHE, minWidth: TIPPFLAECHE * 2 })}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: TIPPFLAECHE, minWidth: TIPPFLAECHE })}
             >
               <Feather name="eye" size={14} color={f.seal} accessibilityElementsHidden importantForAccessibility="no" />
               <Stempel />
