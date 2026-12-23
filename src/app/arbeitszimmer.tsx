@@ -54,11 +54,12 @@ export default function ArbeitszimmerSeite() {
     wohnkostenJahrCent: wohnkosten.trim() === '' ? 0 : (parseEuroEingabe(wohnkosten) ?? -1),
     zimmerkostenCent: zimmerkosten.trim() === '' ? 0 : (parseEuroEingabe(zimmerkosten) ?? -1),
     homeofficeTage: hoTage.trim() === '' ? 0 : (ganz(hoTage) ?? -1),
-    homeofficeTageUebrigeMonate: hoRest.trim() === '' ? 0 : (ganz(hoRest) ?? -1),
+    // Feld nur sichtbar, wenn es Monate ohne Mittelpunkt gibt; sonst nicht mitprüfen
+    homeofficeTageUebrigeMonate: (ganz(monateOhne) ?? 0) === 0 || hoRest.trim() === '' ? 0 : (ganz(hoRest) ?? -1),
   };
   const fehler = pruefeArbeitszimmerAngaben(angaben);
   const r = fehler.length ? null : vergleicheArbeitszimmer(angaben);
-  const monateZahl = 12 - (ganz(monateOhne) ?? 0);
+  const monateZahl = 12 - Math.min(12, ganz(monateOhne) ?? 0);
 
   const uebernehmen = () => {
     if (!r) return;
