@@ -74,7 +74,7 @@ export const TIPPS: Record<Abschnitt, Tipp[]> = {
       titel: 'Pauschbetrag im Blick behalten',
       punkte: [
         { text: 'Der Arbeitnehmer-Pauschbetrag wird automatisch angesetzt – Einzelnachweis lohnt sich erst darüber. Bei Ehepaaren gilt er für jeden Arbeitnehmer einzeln.' },
-        { text: 'Die Übersicht in dieser Akte zeigt dir das direkt an.' },
+        { text: 'Der Reiter Einkünfte in dieser Akte zeigt dir das direkt an.' },
       ],
     },
   ],

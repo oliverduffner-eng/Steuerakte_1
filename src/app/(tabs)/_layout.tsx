@@ -6,9 +6,10 @@ import { T } from '../../ui/komponenten';
 import { akzent, SCHRIFT, useFarben } from '../../ui/theme';
 import type { Einkunftsart } from '../../domain/typen';
 
-const REITER: { name: string; roemisch: string; titel: string; modul: Einkunftsart | 'uebersicht' }[] = [
-  { name: 'index', roemisch: 'I', titel: 'Übersicht', modul: 'uebersicht' },
-  { name: 'arbeitnehmer', roemisch: 'II', titel: 'Arbeitnehmer', modul: 'arbeitnehmer' },
+const REITER: { name: string; roemisch: string; titel: string; kurz?: string; modul: Einkunftsart | 'uebersicht' }[] = [
+  { name: 'index', roemisch: 'I', titel: 'Belege', modul: 'uebersicht' },
+  { name: 'einkommen', roemisch: 'Σ', titel: 'Einkünfte', modul: 'uebersicht' },
+  { name: 'arbeitnehmer', roemisch: 'II', titel: 'Arbeitnehmer', kurz: 'Arbeit', modul: 'arbeitnehmer' },
   { name: 'vermietung', roemisch: 'III', titel: 'Vermietung', modul: 'vuv' },
   { name: 'paragraf18', roemisch: 'IV', titel: '§18 EStG', modul: 'par18' },
   { name: 'privat', roemisch: 'V', titel: 'Privat', modul: 'privat' },
@@ -38,7 +39,7 @@ export default function TabsLayout() {
             name={r.name}
             options={{
               href: sichtbar ? undefined : null,
-              title: r.titel,
+              title: r.kurz ?? r.titel,
               tabBarAccessibilityLabel: `Reiter ${r.roemisch}, ${r.titel}`,
               tabBarIcon: ({ focused }) => (
                 <T

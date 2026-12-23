@@ -350,7 +350,18 @@ function Zeile({
             {formatEuro(betrag)}
           </T>
           {b.serieId ? <Feather name="repeat" size={14} color={f.inkSoft} accessibilityElementsHidden importantForAccessibility="no" /> : null}
-          {hatBeleg(b) ? <Stempel /> : null}
+          {hatBeleg(b) ? (
+            <Pressable
+              onPress={() => router.push({ pathname: '/beleg-ansicht', params: { buchung: b.id } })}
+              accessibilityRole="button"
+              accessibilityLabel="Beleg erfasst, Beleg ansehen"
+              hitSlop={12}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, flexDirection: 'row', alignItems: 'center', gap: 4 })}
+            >
+              <Feather name="eye" size={14} color={f.seal} accessibilityElementsHidden importantForAccessibility="no" />
+              <Stempel />
+            </Pressable>
+          ) : null}
         </View>
       </Pressable>
     </ReanimatedSwipeable>

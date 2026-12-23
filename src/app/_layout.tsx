@@ -85,6 +85,7 @@ export default function RootLayout() {
               <Stack.Screen name="serien" options={{ title: 'Wiederkehrende Einträge' }} />
               <Stack.Screen name="belege" options={{ title: 'Belege' }} />
               <Stack.Screen name="beleg" options={{ title: 'Beleg' }} />
+              <Stack.Screen name="beleg-ansicht" options={{ presentation: 'modal', title: 'Beleg ansehen' }} />
               <Stack.Screen name="beleg-zuordnen" options={{ title: 'Beleg zuordnen' }} />
               <Stack.Screen name="fristen" options={{ title: 'Fristen' }} />
               <Stack.Screen name="wochenmuster" options={{ title: 'Pendler und Homeoffice' }} />

@@ -1,6 +1,8 @@
 /**
  * Belege (SPEC 7): Aufbewahrungsfristen und Dateinamen für das Steuerberater-Paket.
  */
+import { formatDeutschesDatum, heuteIso } from './datum';
+import { formatEuro } from './geld';
 import { kategorieAnzeige } from './kategorien';
 import type { Buchung, Einkunftsart } from './typen';
 
@@ -120,4 +122,23 @@ export function paketPfad(
   for (let i = 2; vergeben.has(pfad); i++) pfad = `${ordner}/${basis}_${i}.${endung}`;
   vergeben.add(pfad);
   return pfad;
+}
+
+/**
+ * Suche in den Belegen (Oli 23.12.2026: Belege erfassen, ansehen, suchen). Jedes Wort der Suche
+ * muss vorkommen, Groß- und Kleinschreibung egal. Durchsucht werden Notiz, Aufnahmedatum
+ * (TT.MM.JJJJ) und die Texte der verknüpften Einträge (Beschreibung, Kategorie, Betrag).
+ */
+export function belegPasst(beleg: Pick<Beleg, 'notiz' | 'aufgenommenAm' | 'buchungIds'>, suche: string, eintragTexte: (buchungId: string) => readonly string[]): boolean {
+  const woerter = suche.toLocaleLowerCase('de-DE').split(/\s+/).filter(Boolean);
+  if (woerter.length === 0) return true;
+  const jetzt = new Date(beleg.aufgenommenAm);
+  const datum = Number.isNaN(jetzt.getTime()) ? '' : formatDeutschesDatum(heuteIso(jetzt));
+  const heuhaufen = [beleg.notiz, datum, ...beleg.buchungIds.flatMap((id) => eintragTexte(id))].join(' \u0000 ').toLocaleLowerCase('de-DE');
+  return woerter.every((w) => heuhaufen.includes(w));
+}
+
+/** Suchtexte eines Eintrags für {@link belegPasst}. */
+export function eintragSuchtexte(b: Pick<Buchung, 'beschreibung' | 'einkunftsart' | 'kategorie' | 'betragCent' | 'datum'>): string[] {
+  return [b.beschreibung, kategorieAnzeige(b.einkunftsart, b.kategorie), MODUL_NAME[b.einkunftsart], formatEuro(b.betragCent), formatDeutschesDatum(b.datum)];
 }

@@ -21,7 +21,7 @@ export function BelegVorschau({ beleg, groesse = 72, onPress, entfernen }: { bel
   return (
     <View>
       <Pressable
-        onPress={onPress === null ? undefined : (onPress ?? (() => router.push({ pathname: '/beleg', params: { id: beleg.id } })))}
+        onPress={onPress === null ? undefined : (onPress ?? (() => router.push({ pathname: '/beleg-ansicht', params: { id: beleg.id } })))}
         disabled={onPress === null}
         accessibilityRole={onPress === null ? 'image' : 'button'}
         accessibilityLabel={beschriftung}
@@ -125,7 +125,7 @@ export function BelegLeiste({
       {belege.length > 0 ? (
         <ScrollView horizontal contentContainerStyle={{ gap: 12, paddingTop: 8, paddingRight: 8 }}>
           {belege.map((b) => (
-            <BelegVorschau key={b.id} beleg={b} onPress={null} entfernen={() => setBelege(belege.filter((x) => x.id !== b.id))} />
+            <BelegVorschau key={b.id} beleg={b} entfernen={() => setBelege(belege.filter((x) => x.id !== b.id))} />
           ))}
         </ScrollView>
       ) : (
