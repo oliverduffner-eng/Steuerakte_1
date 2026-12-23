@@ -129,6 +129,19 @@ describe('Bürotage vereinfacht (Urlaub und Krankheit nur als Anzahl)', () => {
     expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2025-12-01', bis: '2026-12-31' })).toThrow(/im Jahr 2026/);
     expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2026-08-01', bis: '2026-07-31' })).toThrow(/vor seinem Beginn/);
   });
+  it('Zeitraum mit Teilzeit: 01.07.–31.12.2026 BY, 3 Tage je Woche: 131 × 3/5 = 78,6 → 79 − 9 − 2 = 68', () => {
+    const e = buerotageSchaetzen(2026, 'BY', { tageProWoche: 3, urlaub: 9, krankheit: 2, von: '2026-07-01', bis: '2026-12-31' });
+    expect(e.tage).toBe(68);
+    expect(e.rechenweg).toBe('131 Arbeitstage 01.07.–31.12.2026 × 3/5 = 79 Bürotage − 9 Urlaub − 2 Krankheit = 68 Tage');
+  });
+  it('ein Tag: Mittwoch 01.07.2026 = 1 Arbeitstag; Feiertag 25.12.2026 allein = 0', () => {
+    expect(buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2026-07-01', bis: '2026-07-01' }).rechenweg).toBe('1 Arbeitstag 01.07.–01.07.2026 − 0 Urlaub − 0 Krankheit = 1 Tag');
+    expect(buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2026-12-25', bis: '2026-12-25' }).tage).toBe(0);
+  });
+  it('ungültiges Datum 30.02. wird abgelehnt; Schaltjahr 2028 zählt den 29.02. (Dienstag)', () => {
+    expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2026-02-30', bis: '2026-03-01' })).toThrow(/gültige Daten/);
+    expect(buerotageSchaetzen(2028, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2028-02-29', bis: '2028-02-29' }).tage).toBe(1);
+  });
   it('ungültige Eingaben werden abgelehnt', () => {
     expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 6, urlaub: 0, krankheit: 0 })).toThrow();
     expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 300, krankheit: 0 })).toThrow();

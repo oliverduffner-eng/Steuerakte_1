@@ -40,7 +40,7 @@ Oli ist Steuerexperte (schriftliches Steuerberaterexamen bestanden), aber kein E
 - Alle Daten liegen in einer echten SQL-Datenbank (`expo-sqlite`) auf dem Gerät, nie in Notiz- oder „Second Brain“-Ablagen. Der Prüfer achtet auch darauf.
 
 ## Gestaltung
-Modern und ruhig (Olis Entscheidung 22.12.2026, E-75): dunkles Blau, Salbei, Petrol auf hellem Grau statt Papier/Braun; Reiter mit römischen Ziffern, Akzentfarbe je Einkunftsart, Stempel „erfasst“ bei Einträgen mit Beleg. Farben und Schriften stehen in `SPEC.md`, Abschnitt 12. Hell- und Dunkelmodus unterstützen, dynamische Schriftgröße und VoiceOver/TalkBack ebenfalls. Bedienbar mit einer Hand, große Tippflächen, Eingabe eines Belegs in unter 20 Sekunden.
+Modern und ruhig (Olis Entscheidung 22.12.2026, E-75): dunkles Blau, Salbei, Petrol auf hellem, frischem Blau (seit 23.12.2026, E-76) statt Papier/Braun/Grau; Reiter mit römischen Ziffern, Akzentfarbe je Einkunftsart, Stempel „erfasst“ bei Einträgen mit Beleg. Farben und Schriften stehen in `SPEC.md`, Abschnitt 12. Hell- und Dunkelmodus unterstützen, dynamische Schriftgröße und VoiceOver/TalkBack ebenfalls. Bedienbar mit einer Hand, große Tippflächen, Eingabe eines Belegs in unter 20 Sekunden.
 
 ## Grenzen
 - Die App ist eine Organisationshilfe, keine Steuerberatung und keine amtliche Berechnung. Dieser Hinweis steht in der Übersicht, bei der Steuerberechnung und im Leitfaden.

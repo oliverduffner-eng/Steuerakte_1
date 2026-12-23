@@ -3,6 +3,7 @@
  * Werte aus jahreswerte.ts. Die ausführliche Version mit Wochenmuster und
  * Kalender kommt in Phase 4 (SPEC 8.3); diese Hilfe rechnet mit Gesamtzahlen.
  */
+import { istGueltigesIsoDatum } from './datum';
 import { formatEuro } from './geld';
 import { feiertage, plusTage, wochentag } from './feiertage';
 import { jahreswerte } from './jahreswerte';
@@ -116,9 +117,10 @@ export function buerotageSchaetzen(
   if (!Number.isInteger(e.urlaub) || e.urlaub < 0 || !Number.isInteger(e.krankheit) || e.krankheit < 0) throw new Error('Urlaub und Krankheit: bitte ganze Tage.');
   const von = e.von ?? `${jahr}-01-01`;
   const bis = e.bis ?? `${jahr}-12-31`;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(von) || !/^\d{4}-\d{2}-\d{2}$/.test(bis)) throw new Error('Zeitraum: bitte gültige Daten eingeben.');
+  if (!istGueltigesIsoDatum(von) || !istGueltigesIsoDatum(bis)) throw new Error('Zeitraum: bitte gültige Daten eingeben.');
   if (!von.startsWith(String(jahr)) || !bis.startsWith(String(jahr))) throw new Error(`Der Zeitraum muss im Jahr ${jahr} liegen.`);
   if (von > bis) throw new Error('Der Zeitraum endet vor seinem Beginn.');
+  const n = (z: number, eins: string, mehr: string) => `${z} ${z === 1 ? eins : mehr}`;
   const feier = new Set(feiertage(jahr, land).map((f) => f.datum));
   let werktage = 0;
   for (let d = von; d <= bis; d = plusTage(d, 1)) {
@@ -136,6 +138,6 @@ export function buerotageSchaetzen(
   return {
     tage,
     werktage,
-    rechenweg: `${werktage} Arbeitstage ${zeitraum}${anteil} − ${e.urlaub} Urlaub − ${e.krankheit} Krankheit = ${tage} Tage`,
+    rechenweg: `${n(werktage, 'Arbeitstag', 'Arbeitstage')} ${zeitraum}${anteil} − ${e.urlaub} Urlaub − ${e.krankheit} Krankheit = ${n(tage, 'Tag', 'Tage')}`,
   };
 }

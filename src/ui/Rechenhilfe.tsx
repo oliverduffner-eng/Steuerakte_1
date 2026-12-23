@@ -4,7 +4,7 @@
  * Tage × km × Satz direkt beim Erfassen). Genauer tageweise rechnet das Wochenmuster.
  * TODO Oli prüfen: Hinweistexte (Faustregel Tage, Urlaub/Krankheit, Straßenverbindung, Kfz, Ticketkosten).
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { formatDeutschesDatum, parseDeutschesDatum } from '../domain/datum';
 import { formatEuro } from '../domain/geld';
@@ -71,6 +71,15 @@ export function Rechenhilfe({
   const [krank, setKrankRoh] = useState('0');
   const [von, setVonRoh] = useState(formatDeutschesDatum(`${jahr}-01-01`));
   const [bis, setBisRoh] = useState(formatDeutschesDatum(`${jahr}-12-31`));
+  // Wechselt das Steuerjahr (Datum der Buchung), den Zeitraum mitziehen, solange er der Vorbelegung entspricht
+  const vorigesJahr = useRef(jahr);
+  useEffect(() => {
+    const alt = vorigesJahr.current;
+    vorigesJahr.current = jahr;
+    if (alt === jahr) return;
+    setVonRoh((v) => (v === formatDeutschesDatum(`${alt}-01-01`) ? formatDeutschesDatum(`${jahr}-01-01`) : v));
+    setBisRoh((b) => (b === formatDeutschesDatum(`${alt}-12-31`) ? formatDeutschesDatum(`${jahr}-12-31`) : b));
+  }, [jahr]);
   const mitBeruehrt = (setter: (t: string) => void) => (t: string) => { setBeruehrt(true); setter(t); };
 
   let schaetzung: ReturnType<typeof buerotageSchaetzen> | null = null;
@@ -88,6 +97,7 @@ export function Rechenhilfe({
       }
     }
   }
+  const zeitraumFehler = schaetzFehler && /Zeitraum/.test(schaetzFehler) ? schaetzFehler : null;
   const tageEffektiv = art === 'fahrt' ? (modus === 'pauschal' ? (PAUSCHAL_TAGE === null ? '' : String(PAUSCHAL_TAGE)) : modus === 'schaetzen' ? (schaetzung ? String(schaetzung.tage) : '') : tage) : tage;
 
   const kmZahl = ganzeZahl(km);
@@ -157,11 +167,11 @@ export function Rechenhilfe({
               <Feld label="Bürotage je Woche" value={proWoche} onChangeText={mitBeruehrt(setProWoche)} keyboardType="number-pad" maxLength={1} hinweis="Tage, an denen du ins Büro fährst, z. B. 3 bei 2 Tagen Homeoffice." />
               <Feld label="Krankheitstage" value={krank} onChangeText={mitBeruehrt(setKrankRoh)} keyboardType="number-pad" maxLength={3} placeholder="z. B. 7" />
               <Feld label="Urlaubstage" value={urlaub} onChangeText={mitBeruehrt(setUrlaub)} keyboardType="number-pad" maxLength={3} placeholder="z. B. 30" hinweis="Nur Tage, an denen du sonst ins Büro gefahren wärst." />
-              <DatumFeld label="Gearbeitet von" value={von} onChange={mitBeruehrt(setVonRoh)} farbe={farbe} />
-              <DatumFeld label="bis" value={bis} onChange={mitBeruehrt(setBisRoh)} farbe={farbe} hinweis="Ganzes Jahr: 01.01. bis 31.12. Bei Jobwechsel oder Elternzeit den Zeitraum anpassen." />
+              <DatumFeld label="Gearbeitet von" value={von} onChange={mitBeruehrt(setVonRoh)} farbe={farbe} fehler={zeitraumFehler ? ' ' : undefined} />
+              <DatumFeld label="bis" value={bis} onChange={mitBeruehrt(setBisRoh)} farbe={farbe} fehler={zeitraumFehler ?? undefined} hinweis="Ganzes Jahr: 01.01. bis 31.12. Bei Jobwechsel oder Elternzeit den Zeitraum anpassen." />
               {schaetzung ? (
-                <View style={{ gap: 2 }}>
-                  <T art="textFett">= {schaetzung.tage} Arbeitstage im Büro</T>
+                <View style={{ gap: 2 }} accessibilityLiveRegion="polite">
+                  <T art="textFett">= {schaetzung.tage} {schaetzung.tage === 1 ? 'Arbeitstag' : 'Arbeitstage'} im Büro</T>
                   <T art="klein">{schaetzung.rechenweg} (Feiertage: {land})</T>
                 </View>
               ) : null}
@@ -187,7 +197,7 @@ export function Rechenhilfe({
           <Feld label="Homeoffice-Tage" value={tage} onChangeText={setTage} keyboardType="number-pad" maxLength={3} placeholder="z. B. 88" />
         </>
       )}
-      {fehler ? <T art="klein" farbe={f.seal}>{fehler}</T> : null}
+      {fehler && fehler !== zeitraumFehler ? <T art="klein" farbe={f.seal} accessibilityLiveRegion="polite">{fehler}</T> : null}
       {ergebnis ? (
         <View style={{ gap: 6 }} accessible accessibilityLabel={`Ergebnis ${formatEuro(ergebnis.betragCent)}. ${ergebnis.rechenweg}`}>
           <T art="klein">So wird gerechnet ({art === 'fahrt' ? '§ 9 Abs. 1 Satz 3 Nr. 4 EStG' : '§ 9 Abs. 5 i. V. m. § 4 Abs. 5 Satz 1 Nr. 6c EStG'}):</T>
