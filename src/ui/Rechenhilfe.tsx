@@ -6,10 +6,12 @@
  */
 import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
+import { formatDeutschesDatum, parseDeutschesDatum } from '../domain/datum';
 import { formatEuro } from '../domain/geld';
 import { berechnungswerte, istUnterstuetztesJahr, jahreswerte } from '../domain/jahreswerte';
 import { buerotageSchaetzen, entfernungspauschale, homeofficePauschale, rechenhilfeStart } from '../domain/pauschalen';
 import type { Bundesland } from '../domain/typen';
+import { DatumFeld } from './DatumFeld';
 import { Feld, Karte, Knopf, Schalter, Segment, T } from './komponenten';
 import { useFarben } from './theme';
 
@@ -50,7 +52,8 @@ export function Rechenhilfe({
   const setTage = (t: string) => { setBeruehrt(true); setTageRoh(t); };
   const setMitPkw = (w: boolean) => { setBeruehrt(true); setMitPkwRoh(w); };
   // Pendler: Tage pauschal (230), geschätzt aus Urlaub/Krankheit oder selbst eingegeben
-  const [modus, setModusRoh] = useState<'pauschal' | 'schaetzen' | 'eigene'>(start?.tage ? (start.tage === String(PAUSCHAL_TAGE) ? 'pauschal' : 'eigene') : 'pauschal');
+  // Olis Wunsch 23.12.2026: Standard ist „Ausrechnen“ aus Zeitraum, Bürotagen je Woche, Urlaub und Krankheit
+  const [modus, setModusRoh] = useState<'pauschal' | 'schaetzen' | 'eigene'>(start?.tage ? (start.tage === String(PAUSCHAL_TAGE) ? 'pauschal' : 'eigene') : 'schaetzen');
   const setModus = (m: typeof modus) => { setBeruehrt(true); setModusRoh(m); };
   const [proWoche, setProWocheRoh] = useState('5');
   // Vorbelegung 30 Urlaubstage bei 5 Bürotagen; bei weniger Bürotagen anteilig, solange nicht selbst geändert
@@ -66,16 +69,20 @@ export function Rechenhilfe({
     setUrlaubRoh(t);
   };
   const [krank, setKrankRoh] = useState('0');
+  const [von, setVonRoh] = useState(formatDeutschesDatum(`${jahr}-01-01`));
+  const [bis, setBisRoh] = useState(formatDeutschesDatum(`${jahr}-12-31`));
   const mitBeruehrt = (setter: (t: string) => void) => (t: string) => { setBeruehrt(true); setter(t); };
 
   let schaetzung: ReturnType<typeof buerotageSchaetzen> | null = null;
   let schaetzFehler: string | null = null;
   if (art === 'fahrt' && modus === 'schaetzen' && istUnterstuetztesJahr(jahr)) {
     const w = ganzeZahl(proWoche), u = ganzeZahl(urlaub), k = ganzeZahl(krank);
+    const vonIso = parseDeutschesDatum(von), bisIso = parseDeutschesDatum(bis);
     if (w === null || u === null || k === null) schaetzFehler = 'Bitte ganze Zahlen eingeben.';
+    else if (!vonIso || !bisIso) schaetzFehler = 'Zeitraum bitte als TT.MM.JJJJ eingeben.';
     else {
       try {
-        schaetzung = buerotageSchaetzen(jahr, land, { tageProWoche: w, urlaub: u, krankheit: k });
+        schaetzung = buerotageSchaetzen(jahr, land, { tageProWoche: w, urlaub: u, krankheit: k, von: vonIso, bis: bisIso });
       } catch (e) {
         schaetzFehler = e instanceof Error ? e.message : String(e);
       }
@@ -132,8 +139,8 @@ export function Rechenhilfe({
           <Segment
             label="Arbeitstage im Büro"
             optionen={[
+              { wert: 'schaetzen', titel: 'Ausrechnen' },
               { wert: 'pauschal', titel: `${PAUSCHAL_TAGE ?? '–'} Tage` },
-              { wert: 'schaetzen', titel: 'Urlaub/Krankheit angeben' },
               { wert: 'eigene', titel: 'Selbst eingeben' },
             ]}
             wert={modus}
@@ -147,13 +154,17 @@ export function Rechenhilfe({
           ) : null}
           {modus === 'schaetzen' ? (
             <View style={{ gap: 8 }}>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Feld style={{ flex: 1 }} label="Bürotage/Woche" value={proWoche} onChangeText={mitBeruehrt(setProWoche)} keyboardType="number-pad" maxLength={1} />
-                <Feld style={{ flex: 1 }} label="Urlaubstage" value={urlaub} onChangeText={mitBeruehrt(setUrlaub)} keyboardType="number-pad" maxLength={3} />
-                <Feld style={{ flex: 1 }} label="Krankheitstage" value={krank} onChangeText={mitBeruehrt(setKrankRoh)} keyboardType="number-pad" maxLength={3} />
-              </View>
-              <T art="klein">Urlaub und Krankheit: nur die Tage zählen, an denen du sonst ins Büro gefahren wärst.</T>
-              {schaetzung ? <T art="klein">{schaetzung.rechenweg} (Feiertage: {land})</T> : null}
+              <Feld label="Bürotage je Woche" value={proWoche} onChangeText={mitBeruehrt(setProWoche)} keyboardType="number-pad" maxLength={1} hinweis="Tage, an denen du ins Büro fährst, z. B. 3 bei 2 Tagen Homeoffice." />
+              <Feld label="Krankheitstage" value={krank} onChangeText={mitBeruehrt(setKrankRoh)} keyboardType="number-pad" maxLength={3} placeholder="z. B. 7" />
+              <Feld label="Urlaubstage" value={urlaub} onChangeText={mitBeruehrt(setUrlaub)} keyboardType="number-pad" maxLength={3} placeholder="z. B. 30" hinweis="Nur Tage, an denen du sonst ins Büro gefahren wärst." />
+              <DatumFeld label="Gearbeitet von" value={von} onChange={mitBeruehrt(setVonRoh)} farbe={farbe} />
+              <DatumFeld label="bis" value={bis} onChange={mitBeruehrt(setBisRoh)} farbe={farbe} hinweis="Ganzes Jahr: 01.01. bis 31.12. Bei Jobwechsel oder Elternzeit den Zeitraum anpassen." />
+              {schaetzung ? (
+                <View style={{ gap: 2 }}>
+                  <T art="textFett">= {schaetzung.tage} Arbeitstage im Büro</T>
+                  <T art="klein">{schaetzung.rechenweg} (Feiertage: {land})</T>
+                </View>
+              ) : null}
             </View>
           ) : null}
           {modus === 'eigene' ? (

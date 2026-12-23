@@ -118,6 +118,17 @@ describe('Bürotage vereinfacht (Urlaub und Krankheit nur als Anzahl)', () => {
     expect(buerotageSchaetzen(2026, 'NW', { tageProWoche: 5, urlaub: 0, krankheit: 0 }).werktage).toBe(253);
     expect(buerotageSchaetzen(2026, 'NW', { tageProWoche: 2, urlaub: 0, krankheit: 0 }).tage).toBe(101);
   });
+  it('Zeitraum: nur 01.07.–31.12.2026 in BY (Olis Beispiel: Krankheit 7, Urlaub 15)', () => {
+    // 2. Halbjahr 2026 BY: 132 Mo–Fr minus Feiertage 03.10. (Sa, zählt nicht), 15.08. (Sa), 01.11. (So), 25./26.12. (Fr/Sa) → 131
+    const e = buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 15, krankheit: 7, von: '2026-07-01', bis: '2026-12-31' });
+    expect(e.werktage).toBe(131);
+    expect(e.tage).toBe(109);
+    expect(e.rechenweg).toBe('131 Arbeitstage 01.07.–31.12.2026 − 15 Urlaub − 7 Krankheit = 109 Tage');
+  });
+  it('Zeitraum ungültig: anderes Jahr oder Ende vor Beginn', () => {
+    expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2025-12-01', bis: '2026-12-31' })).toThrow(/im Jahr 2026/);
+    expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 0, krankheit: 0, von: '2026-08-01', bis: '2026-07-31' })).toThrow(/vor seinem Beginn/);
+  });
   it('ungültige Eingaben werden abgelehnt', () => {
     expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 6, urlaub: 0, krankheit: 0 })).toThrow();
     expect(() => buerotageSchaetzen(2026, 'BY', { tageProWoche: 5, urlaub: 300, krankheit: 0 })).toThrow();

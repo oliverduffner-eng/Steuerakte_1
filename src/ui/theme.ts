@@ -26,11 +26,11 @@ export interface Farben {
 // Die Namen der Schlüssel (gold, forest …) bleiben aus technischen Gründen, die Werte sind neu.
 // Alle Textfarben ≥ 4,5:1 auf Hintergrund und Karte, weiße Schrift auf jeder Akzentfläche ≥ 4,5:1.
 const HELL: Farben = {
-  paper: '#f4f5f2', // Hintergrund, leicht salbeigrau
+  paper: '#eaf1f8', // Hintergrund: helles, frisches Blau statt Grau (Olis Wunsch 23.12.2026)
   paperRaised: '#ffffff', // Karten
   ink: '#1f2428', // Anthrazit
   inkSoft: '#59626a',
-  hairline: '#dde2df',
+  hairline: '#d6e0ea',
   gold: '#23507a', // Arbeitnehmer: dunkles Blau
   goldText: '#23507a',
   forest: '#4a7260', // Vermietung: Salbei
@@ -42,18 +42,18 @@ const HELL: Farben = {
 };
 
 const DUNKEL: Farben = {
-  paper: '#121517',
-  paperRaised: '#1c2124',
+  paper: '#0f1722', // tiefes Nachtblau statt Grau
+  paperRaised: '#182330',
   ink: '#e9ecea',
   inkSoft: '#a9b2b0',
-  hairline: '#33393c',
+  hairline: '#2b3848',
   gold: '#8fb6e0',
   goldText: '#8fb6e0',
   forest: '#9cc4ad',
   slate: '#86c2c9',
   plum: '#b8aedb',
   seal: '#f08b74',
-  aufAkzent: '#121517',
+  aufAkzent: '#0f1722',
   dunkel: true,
 };
 

@@ -102,31 +102,40 @@ export interface BuerotageErgebnis {
 }
 
 /**
- * Bürotage vereinfacht schätzen (Olis Wunsch 22.12.2026: nur Anzahl Urlaubs- und Krankheitstage, kein Datum).
- * Werktage Mo–Fr des Jahres ohne gesetzliche Feiertage des Landes × Bürotage je Woche ÷ 5 (kaufmännisch
- * gerundet), danach abzüglich Urlaub und Krankheit in eigenen Bürotagen (E-70). TODO Oli prüfen.
+ * Bürotage vereinfacht schätzen (Olis Wunsch 22./23.12.2026: nur Anzahl Urlaubs- und Krankheitstage, kein Datum;
+ * Zeitraum von–bis, z. B. bei Jobwechsel). Arbeitstage Mo–Fr im Zeitraum ohne gesetzliche Feiertage des Landes
+ * × Bürotage je Woche ÷ 5 (kaufmännisch gerundet), danach abzüglich Urlaub und Krankheit in eigenen
+ * Bürotagen (E-70). TODO Oli prüfen.
  */
 export function buerotageSchaetzen(
   jahr: number,
   land: Bundesland,
-  e: { tageProWoche: number; urlaub: number; krankheit: number },
+  e: { tageProWoche: number; urlaub: number; krankheit: number; von?: string; bis?: string },
 ): BuerotageErgebnis {
   if (!Number.isInteger(e.tageProWoche) || e.tageProWoche < 1 || e.tageProWoche > 5) throw new Error('Bürotage je Woche: bitte 1 bis 5.');
   if (!Number.isInteger(e.urlaub) || e.urlaub < 0 || !Number.isInteger(e.krankheit) || e.krankheit < 0) throw new Error('Urlaub und Krankheit: bitte ganze Tage.');
+  const von = e.von ?? `${jahr}-01-01`;
+  const bis = e.bis ?? `${jahr}-12-31`;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(von) || !/^\d{4}-\d{2}-\d{2}$/.test(bis)) throw new Error('Zeitraum: bitte gültige Daten eingeben.');
+  if (!von.startsWith(String(jahr)) || !bis.startsWith(String(jahr))) throw new Error(`Der Zeitraum muss im Jahr ${jahr} liegen.`);
+  if (von > bis) throw new Error('Der Zeitraum endet vor seinem Beginn.');
   const feier = new Set(feiertage(jahr, land).map((f) => f.datum));
   let werktage = 0;
-  for (let d = `${jahr}-01-01`; d.startsWith(String(jahr)); d = plusTage(d, 1)) {
+  for (let d = von; d <= bis; d = plusTage(d, 1)) {
     const w = wochentag(d);
     if (w >= 1 && w <= 5 && !feier.has(d)) werktage++;
   }
   // Urlaub und Krankheit in eigenen Bürotagen (bei Teilzeit nicht hochgerechnet), daher erst nach der Wochen-Quote abziehen
   const buero = Math.round((werktage * e.tageProWoche) / 5);
   const tage = buero - e.urlaub - e.krankheit;
-  if (tage < 0) throw new Error('Urlaub und Krankheit sind zusammen mehr als die Bürotage des Jahres.');
+  if (tage < 0) throw new Error('Urlaub und Krankheit sind zusammen mehr als die Bürotage im Zeitraum.');
+  const ganzesJahr = von === `${jahr}-01-01` && bis === `${jahr}-12-31`;
+  const dt = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+  const zeitraum = ganzesJahr ? `${jahr}` : `${dt(von)}–${dt(bis)}${jahr}`;
   const anteil = e.tageProWoche === 5 ? '' : ` × ${e.tageProWoche}/5 = ${buero} Bürotage`;
   return {
     tage,
     werktage,
-    rechenweg: `${werktage} Arbeitstage ${jahr}${anteil} − ${e.urlaub} Urlaub − ${e.krankheit} Krankheit = ${tage} Tage`,
+    rechenweg: `${werktage} Arbeitstage ${zeitraum}${anteil} − ${e.urlaub} Urlaub − ${e.krankheit} Krankheit = ${tage} Tage`,
   };
 }

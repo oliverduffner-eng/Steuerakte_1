@@ -562,17 +562,17 @@ Die Übersicht zeigt die nächste Frist auch ohne Benachrichtigung.
 
 ## 12. Gestaltung und Barrierefreiheit
 
-Modernes, ruhiges Design (Olis Entscheidung 22.12.2026, ersetzt den Papier-/Braun-Look des Prototyps): heller, leicht salbeigrauer Hintergrund, weiße Karten mit runden Ecken, Anthrazit für Text, je Modul eine Akzentfarbe, Reiter mit römischen Ziffern, Stempel „erfasst“ bei Einträgen mit Beleg.
+Modernes, ruhiges Design (Olis Entscheidung 22.12.2026, ersetzt den Papier-/Braun-Look des Prototyps): heller, frischer blauer Hintergrund (seit 23.12.2026 statt Grau, Olis Wunsch), weiße Karten mit runden Ecken, Anthrazit für Text, je Modul eine Akzentfarbe, Reiter mit römischen Ziffern, Stempel „erfasst“ bei Einträgen mit Beleg.
 
 Farben hell (Dunkelmodus in `src/ui/theme.ts`):
 
 | Token | Wert | Verwendung |
 |---|---|---|
-| `paper` | `#f4f5f2` | Hintergrund |
+| `paper` | `#eaf1f8` | Hintergrund (helles Blau; dunkel `#0f1722` Nachtblau) |
 | `paperRaised` | `#ffffff` | Karten |
 | `ink` | `#1f2428` | Text (Anthrazit) |
 | `inkSoft` | `#59626a` | Nebentext |
-| `hairline` | `#dde2df` | Linien |
+| `hairline` | `#d6e0ea` | Linien |
 | `gold` | `#23507a` | Arbeitnehmer (dunkles Blau; Name historisch) |
 | `forest` | `#4a7260` | Vermietung (Salbei) |
 | `slate` | `#2d6870` | §18 EStG (Petrol) |
