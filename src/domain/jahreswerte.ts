@@ -132,7 +132,7 @@ function weitere(jahr: Steuerjahr): Omit<WerteJeJahr, 'arbeitnehmerPauschbetragC
   const sp = '§ 10c EStG';
   return {
     // TODO Oli prüfen: steht in SPEC nur als Kategorie („[Oli prüfen]“); Wert aus dem Gesetz (JStG 2022, ab 2023)
-    arbeitszimmerJahrespauschaleCent: { wert: 126000, status: 'ungeprueft', quelle: '§ 4 Abs. 5 Satz 1 Nr. 6b Satz 4 EStG i. d. F. JStG 2022; § 9 Abs. 5 Satz 1 EStG' },
+    arbeitszimmerJahrespauschaleCent: { wert: 126000, status: 'ungeprueft', quelle: '§ 4 Abs. 5 Satz 1 Nr. 6b Satz 3 und 4 EStG i. d. F. JStG 2022; § 9 Abs. 5 Satz 1 EStG' },
     kontofuehrungCent: g(1600, 'Verwaltungspraxis (pauschal ohne Nachweis); SPEC 8.1'),
     gwgGrenzeNettoCent: g(80000, '§ 6 Abs. 2 Satz 1 EStG; SPEC 8.1'),
     verpflegung: g({ ueber8hCent: 1400, tag24hCent: 2800 }, '§ 9 Abs. 4a Satz 3 EStG; SPEC 8.1'),

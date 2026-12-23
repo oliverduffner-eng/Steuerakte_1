@@ -76,7 +76,7 @@ export default function Uebersicht() {
         {voll ? <WasFehltKnopf daten={steuer.daten} haushalt={haushalt} jahr={jahr} aktiveModule={einstellungen.aktiveModule} /> : null}
 
         <Karte>
-          <InfoZeile info="Farbe, Werkzeug oder Material für die Mietwohnung, Fachbuch, Arbeitsschuhe, Handwerkerrechnung: gleich fotografieren, auch kleine Beträge. Bei gemischter Nutzung zählt nur der berufliche bzw. vermietete Anteil.">
+          <InfoZeile zu="Tipp" info="Farbe, Werkzeug oder Material für die Mietwohnung, Fachbuch, Arbeitsschuhe, Handwerkerrechnung: gleich fotografieren, auch kleine Beträge. Bei gemischter Nutzung zählt nur der berufliche bzw. vermietete Anteil.">
             <T art="textFett">Tipp: Jeder Bon zählt. Gleich fotografieren.</T>
           </InfoZeile>
         </Karte>

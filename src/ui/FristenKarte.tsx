@@ -48,13 +48,13 @@ export function FristenKarte() {
       </T>
       {fehler ? <Meldung text={fehler} /> : null}
       {u.freiwillig ? (
-        <InfoZeile info="Wer nicht zur Abgabe verpflichtet ist (z. B. nur Arbeitslohn, Steuerklasse I oder IV), kann vier Jahre lang freiwillig abgeben. Die Frist endet am 31.12. des vierten Folgejahres (§ 169 Abs. 2 Nr. 2, § 170 Abs. 1 AO).">
+        <InfoZeile zu="freiwilliger Erklärung" info="Wer nicht zur Abgabe verpflichtet ist (z. B. nur Arbeitslohn ohne weitere Pflichtgründe), kann vier Jahre lang freiwillig abgeben. Die Frist endet am 31.12. des vierten Folgejahres (§ 169 Abs. 2 Nr. 2, § 170 Abs. 1 AO).">
           <FristZeile symbol="clock" titel={`Freiwillig: Erklärung ${u.freiwillig.jahr} letztmals`} frist={u.freiwillig} heute={heute} />
         </InfoZeile>
       ) : null}
       {u.pflicht ? (
-        <InfoZeile
-          info={`Wer abgeben muss (z. B. Steuerklasse III/V, Nebeneinkünfte über 410 €, Lohnersatzleistungen über 410 €), hat bis zu diesem Tag Zeit${einstellungen.mitSteuerberater ? ' (mit Steuerberater)' : ''}. ${u.pflicht.grundlage}.`}
+        <InfoZeile zu="Pflichtabgabe"
+          info={`Wer abgeben muss (z. B. Steuerklassen III/V, IV mit Faktor, Nebeneinkünfte oder Lohnersatzleistungen über der Grenze des § 46 EStG), hat bis zu diesem Tag Zeit${einstellungen.mitSteuerberater ? ' (mit Steuerberater)' : ''}. ${u.pflicht.grundlage}.`}
         >
           <FristZeile symbol="alert-circle" titel={`Pflicht: Erklärung ${u.pflicht.jahr} spätestens`} frist={u.pflicht} heute={heute} />
         </InfoZeile>

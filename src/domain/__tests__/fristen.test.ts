@@ -102,4 +102,8 @@ describe('Fristen-Überblick für die Übersicht (Oli 23.12.2026)', () => {
     expect(u.vorauszahlung).toBeNull();
     expect([u.pflicht?.art, u.pflicht?.jahr, u.pflicht?.datum]).toEqual(['abgabeBerater', 2025, '2027-03-01']);
   });
+  it('mit Berater am 23.12.2026: nächste Pflichtabgabe ist 2025 am 01.03.2027', () => {
+    const u = fristenUeberblick('2026-12-23', 'BY', { mitBerater: true });
+    expect([u.pflicht?.art, u.pflicht?.jahr, u.pflicht?.datum]).toEqual(['abgabeBerater', 2025, '2027-03-01']);
+  });
 });

@@ -45,6 +45,7 @@ export default function FristenSeite() {
     try {
       const r = await inKalenderEintragen(x.titel, x.datum, `${x.grundlage}\nErinnerung aus der Steuerakte.`);
       if (r === 'gespeichert') setMeldung({ text: `„${x.titel}“ steht jetzt in deinem Kalender.`, art: 'info' });
+      else if (r === 'geoeffnet') setMeldung({ text: `Kalender geöffnet. Bitte dort prüfen, ob „${x.titel}“ gespeichert ist.`, art: 'info' });
     } catch (e) {
       setMeldung({ text: `Kalender: ${fehlerText(e)}`, art: 'fehler' });
     } finally {
@@ -59,7 +60,7 @@ export default function FristenSeite() {
         <T art="ueberschrift" accessibilityRole="header">
           Erinnern lassen
         </T>
-        <InfoZeile info="Als Mitteilung auf diesem Gerät, ohne Server. Abgabefrist 4 Wochen und 1 Woche vorher, Vorauszahlungen 1 Woche vorher, dazu Jahresende (01.12.) und Ablauf der freiwilligen Erklärung.">
+        <InfoZeile zu="Erinnerungen" info="Als Mitteilung auf diesem Gerät, ohne Server. Abgabefrist 4 Wochen und 1 Woche vorher, Vorauszahlungen 1 Woche vorher, dazu Jahresende (01.12.) und Ablauf der freiwilligen Erklärung.">
           <T art="klein">Mitteilungen auf diesem Gerät</T>
         </InfoZeile>
         <Schalter titel="Abgabefristen und freiwillige Erklärung" wert={einstellungen.erinnerungFristen} onChange={(w) => void speichern('erinnerungFristen', w)} />
@@ -71,7 +72,7 @@ export default function FristenSeite() {
           hinweis="Dann gilt die längere Abgabefrist."
         />
       </Karte>
-      <InfoZeile info="Fällt eine Frist auf ein Wochenende oder einen Feiertag in deinem Bundesland, endet sie am nächsten Werktag (§ 108 Abs. 3 AO). Wer nicht abgeben muss, hat für die freiwillige Erklärung vier Jahre Zeit. Vorauszahlungen nur, wenn das Finanzamt sie festgesetzt hat.">
+      <InfoZeile zu="Fristen" info="Fällt eine Frist auf ein Wochenende oder einen Feiertag in deinem Bundesland, endet sie am nächsten Werktag (§ 108 Abs. 3 AO). Wer nicht abgeben muss, hat für die freiwillige Erklärung vier Jahre Zeit. Vorauszahlungen nur, wenn das Finanzamt sie festgesetzt hat.">
         <T art="textFett">Alle kommenden Fristen</T>
       </InfoZeile>
       {liste.map((x) => {

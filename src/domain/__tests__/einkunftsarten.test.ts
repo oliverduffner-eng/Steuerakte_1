@@ -1,3 +1,4 @@
+import { einkuenftePerson } from '../berechnung/einkuenfte';
 import { einkunftsartenUebersicht } from '../berechnung/einkunftsarten';
 import type { Lohnsteuerbescheinigung } from '../typen';
 import { buchung, objekt, paar } from './hilfen';
@@ -35,5 +36,23 @@ describe('Einkünfte je Einkunftsart (E-79)', () => {
     const [an, vuv] = einkunftsartenUebersicht(d, paar, 2026, 'A', ['arbeitnehmer', 'vuv']);
     expect([an.einnahmenCent, an.abzugCent, an.einkuenfteCent, an.hinweis]).toEqual([4000000, 300000, 3700000, undefined]);
     expect([vuv.einnahmenCent, vuv.einkuenfteCent]).toEqual([600000, 500000]);
+  });
+  it('Miteigentümer außerhalb der Akte (A 60 %), früherer Eigentumsanteil, gelöschte Buchung, Übungsleiter: Einnahmen − Abzug = Einkünfte wie einkuenftePerson', () => {
+    const o2 = objekt({ id: 'o2', eigentum: [{ person: 'A', anteilProzent: 6000 }], eigentumFrueher: [{ bisJahr: 2025, eigentum: [{ person: 'A', anteilProzent: 10000 }] }] });
+    const b2 = [
+      buchung({ einkunftsart: 'vuv', person: 'A', objektId: 'o2', typ: 'einnahme', kategorie: 'miete', betragCent: 1000000 }),
+      buchung({ einkunftsart: 'vuv', person: 'A', objektId: 'o2', kategorie: 'erhaltung', betragCent: 300000 }),
+      buchung({ einkunftsart: 'vuv', person: 'A', objektId: 'o2', typ: 'einnahme', kategorie: 'miete', betragCent: 999900, geloeschtAm: '2026-05-01T00:00:00.000Z' }),
+      buchung({ einkunftsart: 'par18', typ: 'einnahme', kategorie: 'uebungsleiter', betragCent: 400000 }),
+    ];
+    const d2 = { buchungen: b2, lstb: [], objekte: [o2] };
+    const [vuv, p18] = einkunftsartenUebersicht(d2, paar, 2026, 'A', ['vuv', 'par18']);
+    expect([vuv.einnahmenCent, vuv.einkuenfteCent]).toEqual([600000, 420000]); // 60 % von 10.000 und 7.000
+    expect(vuv.einnahmenCent - vuv.abzugCent).toBe(einkuenftePerson(d2, 2026, 'A').vuvCent);
+    // Übungsleiter 4.000 € > Freibetrag 3.300 € (2026): 700 € steuerpflichtig
+    expect([p18.einnahmenCent, p18.einkuenfteCent]).toEqual([400000, 70000]);
+    // 2025 gehörte das Objekt A ganz
+    const [vuv25] = einkunftsartenUebersicht({ ...d2, buchungen: b2.map((b) => ({ ...b, steuerjahr: 2025, datum: '2025-03-01' })) }, paar, 2025, 'A', ['vuv']);
+    expect(vuv25.einnahmenCent).toBe(1000000);
   });
 });

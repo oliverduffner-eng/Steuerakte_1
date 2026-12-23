@@ -5,7 +5,8 @@
  * - Arbeitszimmer nur, wenn es den Mittelpunkt der gesamten betrieblichen und beruflichen Betätigung bildet
  *   (§ 4 Abs. 5 Satz 1 Nr. 6b Satz 2, § 9 Abs. 5 Satz 1 EStG). Dann wahlweise tatsächliche Raumkosten
  *   oder Jahrespauschale 1.260 €; diese mindert sich für jeden vollen Monat ohne Voraussetzungen um ein
- *   Zwölftel (Nr. 6b Satz 3 und 4).
+ *   Zwölftel (Nr. 6b Satz 3 und 4). Deshalb wird nach den vollen Monaten OHNE Voraussetzungen gefragt;
+ *   angebrochene Monate zählen voll mit.
  * - Arbeitszimmer im Sinne des Gesetzes: abgeschlossener Raum, (nahezu) ausschließlich beruflich genutzt;
  *   keine Arbeitsecke, kein Durchgangszimmer (BFH GrS 1/14 vom 27.07.2015, BStBl II 2016 S. 265).
  * - Mittelpunkt: qualitativer Schwerpunkt der Tätigkeit (BFH VI R 21/03 vom 23.05.2006); bei gleichwertigen
@@ -31,8 +32,8 @@ export interface ArbeitszimmerAngaben {
   schwerpunkt: Schwerpunkt;
   /** mehr als die Hälfte der Arbeitszeit im Arbeitszimmer */
   mehrAlsHaelfteZuhause: boolean;
-  /** volle Monate, in denen die Voraussetzungen vorlagen (0–12) */
-  monate: number;
+  /** volle Kalendermonate, in denen die Voraussetzungen NICHT vorlagen (0–12); angebrochene Monate zählen mit */
+  monateOhne: number;
   /** Fläche des Arbeitszimmers und der ganzen Wohnung einschließlich Arbeitszimmer, in m² (ganze Zahlen) */
   zimmerQm: number;
   wohnungQm: number;
@@ -69,7 +70,7 @@ export function istMittelpunkt(schwerpunkt: Schwerpunkt, mehrAlsHaelfte: boolean
 export function pruefeArbeitszimmerAngaben(a: ArbeitszimmerAngaben): string[] {
   const f: string[] = [];
   const ganz = (x: number) => Number.isInteger(x) && x >= 0;
-  if (!ganz(a.monate) || a.monate > 12) f.push('Monate: bitte 0 bis 12.');
+  if (!ganz(a.monateOhne) || a.monateOhne > 12) f.push('Monate: bitte 0 bis 12.');
   if (!ganz(a.homeofficeTage) || a.homeofficeTage > 366) f.push('Homeoffice-Tage: bitte 0 bis 366.');
   if (!ganz(a.homeofficeTageUebrigeMonate) || a.homeofficeTageUebrigeMonate > a.homeofficeTage)
     f.push('Homeoffice-Tage in den übrigen Monaten: höchstens so viele wie Homeoffice-Tage insgesamt.');
@@ -88,20 +89,21 @@ export function vergleicheArbeitszimmer(a: ArbeitszimmerAngaben): ArbeitszimmerV
   const fehler = pruefeArbeitszimmerAngaben(a);
   if (fehler.length) throw new Error(fehler.join(' '));
   const mittelpunkt = istMittelpunkt(a.schwerpunkt, a.mehrAlsHaelfteZuhause);
+  const monate = 12 - a.monateOhne;
   const gruende: string[] = [];
   if (!a.eigenerRaum) gruende.push('Kein abgeschlossener, fast nur beruflich genutzter Raum: Arbeitsecke oder gemischt genutztes Zimmer zählt nicht (BFH GrS 1/14).');
   if (!mittelpunkt) gruende.push('Das Arbeitszimmer ist nicht der Mittelpunkt deiner gesamten beruflichen Tätigkeit (§ 4 Abs. 5 Satz 1 Nr. 6b EStG).');
-  if (a.monate === 0) gruende.push('Keine vollen Monate mit Mittelpunkt im Arbeitszimmer.');
+  if (monate === 0) gruende.push('In keinem Monat war das Arbeitszimmer der Mittelpunkt.');
   const zulaessig = gruende.length === 0;
 
   const homeofficeCent = tagespauschale(a.jahr, a.homeofficeTage);
   const jp = jahreswerte(a.jahr).arbeitszimmerJahrespauschaleCent.wert;
-  const pauschaleCent = zulaessig ? Math.round((jp * a.monate) / 12) : 0;
+  const pauschaleCent = zulaessig ? Math.round((jp * monate) / 12) : 0;
   const anteil = a.wohnungQm > 0 ? a.zimmerQm / a.wohnungQm : 0;
-  const tatsaechlichCent = zulaessig ? Math.round((a.wohnkostenJahrCent * anteil * a.monate) / 12) + a.zimmerkostenCent : 0;
+  const tatsaechlichCent = zulaessig ? Math.round((a.wohnkostenJahrCent * anteil * monate) / 12) + a.zimmerkostenCent : 0;
   const arbeitszimmerArt = tatsaechlichCent > pauschaleCent ? 'tatsaechlich' : 'pauschale';
   const azCent = Math.max(pauschaleCent, tatsaechlichCent);
-  const restHo = zulaessig && a.monate < 12 ? tagespauschale(a.jahr, a.homeofficeTageUebrigeMonate) : 0;
+  const restHo = zulaessig && monate < 12 ? tagespauschale(a.jahr, a.homeofficeTageUebrigeMonate) : 0;
   const arbeitszimmerGesamtCent = zulaessig ? azCent + restHo : 0;
   const empfehlung = zulaessig && arbeitszimmerGesamtCent > homeofficeCent ? 'arbeitszimmer' : 'homeoffice';
   const mehrCent = Math.abs(arbeitszimmerGesamtCent - homeofficeCent);
@@ -113,9 +115,9 @@ export function vergleicheArbeitszimmer(a: ArbeitszimmerAngaben): ArbeitszimmerV
     }`,
   ];
   if (zulaessig) {
-    rechenweg.push(`Jahrespauschale: ${formatEuro(jp)} × ${a.monate}/12 = ${formatEuro(pauschaleCent)}`);
+    rechenweg.push(`Jahrespauschale: ${formatEuro(jp)} × ${monate}/12 = ${formatEuro(pauschaleCent)}`);
     rechenweg.push(
-      `Tatsächliche Kosten: ${formatEuro(a.wohnkostenJahrCent)} × ${a.zimmerQm}/${a.wohnungQm} m² × ${a.monate}/12${a.zimmerkostenCent ? ` + ${formatEuro(a.zimmerkostenCent)} Zimmer` : ''} = ${formatEuro(tatsaechlichCent)}`,
+      `Tatsächliche Kosten: ${formatEuro(a.wohnkostenJahrCent)} × ${a.zimmerQm}/${a.wohnungQm} m² × ${monate}/12${a.zimmerkostenCent ? ` + ${formatEuro(a.zimmerkostenCent)} Zimmer` : ''} = ${formatEuro(tatsaechlichCent)}`,
     );
     if (restHo) rechenweg.push(`Dazu Homeoffice-Pauschale für die übrigen Monate: ${a.homeofficeTageUebrigeMonate} Tage = ${formatEuro(restHo)}`);
     rechenweg.push(`Arbeitszimmer insgesamt: ${formatEuro(arbeitszimmerGesamtCent)}`);

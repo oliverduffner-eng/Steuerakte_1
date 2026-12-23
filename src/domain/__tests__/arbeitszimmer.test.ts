@@ -6,7 +6,7 @@ const basis: ArbeitszimmerAngaben = {
   eigenerRaum: true,
   schwerpunkt: 'zuhause',
   mehrAlsHaelfteZuhause: true,
-  monate: 12,
+  monateOhne: 0,
   zimmerQm: 12,
   wohnungQm: 100,
   wohnkostenJahrCent: 1800000, // 18.000 € Miete, Nebenkosten, Energie
@@ -45,8 +45,8 @@ describe('Arbeitszimmer oder Homeoffice-Pauschale (E-79)', () => {
     expect(r.empfehlung).toBe('arbeitszimmer');
     expect(r.mehrCent).toBe(78000);
   });
-  it('nur 8 Monate Mittelpunkt: Pauschale 840 €, Kosten 8/12, dazu 40 Homeoffice-Tage der übrigen Monate (240 €)', () => {
-    const r = vergleicheArbeitszimmer({ ...basis, monate: 8, homeofficeTageUebrigeMonate: 40 });
+  it('4 volle Monate ohne Mittelpunkt: Pauschale 840 €, Kosten 8/12, dazu 40 Homeoffice-Tage der übrigen Monate (240 €)', () => {
+    const r = vergleicheArbeitszimmer({ ...basis, monateOhne: 4, homeofficeTageUebrigeMonate: 40 });
     expect(r.pauschaleCent).toBe(84000);
     expect(r.tatsaechlichCent).toBe(144000); // 2.160 × 8/12
     expect(r.arbeitszimmerGesamtCent).toBe(168000);
@@ -58,9 +58,26 @@ describe('Arbeitszimmer oder Homeoffice-Pauschale (E-79)', () => {
     expect(r.arbeitszimmerGesamtCent).toBe(0);
     expect(r.empfehlung).toBe('homeoffice');
   });
+  it('Mittelpunkt ab 15.03.: 2 volle Monate ohne → Pauschale 10/12 = 1.050 €', () => {
+    const r = vergleicheArbeitszimmer({ ...basis, wohnkostenJahrCent: 0, monateOhne: 2, homeofficeTage: 0 });
+    expect(r.pauschaleCent).toBe(105000);
+  });
+  it('12 Monate ohne Mittelpunkt: unzulässig mit Grund', () => {
+    const r = vergleicheArbeitszimmer({ ...basis, monateOhne: 12 });
+    expect(r.zulaessig).toBe(false);
+    expect(r.gruende.join()).toMatch(/keinem Monat/);
+  });
+  it('gleichwertig und mehr als die Hälfte zu Hause: zulässig; Zimmerkosten 500 € kommen dazu; Rundung auf Cent', () => {
+    const r = vergleicheArbeitszimmer({ ...basis, schwerpunkt: 'gleichwertig', mehrAlsHaelfteZuhause: true, zimmerQm: 11, wohnungQm: 97, wohnkostenJahrCent: 1500000, zimmerkostenCent: 50000 });
+    expect(r.zulaessig).toBe(true);
+    // 15.000 € × 11/97 = 1.701,03 € (gerundet) + 500 €
+    expect(r.tatsaechlichCent).toBe(170103 + 50000);
+    const nein = vergleicheArbeitszimmer({ ...basis, schwerpunkt: 'gleichwertig', mehrAlsHaelfteZuhause: false });
+    expect(nein.zulaessig).toBe(false);
+  });
   it('Eingabefehler werden gemeldet', () => {
-    expect(pruefeArbeitszimmerAngaben({ ...basis, monate: 13, zimmerQm: 120 })).toHaveLength(2);
+    expect(pruefeArbeitszimmerAngaben({ ...basis, monateOhne: 13, zimmerQm: 120 })).toHaveLength(2);
     expect(pruefeArbeitszimmerAngaben({ ...basis, homeofficeTageUebrigeMonate: 300 })).toHaveLength(1);
-    expect(() => vergleicheArbeitszimmer({ ...basis, monate: -1 })).toThrow(/Monate/);
+    expect(() => vergleicheArbeitszimmer({ ...basis, monateOhne: -1 })).toThrow(/Monate/);
   });
 });

@@ -208,10 +208,13 @@ export function InfoZeile({
   children,
   info,
   aufDunkel,
+  zu,
 }: {
   children: React.ReactNode;
   info: string;
   aufDunkel?: boolean;
+  /** Wofür die Erklärung ist, für VoiceOver/TalkBack („Erklärung zu …“) */
+  zu?: string;
 }) {
   const f = useFarben();
   const [offen, setOffen] = React.useState(false);
@@ -226,7 +229,7 @@ export function InfoZeile({
           onHoverIn={() => setSchweben(true)}
           onHoverOut={() => setSchweben(false)}
           accessibilityRole="button"
-          accessibilityLabel="Erklärung"
+          accessibilityLabel={zu ? `Erklärung zu ${zu}` : 'Erklärung'}
           accessibilityState={{ expanded: sichtbar }}
           hitSlop={4}
           style={{ width: TIPPFLAECHE, height: TIPPFLAECHE, alignItems: 'center', justifyContent: 'center' }}

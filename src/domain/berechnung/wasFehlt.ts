@@ -75,8 +75,8 @@ export function wasFehltNoch(d: Steuerdaten, h: Haushalt, jahr: number, aktiveMo
     if (anBuchungen.some((b) => b.kategorie === 'arbeitszimmer') && anBuchungen.some((b) => b.kategorie === 'homeoffice')) {
       l.push({
         id: `az-ho-${p}`,
-        art: 'wichtig',
-        text: `Arbeitszimmer und Homeoffice-Pauschale${fuer(p)} sind beide erfasst. Für dieselben Monate geht nur eins von beiden.`,
+        art: 'tipp',
+        text: `Arbeitszimmer und Homeoffice-Pauschale${fuer(p)} sind beide erfasst. Das geht nur für verschiedene Monate; für dieselben Monate nur eins von beiden.`,
         fundstelle: '§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG',
         ziel: '/arbeitszimmer',
       });

@@ -59,7 +59,7 @@ export default function EinkuenfteSeite() {
         <ModulKarte modul={eine} titel="Nach Kategorie" buchungen={jahrBuchungen} personFilter={personFilter} pfad={PFAD[eine]} />
       ) : voll ? (
         <Karte>
-          <InfoZeile info="Verluste einer Einkunftsart werden mit positiven Einkünften verrechnet (§ 2 Abs. 3 EStG). Bei Einzelveranlagung ist die Summe beider Personen nur zur Information.">
+          <InfoZeile zu="Summe der Einkünfte" info="Verluste einer Einkunftsart werden mit positiven Einkünften verrechnet (§ 2 Abs. 3 EStG). Bei Einzelveranlagung ist die Summe beider Personen nur zur Information.">
             <T art="ueberschrift" accessibilityRole="header">
               Summe der Einkünfte
             </T>

@@ -59,13 +59,13 @@ export function SteuerKarte({ daten, haushalt, jahr, personFilter }: { daten: St
                 {formatEuro(Math.abs(g))}
               </T>
             </View>
-            <InfoZeile info={`Jeder weitere Euro, den du absetzt, spart dir etwa ${Math.round(r.grenzsteuersatz / 100)} Cent (Einkommensteuer, Soli und Kirchensteuer).`}>
+            <InfoZeile zu="Grenzsteuersatz" info={`Jeder weitere Euro, den du absetzt, spart dir etwa ${Math.round(r.grenzsteuersatz / 100)} Cent (Einkommensteuer, Soli und Kirchensteuer).`}>
               <SatzZeile titel="Grenzsteuersatz" wert={r.grenzsteuersatz} />
             </InfoZeile>
-            <InfoZeile info={`Tarifliche Einkommensteuer geteilt durch das zu versteuernde Einkommen (${formatEuro(r.zveCent)}).`}>
+            <InfoZeile zu="Durchschnittssteuersatz" info={`Tarifliche Einkommensteuer geteilt durch das zu versteuernde Einkommen (${formatEuro(r.zveCent)}).`}>
               <SatzZeile titel="Durchschnittssteuersatz" wert={r.durchschnittssteuersatz} />
             </InfoZeile>
-            <InfoZeile info={`Einkommensteuer nach Ermäßigungen im Verhältnis zur Summe deiner Einkünfte (${formatEuro(r.summeEinkuenfteCent)}).`}>
+            <InfoZeile zu="persönlichem Steuersatz" info={`Einkommensteuer nach Ermäßigungen im Verhältnis zur Summe deiner Einkünfte (${formatEuro(r.summeEinkuenfteCent)}).`}>
               <SatzZeile titel="Persönlicher Steuersatz" wert={r.persoenlicherSteuersatz} />
             </InfoZeile>
             {status ? <T art="klein" farbe={f.goldText}>Rechenwerte: {status}.</T> : null}
@@ -75,7 +75,7 @@ export function SteuerKarte({ daten, haushalt, jahr, personFilter }: { daten: St
       {vergleich ? (
         <>
           <Trennlinie />
-          <InfoZeile
+          <InfoZeile zu="Veranlagungsformen"
             info={`Zusammen ${formatEuro(vergleich.zusammenCent)}, einzeln ${formatEuro(vergleich.einzelCent)} (Einkommensteuer, Soli, Kirchensteuer).${haushalt.veranlagung === 'einzel' ? ' Gewählt ist Einzelveranlagung (Einstellungen).' : ''} Aussagekräftig erst, wenn alles eingetragen ist.`}
           >
             <T art="textFett">

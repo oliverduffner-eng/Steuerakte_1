@@ -25,9 +25,9 @@ describe('wasFehltNoch', () => {
     expect(h?.text).toContain('230,00 €');
     expect(ids(wasFehltNoch(d, allein, 2026, ['arbeitnehmer']))).not.toContain('wege-A');
   });
-  it('Arbeitszimmer und Homeoffice-Pauschale zugleich: wichtiger Hinweis (§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG)', () => {
+  it('Arbeitszimmer und Homeoffice-Pauschale zugleich: Hinweis (§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG)', () => {
     const beide = daten({ buchungen: [buchung({ kategorie: 'arbeitszimmer', betragCent: 126000 }), buchung({ kategorie: 'homeoffice', betragCent: 60000 })] });
-    expect(wasFehltNoch(beide, allein, 2026, ['arbeitnehmer']).find((x) => x.id === 'az-ho-A')).toMatchObject({ art: 'wichtig', ziel: '/arbeitszimmer' });
+    expect(wasFehltNoch(beide, allein, 2026, ['arbeitnehmer']).find((x) => x.id === 'az-ho-A')).toMatchObject({ art: 'tipp', ziel: '/arbeitszimmer' });
     const nurAz = daten({ buchungen: [buchung({ kategorie: 'arbeitszimmer', betragCent: 126000 })] });
     expect(ids(wasFehltNoch(nurAz, allein, 2026, ['arbeitnehmer']))).not.toContain('az-ho-A');
   });

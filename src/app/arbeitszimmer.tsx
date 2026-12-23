@@ -21,24 +21,26 @@ export default function ArbeitszimmerSeite() {
   const { haushalt, jahr, personFilter } = useApp();
   const { daten } = useJahresdaten();
   const [person, setPerson] = useState<PersonId>(personFilter === 'B' ? 'B' : 'A');
-  const hoBuchung = daten.buchungen.find((b) => !b.geloeschtAm && b.steuerjahr === jahr && b.person === person && b.kategorie === 'homeoffice');
+  // Alle Homeoffice-Einträge der Person im Jahr (vor Anteil); daraus die Tage schätzen
+  const hoSumme = daten.buchungen
+    .filter((b) => !b.geloeschtAm && b.steuerjahr === jahr && b.person === person && b.kategorie === 'homeoffice')
+    .reduce((s, b) => s + b.betragCent, 0);
+  const hoBuchung = hoSumme > 0;
   const jeTag = jahreswerte(jahr).homeofficePauschale.wert.jeTagCent;
   const [eigenerRaum, setEigenerRaum] = useState(false);
   const [schwerpunkt, setSchwerpunkt] = useState<Schwerpunkt>('auswaerts');
   const [haelfte, setHaelfte] = useState(false);
-  const [monate, setMonate] = useState('12');
+  const [monateOhne, setMonateOhne] = useState('0');
   const [zimmerQm, setZimmerQm] = useState('');
   const [wohnungQm, setWohnungQm] = useState('');
   const [wohnkosten, setWohnkosten] = useState('');
   const [zimmerkosten, setZimmerkosten] = useState('');
-  const [hoTage, setHoTage] = useState(hoBuchung ? String(Math.round(hoBuchung.betragCent / jeTag)) : '');
+  const [hoTage, setHoTage] = useState(hoSumme > 0 ? String(Math.round(hoSumme / jeTag)) : '');
   const [hoRest, setHoRest] = useState('0');
   // Daten kommen asynchron; Homeoffice-Tage aus dem vorhandenen Eintrag nachtragen (auch bei Personenwechsel)
-  const hoId = hoBuchung?.id;
-  const hoBetrag = hoBuchung?.betragCent;
   useEffect(() => {
-    if (hoBetrag !== undefined) setHoTage(String(Math.round(hoBetrag / jeTag)));
-  }, [hoId, hoBetrag, jeTag]);
+    setHoTage(hoSumme > 0 ? String(Math.round(hoSumme / jeTag)) : '');
+  }, [hoSumme, jeTag, person]);
   if (!haushalt) return null;
 
   const angaben = {
@@ -46,7 +48,7 @@ export default function ArbeitszimmerSeite() {
     eigenerRaum,
     schwerpunkt,
     mehrAlsHaelfteZuhause: haelfte,
-    monate: ganz(monate) ?? -1,
+    monateOhne: monateOhne.trim() === '' ? 0 : (ganz(monateOhne) ?? -1),
     zimmerQm: zimmerQm.trim() === '' ? 0 : (ganz(zimmerQm) ?? -1),
     wohnungQm: wohnungQm.trim() === '' ? 0 : (ganz(wohnungQm) ?? -1),
     wohnkostenJahrCent: wohnkosten.trim() === '' ? 0 : (parseEuroEingabe(wohnkosten) ?? -1),
@@ -56,7 +58,7 @@ export default function ArbeitszimmerSeite() {
   };
   const fehler = pruefeArbeitszimmerAngaben(angaben);
   const r = fehler.length ? null : vergleicheArbeitszimmer(angaben);
-  const monateZahl = ganz(monate) ?? 12;
+  const monateZahl = 12 - (ganz(monateOhne) ?? 0);
 
   const uebernehmen = () => {
     if (!r) return;
@@ -69,6 +71,8 @@ export default function ArbeitszimmerSeite() {
         kategorie: 'arbeitszimmer',
         person,
         betrag: centZuEingabe(az),
+        // Betrag ist schon anteilig gerechnet: nicht noch einmal kürzen
+        anteil: '100',
         notiz: r.arbeitszimmerArt === 'pauschale' ? `Jahrespauschale ${monateZahl}/12` : `Raumkosten ${angaben.zimmerQm}/${angaben.wohnungQm} m², ${monateZahl} Monate`,
       },
     });
@@ -85,7 +89,7 @@ export default function ArbeitszimmerSeite() {
           <T art="ueberschrift" accessibilityRole="header">
             1. Ist es ein Arbeitszimmer?
           </T>
-          <InfoZeile info="Ein eigener, abgeschlossener Raum, der fast nur beruflich genutzt wird. Eine Arbeitsecke im Wohnzimmer, ein Durchgangszimmer oder ein Gästezimmer mit Schreibtisch zählen nicht (BFH GrS 1/14 vom 27.07.2015).">
+          <InfoZeile zu="Arbeitszimmer" info="Ein eigener, abgeschlossener Raum, der fast nur beruflich genutzt wird. Eine Arbeitsecke im Wohnzimmer, ein Durchgangszimmer oder ein Gästezimmer mit Schreibtisch zählen nicht (BFH GrS 1/14 vom 27.07.2015).">
             <Schalter titel="Eigener Raum, fast nur beruflich genutzt" wert={eigenerRaum} onChange={setEigenerRaum} />
           </InfoZeile>
         </Karte>
@@ -94,7 +98,7 @@ export default function ArbeitszimmerSeite() {
           <T art="ueberschrift" accessibilityRole="header">
             2. Ist es der Mittelpunkt?
           </T>
-          <InfoZeile info="Entscheidend ist, wo du die Arbeit erledigst, die deinen Beruf prägt (BFH VI R 21/03). Sind die Tätigkeiten zu Hause und auswärts gleichwertig, zählt, ob du mehr als die Hälfte der Arbeitszeit zu Hause arbeitest (BFH VI R 13/11). Bei mehreren Tätigkeiten kommt es auf alle zusammen an.">
+          <InfoZeile zu="Mittelpunkt" info="Entscheidend ist, wo du die Arbeit erledigst, die deinen Beruf prägt (BFH VI R 21/03). Sind die Tätigkeiten zu Hause und auswärts gleichwertig, zählt, ob du mehr als die Hälfte der Arbeitszeit zu Hause arbeitest (BFH VI R 13/11). Bei mehreren Tätigkeiten kommt es auf alle zusammen an.">
             <T art="textFett">Wo erledigst du die prägende Arbeit?</T>
           </InfoZeile>
           <Segment
@@ -107,7 +111,9 @@ export default function ArbeitszimmerSeite() {
             onChange={setSchwerpunkt}
           />
           {schwerpunkt === 'gleichwertig' ? <Schalter titel="Mehr als die Hälfte der Arbeitszeit zu Hause" wert={haelfte} onChange={setHaelfte} /> : null}
-          <Feld label="Volle Monate mit Mittelpunkt zu Hause" value={monate} onChangeText={setMonate} keyboardType="number-pad" hinweis="0 bis 12" />
+          <InfoZeile zu="Monaten ohne Mittelpunkt" info="Die Jahrespauschale sinkt nur für jeden vollen Kalendermonat, in dem das Arbeitszimmer nicht der Mittelpunkt war (§ 4 Abs. 5 Satz 1 Nr. 6b Satz 4 EStG). Angebrochene Monate zählen voll mit. Beispiel: Mittelpunkt ab 15.03. → 2 Monate ohne.">
+            <Feld label="Volle Monate ohne Mittelpunkt" value={monateOhne} onChangeText={setMonateOhne} keyboardType="number-pad" hinweis="0, wenn das ganze Jahr" />
+          </InfoZeile>
         </Karte>
 
         <Karte>
@@ -118,11 +124,11 @@ export default function ArbeitszimmerSeite() {
             <Feld label="Zimmer m²" value={zimmerQm} onChangeText={setZimmerQm} keyboardType="number-pad" style={{ flex: 1 }} />
             <Feld label="Wohnung m²" value={wohnungQm} onChangeText={setWohnungQm} keyboardType="number-pad" style={{ flex: 1 }} hinweis="mit Zimmer" />
           </View>
-          <InfoZeile info="Miete (bei Eigentum: Gebäude-AfA und Schuldzinsen), Nebenkosten, Strom, Heizung, Wasser, Müll, Grundsteuer, Hausrat- und Gebäudeversicherung, Reinigung. Die App rechnet den Flächenanteil und die Monate mit Mittelpunkt heraus.">
+          <InfoZeile zu="Wohnungskosten" info="Miete (bei Eigentum: Gebäude-AfA und Schuldzinsen), Nebenkosten, Strom, Heizung, Wasser, Müll, Grundsteuer, Hausrat- und Gebäudeversicherung, Reinigung. Die App rechnet den Flächenanteil und die Monate ohne Mittelpunkt heraus.">
             <Feld label="Kosten der ganzen Wohnung im Jahr" value={wohnkosten} onChangeText={setWohnkosten} keyboardType="decimal-pad" placeholder="0,00" />
           </InfoZeile>
           <Feld label="Kosten nur für das Zimmer (z. B. Renovierung)" value={zimmerkosten} onChangeText={setZimmerkosten} keyboardType="decimal-pad" placeholder="0,00" />
-          <InfoZeile info="Möbel und Geräte (Schreibtisch, Stuhl, Computer) sind Arbeitsmittel und in beiden Fällen zusätzlich absetzbar.">
+          <InfoZeile zu="Arbeitsmitteln" info="Möbel und Geräte (Schreibtisch, Stuhl, Computer) sind Arbeitsmittel und in beiden Fällen zusätzlich absetzbar.">
             <T art="klein">Arbeitsmittel zählen extra.</T>
           </InfoZeile>
         </Karte>
@@ -131,9 +137,9 @@ export default function ArbeitszimmerSeite() {
           <T art="ueberschrift" accessibilityRole="header">
             4. Homeoffice-Tage
           </T>
-          <Feld label="Homeoffice-Tage im Jahr" value={hoTage} onChangeText={setHoTage} keyboardType="number-pad" hinweis={hoBuchung ? 'Aus deinem Homeoffice-Eintrag geschätzt (Betrag ÷ 6 €); bitte prüfen' : undefined} />
+          <Feld label="Homeoffice-Tage im Jahr" value={hoTage} onChangeText={setHoTage} keyboardType="number-pad" hinweis={hoBuchung ? 'Aus deinen Homeoffice-Einträgen geschätzt (Betrag ÷ 6 €); bitte prüfen' : undefined} />
           {monateZahl < 12 ? (
-            <InfoZeile info="Für dieselben Monate gibt es entweder das Arbeitszimmer oder die Tagespauschale (§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG). Für Monate ohne Mittelpunkt bleibt die Tagespauschale möglich.">
+            <InfoZeile zu="Monaten ohne Mittelpunkt" info="Für dieselben Monate gibt es entweder das Arbeitszimmer oder die Tagespauschale (§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG). Für Monate ohne Mittelpunkt bleibt die Tagespauschale möglich.">
               <Feld label="Davon in Monaten ohne Mittelpunkt" value={hoRest} onChangeText={setHoRest} keyboardType="number-pad" />
             </InfoZeile>
           ) : null}
@@ -161,7 +167,7 @@ export default function ArbeitszimmerSeite() {
                 • {g}
               </T>
             ))}
-            <InfoZeile aufDunkel info={r.rechenweg.join('\n')}>
+            <InfoZeile zu="Rechenweg" aufDunkel info={r.rechenweg.join('\n')}>
               <T art="textFett" farbe={f.aufNachtblau}>
                 Rechenweg
               </T>
