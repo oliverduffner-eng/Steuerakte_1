@@ -14,14 +14,17 @@ describe.each([
   ['hell', FARBEN.HELL],
   ['dunkel', FARBEN.DUNKEL],
 ])('Kontraste %s (mindestens 4,5:1 für Text)', (_n, f) => {
-  const texte = [f.ink, f.inkSoft, f.goldText, f.forest, f.slate, f.plum, f.seal, f.oliv];
+  const texte = [f.ink, f.inkSoft, f.goldText, f.forest, f.slate, f.plum, f.seal, f.betont];
   it.each([f.paper, f.paperRaised])('alle Textfarben auf %s', (grund) => {
     for (const t of texte) expect(kontrast(t, grund)).toBeGreaterThanOrEqual(4.5);
   });
-  it('Text auf Limette, Anthrazit und Akzentflächen', () => {
-    expect(kontrast(f.aufLimette, f.limette)).toBeGreaterThanOrEqual(4.5);
-    expect(kontrast(f.aufAnthrazit, f.anthrazit)).toBeGreaterThanOrEqual(4.5);
-    expect(kontrast(f.limetteText, f.anthrazit)).toBeGreaterThanOrEqual(4.5);
+  it('Text auf Champagner, Nachtblau und Akzentflächen', () => {
+    expect(kontrast(f.aufChampagner, f.champagner)).toBeGreaterThanOrEqual(4.5);
+    expect(kontrast(f.aufNachtblau, f.nachtblau)).toBeGreaterThanOrEqual(4.5);
+    expect(kontrast(f.champagnerText, f.nachtblau)).toBeGreaterThanOrEqual(4.5);
+    // Kopfkarte hebt sich von Hintergrund und normalen Karten ab (auch im Dunkelmodus)
+    expect(kontrast(f.nachtblau, f.paperRaised)).toBeGreaterThanOrEqual(1.3);
+    expect(kontrast(f.nachtblau, f.paper)).toBeGreaterThanOrEqual(1.3);
     for (const a of [f.gold, f.forest, f.slate, f.plum, f.seal]) expect(kontrast(f.aufAkzent, a)).toBeGreaterThanOrEqual(4.5);
   });
 });

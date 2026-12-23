@@ -57,8 +57,8 @@ export default function Uebersicht() {
         <DunkleKarte style={{ gap: 12 }}>
           <BetonteUeberschrift vor="Deine" betont="Belege" nach={String(jahr)} aufDunkel />
           <View accessible accessibilityLabel={`Belegsumme der Ausgaben ${jahr}, brutto vor Anteilen: ${formatEuro(summeAusgaben)}`}>
-            <T art="klein" farbe={f.aufAnthrazit}>Belegsumme Ausgaben (brutto, vor Anteilen)</T>
-            <T art="zahlGross" farbe={f.aufAnthrazit} style={{ fontSize: 44, lineHeight: 52 }}>
+            <T art="klein" farbe={f.aufNachtblau}>Belegsumme Ausgaben (brutto, vor Anteilen)</T>
+            <T art="zahlGross" farbe={f.aufNachtblau} style={{ fontSize: 44, lineHeight: 52 }}>
               {formatEuro(summeAusgaben)}
             </T>
           </View>
@@ -68,7 +68,7 @@ export default function Uebersicht() {
           <Knopf titel="Beleg erfassen" symbol="camera" onPress={() => router.push('/schnell')} style={{ minHeight: 56 }} />
           <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
             <Pressable onPress={() => router.push('/belege')} accessibilityRole="button" style={{ minHeight: TIPPFLAECHE, justifyContent: 'center' }}>
-              <T art="textFett" farbe={f.limetteText} style={{ textDecorationLine: 'underline' }}>Eingangskorb und alle Belege</T>
+              <T art="textFett" farbe={f.champagnerText} style={{ textDecorationLine: 'underline' }}>Eingangskorb und alle Belege</T>
             </Pressable>
           </View>
         </DunkleKarte>
@@ -93,7 +93,7 @@ export default function Uebersicht() {
                   accessibilityLabel={`${kategorieAnzeige(b.einkunftsart, b.kategorie)}, ${BEREICH[b.einkunftsart]}, ${formatEuro(b.betragCent)}${hatBeleg(b) ? ', mit Beleg' : ', ohne Beleg'}`}
                   style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: i ? 1 : 0, borderTopColor: f.hairline, paddingVertical: 8 }}
                 >
-                  <Feather name={hatBeleg(b) ? 'check-circle' : 'alert-circle'} size={20} color={hatBeleg(b) ? f.oliv : f.seal} />
+                  <Feather name={hatBeleg(b) ? 'check-circle' : 'alert-circle'} size={20} color={hatBeleg(b) ? f.betont : f.seal} />
                   <View style={{ flex: 1 }}>
                     <T art="textFett" numberOfLines={1}>{b.beschreibung || kategorieAnzeige(b.einkunftsart, b.kategorie)}</T>
                     <T art="klein">
@@ -170,8 +170,8 @@ function HellZeile({ titel, wert, warnung }: { titel: string; wert: string; warn
       accessible
       accessibilityLabel={`${titel}: ${wert}`}
     >
-      <T farbe={f.aufAnthrazit}>{titel}</T>
-      <T art="zahl" farbe={warnung ? f.limetteText : f.aufAnthrazit} style={{ fontFamily: SCHRIFT.titel }}>
+      <T farbe={f.aufNachtblau}>{titel}</T>
+      <T art="zahl" farbe={warnung ? f.champagnerText : f.aufNachtblau} style={{ fontFamily: SCHRIFT.titel }}>
         {wert}
       </T>
     </View>

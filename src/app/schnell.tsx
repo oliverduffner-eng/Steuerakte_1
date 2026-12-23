@@ -240,11 +240,11 @@ export default function SchnellSeite() {
                     borderRadius: 999,
                     borderWidth: 1.5,
                     justifyContent: 'center',
-                    borderColor: aktiv ? f.anthrazit : f.hairline,
-                    backgroundColor: aktiv ? f.anthrazit : 'transparent',
+                    borderColor: aktiv ? f.nachtblau : f.hairline,
+                    backgroundColor: aktiv ? f.nachtblau : 'transparent',
                   }}
                 >
-                  <T art="textFett" farbe={aktiv ? f.aufAnthrazit : f.ink}>
+                  <T art="textFett" farbe={aktiv ? f.aufNachtblau : f.ink}>
                     {k.anzeige}
                   </T>
                 </Pressable>
