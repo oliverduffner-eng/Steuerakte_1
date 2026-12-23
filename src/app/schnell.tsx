@@ -154,6 +154,7 @@ export default function SchnellSeite() {
   };
 
   const details = () => {
+    if (sperre.current) return;
     router.replace({
       pathname: '/buchung',
       // Alles Eingegebene mitnehmen, auch alle Fotos
@@ -261,7 +262,7 @@ export default function SchnellSeite() {
         {fehler.length ? <Meldung text={fehler.join(' ')} /> : null}
         <Knopf titel="Speichern" symbol="check" onPress={() => speichern(false)} beschaeftigt={speichert} style={{ minHeight: 56 }} />
         <Knopf titel="Speichern und nächster Beleg" art="sekundaer" symbol="plus" onPress={() => speichern(true)} deaktiviert={speichert} />
-        <Pressable onPress={details} accessibilityRole="button" accessibilityHint="Öffnet das vollständige Formular mit Anteil, Wiederholung und Rechenhilfen" style={{ minHeight: TIPPFLAECHE, flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
+        <Pressable onPress={details} disabled={speichert} accessibilityState={{ disabled: speichert }} accessibilityRole="button" accessibilityHint="Öffnet das vollständige Formular mit Anteil, Wiederholung und Rechenhilfen" style={{ minHeight: TIPPFLAECHE, flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
           <Feather name="sliders" size={18} color={f.inkSoft} />
           <T art="textFett" farbe={f.inkSoft}>Mehr Details (volles Formular)</T>
         </Pressable>
