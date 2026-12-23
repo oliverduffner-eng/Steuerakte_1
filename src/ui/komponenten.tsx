@@ -38,13 +38,13 @@ export function T({
 } & Omit<React.ComponentProps<typeof Text>, 'style'>) {
   const f = useFarben();
   const basis: Record<TextArt, TextStyle> = {
-    titel: { fontFamily: SCHRIFT.titel, fontSize: 26, lineHeight: 32 },
-    ueberschrift: { fontFamily: SCHRIFT.titel, fontSize: 19, lineHeight: 25 },
+    titel: { fontFamily: SCHRIFT.titel, fontSize: 30, lineHeight: 36, letterSpacing: -0.3 },
+    ueberschrift: { fontFamily: SCHRIFT.titel, fontSize: 21, lineHeight: 27 },
     text: { fontFamily: SCHRIFT.text, fontSize: 16, lineHeight: 22 },
     textFett: { fontFamily: SCHRIFT.textFett, fontSize: 16, lineHeight: 22 },
     klein: { fontFamily: SCHRIFT.text, fontSize: 13, lineHeight: 18, color: f.inkSoft },
     zahl: { fontFamily: SCHRIFT.zahl, fontSize: 16, lineHeight: 22, fontVariant: ['tabular-nums'] },
-    zahlGross: { fontFamily: SCHRIFT.zahl, fontSize: 24, lineHeight: 30, fontVariant: ['tabular-nums'] },
+    zahlGross: { fontFamily: SCHRIFT.titel, fontSize: 34, lineHeight: 40, fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
   };
   return (
     <Text style={[{ color: f.ink }, basis[art], farbe ? { color: farbe } : null, style]} {...rest}>
@@ -80,9 +80,10 @@ export function Knopf({
   hinweis?: string;
 }) {
   const f = useFarben();
-  const grund = art === 'gefahr' ? f.seal : (farbe ?? f.ink);
+  // Vorlage Depot-Cockpit: Hauptknöpfe immer Limette mit dunkler Schrift; Umrandete in Modulfarbe oder Anthrazit
+  const grund = art === 'gefahr' ? f.seal : art === 'primaer' ? f.limette : (farbe ?? f.ink);
   const gefuellt = art === 'primaer' || art === 'gefahr';
-  const textFarbe = gefuellt ? f.aufAkzent : grund;
+  const textFarbe = art === 'primaer' ? f.aufLimette : gefuellt ? f.aufAkzent : grund;
   const aus = deaktiviert || beschaeftigt;
   return (
     <Pressable
@@ -96,7 +97,7 @@ export function Knopf({
         stile.knopf,
         {
           backgroundColor: gefuellt ? grund : 'transparent',
-          borderColor: art === 'leise' ? 'transparent' : grund,
+          borderColor: art === 'leise' ? 'transparent' : art === 'primaer' ? f.limette : grund,
           opacity: aus ? 0.5 : pressed ? 0.75 : 1,
         },
         style,
@@ -167,6 +168,38 @@ export function Karte({
   );
 }
 
+/** Dunkle Kopfkarte in Anthrazit (Vorlage Depot-Cockpit). Kinder nutzen f.aufAnthrazit für Text. */
+export function DunkleKarte({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  const f = useFarben();
+  return <View style={[stile.karte, { backgroundColor: f.anthrazit }, style]}>{children}</View>;
+}
+
+/** Überschrift mit einem hervorgehobenen Wort („Deine *Belege*“): Oliv auf hell, Limette auf Anthrazit. */
+export function BetonteUeberschrift({
+  vor,
+  betont,
+  nach,
+  aufDunkel,
+  art = 'titel',
+}: {
+  vor?: string;
+  betont: string;
+  nach?: string;
+  aufDunkel?: boolean;
+  art?: 'titel' | 'ueberschrift';
+}) {
+  const f = useFarben();
+  return (
+    <T art={art} accessibilityRole="header" farbe={aufDunkel ? f.aufAnthrazit : f.ink}>
+      {vor ? `${vor} ` : ''}
+      <T art={art} farbe={aufDunkel ? f.limetteText : f.oliv}>
+        {betont}
+      </T>
+      {nach ? ` ${nach}` : ''}
+    </T>
+  );
+}
+
 export function Trennlinie() {
   const f = useFarben();
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: f.hairline, marginVertical: 8 }} />;
@@ -198,7 +231,7 @@ export function Feld({
           stile.eingabe,
           {
             color: f.ink,
-            backgroundColor: f.paperRaised,
+            backgroundColor: f.paper,
             borderColor: fehler ? f.seal : f.hairline,
           },
           input.multiline ? { minHeight: 72, textAlignVertical: 'top' } : null,
@@ -233,7 +266,9 @@ export function Segment<W extends string>({
   fehler?: string;
 }) {
   const f = useFarben();
-  const akz = farbe ?? f.ink;
+  // Vorlage: aktive Auswahl als Anthrazit-Pille; die Modulfarbe bleibt für den Rahmen erhalten
+  void farbe;
+  const akz = f.anthrazit;
   return (
     <View style={{ gap: 4 }}>
       {label ? <T art="textFett">{label}</T> : null}
@@ -251,11 +286,11 @@ export function Segment<W extends string>({
                 stile.segmentTeil,
                 {
                   borderColor: aktiv ? akz : f.hairline,
-                  backgroundColor: aktiv ? akz : f.paperRaised,
+                  backgroundColor: aktiv ? akz : 'transparent',
                 },
               ]}
             >
-              <T art="textFett" farbe={aktiv ? f.aufAkzent : f.ink} style={{ textAlign: 'center' }}>
+              <T art="textFett" farbe={aktiv ? f.aufAnthrazit : f.ink} style={{ textAlign: 'center' }}>
                 {o.titel}
               </T>
             </Pressable>
@@ -288,8 +323,8 @@ export function Schalter({
       accessibilityHint={hinweis}
       style={stile.schalter}
     >
-      <View style={[stile.haken, { borderColor: f.ink, backgroundColor: wert ? f.ink : 'transparent' }]}>
-        {wert ? <Feather name="check" size={18} color={f.paper} /> : null}
+      <View style={[stile.haken, { borderColor: f.anthrazit, backgroundColor: wert ? f.anthrazit : 'transparent' }]}>
+        {wert ? <Feather name="check" size={18} color={f.limetteText} /> : null}
       </View>
       <View style={{ flex: 1 }}>
         <T>{titel}</T>
@@ -348,14 +383,14 @@ const stile = StyleSheet.create({
     minHeight: TIPPFLAECHE,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   knopfInhalt: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   symbolKnopf: { minWidth: TIPPFLAECHE, minHeight: TIPPFLAECHE, alignItems: 'center', justifyContent: 'center' },
-  karte: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 16, padding: 16, gap: 8, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  karte: { borderWidth: 0, borderRadius: 20, padding: 18, gap: 8 },
   eingabe: {
     minHeight: TIPPFLAECHE,
     borderWidth: 1,
@@ -373,7 +408,7 @@ const stile = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderWidth: 1.5,
-    borderRadius: 10,
+    borderRadius: 999,
     justifyContent: 'center',
   },
   schalter: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: TIPPFLAECHE, paddingVertical: 4 },

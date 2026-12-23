@@ -23,7 +23,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarStyle: { backgroundColor: f.paperRaised, borderTopColor: f.hairline },
+        tabBarStyle: { backgroundColor: f.paper, borderTopColor: f.hairline },
         tabBarActiveTintColor: f.ink,
         tabBarInactiveTintColor: f.inkSoft,
         tabBarLabelStyle: { fontFamily: SCHRIFT.text, fontSize: 11 },

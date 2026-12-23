@@ -562,24 +562,29 @@ Die Übersicht zeigt die nächste Frist auch ohne Benachrichtigung.
 
 ## 12. Gestaltung und Barrierefreiheit
 
-Modernes, ruhiges Design (Olis Entscheidung 22.12.2026, ersetzt den Papier-/Braun-Look des Prototyps): heller, frischer blauer Hintergrund (seit 23.12.2026 statt Grau, Olis Wunsch), weiße Karten mit runden Ecken, Anthrazit für Text, je Modul eine Akzentfarbe, Reiter mit römischen Ziffern, Stempel „erfasst“ bei Einträgen mit Beleg.
+Gestaltung nach Olis Vorlage „Depot-Cockpit“ (Entscheidung 23.12.2026, E-77; ersetzt Papier/Braun und das Blau vom 22./23.12.): sehr heller, kühler Hintergrund, weiße Karten ohne Rahmen mit großen runden Ecken, dunkle Kopfkarte in Anthrazit, Hauptknöpfe in Neon-Limette mit dunkler Schrift, hervorgehobene Wörter in Oliv („Deine **Belege**“), aktive Auswahl als Anthrazit-Pille, breite fette Überschriften und große Zahlen. Je Modul bleibt eine Akzentfarbe (Kartenrand, Umrandungen), Reiter mit römischen Ziffern, Stempel „erfasst“ bei Einträgen mit Beleg.
 
-Farben hell (Dunkelmodus in `src/ui/theme.ts`):
+Farben hell (Dunkelmodus und Prüfung der Kontraste in `src/ui/theme.ts` bzw. `src/ui/__tests__/theme.test.ts`):
 
 | Token | Wert | Verwendung |
 |---|---|---|
-| `paper` | `#eaf1f8` | Hintergrund (helles Blau; dunkel `#0f1722` Nachtblau) |
+| `paper` | `#eef0f3` | Hintergrund |
 | `paperRaised` | `#ffffff` | Karten |
-| `ink` | `#1f2428` | Text (Anthrazit) |
-| `inkSoft` | `#59626a` | Nebentext |
-| `hairline` | `#d6e0ea` | Linien |
+| `ink` | `#2b3038` | Text |
+| `inkSoft` | `#5a616b` | Nebentext |
+| `hairline` | `#d3d8de` | Linien |
+| `anthrazit` | `#383d45` | Kopfkarte, aktive Auswahl |
+| `limette` | `#d4f53c` | Hauptknöpfe (Schrift `#1f2410`) |
+| `oliv` | `#4c6a00` | hervorgehobene Wörter |
 | `gold` | `#23507a` | Arbeitnehmer (dunkles Blau; Name historisch) |
-| `forest` | `#4a7260` | Vermietung (Salbei) |
+| `forest` | `#3f6b55` | Vermietung (Salbei) |
 | `slate` | `#2d6870` | §18 EStG (Petrol) |
 | `plum` | `#65588a` | Private Abzüge |
-| `seal` | `#b0402c` | Stempel, Warnungen, Ausgaben |
+| `seal` | `#b0362a` | Stempel, Warnungen, Ausgaben |
 
-Schriften (über `@expo-google-fonts`): IBM Plex Sans für Überschriften und Text, IBM Plex Mono für Beträge.
+Schriften (über `@expo-google-fonts`): Space Grotesk für Überschriften und Beträge, Inter für Text.
+
+**Beleg im Mittelpunkt (Oli 23.12.2026):** Die Übersicht beginnt mit der Karte „Deine Belege“ (erfasste Ausgaben, mit/ohne Beleg, Eingangskorb) und dem Knopf „Beleg erfassen“. Die Schnellerfassung fragt nur Foto/PDF, Betrag, Datum, Bereich, Kategorie (bei Vermietung das Objekt, bei zwei Personen die Person); alles Weitere im vollen Formular. **Zwei Versionen aus einem Code:** Einstellung „Ansicht“ (Nur Belege / Voll); die kostenlose Beleg-App entsteht mit `EXPO_PUBLIC_VARIANTE=belege` (EAS-Profil `belege`, eigener Name und Bundle-ID `de.steuerakte.belege`) und zeigt nur Erfassen, Listen und Export.
 
 **Barrierefreiheit:** dynamische Schriftgröße des Systems wird unterstützt, alle Bedienelemente mit VoiceOver/TalkBack-Beschriftung, Kontrast mindestens WCAG AA, Farbe nie als einziges Signal (Nachzahlung/Erstattung auch als Text), Tippflächen mindestens 44 × 44 pt. Bedienbar mit einer Hand, Beleg in unter 20 Sekunden erfasst.
 

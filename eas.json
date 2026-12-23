@@ -12,6 +12,12 @@
     },
     "production": {
       "autoIncrement": true
+    },
+    "belege": {
+      "extends": "preview",
+      "env": {
+        "EXPO_PUBLIC_VARIANTE": "belege"
+      }
     }
   },
   "submit": {

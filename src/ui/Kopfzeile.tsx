@@ -34,10 +34,10 @@ export function Kopfzeile({
   const auswahl = haushalt ? personenAuswahl(haushalt) : [];
 
   return (
-    <View style={[stile.rahmen, { paddingTop: oben + 8, backgroundColor: f.paper, borderBottomColor: akzentFarbe }]}>
+    <View style={[stile.rahmen, { paddingTop: oben + 8, backgroundColor: f.paper, borderBottomColor: f.hairline }]}>
       <View style={stile.zeile}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, flexShrink: 1 }}>
-          <T art="ueberschrift" farbe={akzentFarbe} accessibilityElementsHidden importantForAccessibility="no">
+          <T art="ueberschrift" farbe={akzentFarbe === f.ink ? f.oliv : akzentFarbe} accessibilityElementsHidden importantForAccessibility="no">
             {roemisch}
           </T>
           <T art="titel" accessibilityRole="header" style={{ flexShrink: 1 }}>
@@ -88,10 +88,10 @@ export function Kopfzeile({
                   accessibilityLabel={name}
                   style={[
                     stile.chip,
-                    { borderColor: aktiv ? akzentFarbe : f.hairline, backgroundColor: aktiv ? akzentFarbe : 'transparent' },
+                    { borderColor: aktiv ? f.anthrazit : f.hairline, backgroundColor: aktiv ? f.anthrazit : 'transparent' },
                   ]}
                 >
-                  <T art="textFett" farbe={aktiv ? f.aufAkzent : f.ink} numberOfLines={1}>
+                  <T art="textFett" farbe={aktiv ? f.aufAnthrazit : f.ink} numberOfLines={1}>
                     {name}
                   </T>
                 </Pressable>
@@ -105,7 +105,7 @@ export function Kopfzeile({
 }
 
 const stile = StyleSheet.create({
-  rahmen: { paddingHorizontal: 16, paddingBottom: 8, borderBottomWidth: 3, gap: 4 },
+  rahmen: { paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, gap: 6 },
   zeile: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   jahr: { flexDirection: 'row', alignItems: 'center' },
   personen: { flexDirection: 'row', gap: 6, flexShrink: 1, flexWrap: 'wrap' },

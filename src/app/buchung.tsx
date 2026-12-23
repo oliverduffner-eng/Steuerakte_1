@@ -22,6 +22,7 @@ import {
 import { personName } from '../domain/haushalt';
 import { UNTERSTUETZTE_JAHRE } from '../domain/jahreswerte';
 import { kategorieFinden, waehlbareKategorien } from '../domain/kategorien';
+import { anteilSchluessel, standardAnteil } from '../domain/schnell';
 import { RHYTHMUS_TEXT } from '../domain/serien';
 import type { BuchungEingabe, Einkunftsart, Kind, Objekt, PersonId, Rhythmus, Typ, Zuordnung } from '../domain/typen';
 import { zehnTageHinweis } from '../domain/zehnTage';
@@ -53,7 +54,6 @@ import { akzent, TIPPFLAECHE, useFarben } from '../ui/theme';
 const EINKUNFTSARTEN: Einkunftsart[] = ['arbeitnehmer', 'vuv', 'par18', 'privat'];
 
 /** Schlüssel für den gemerkten Anteil je Kategorie (Arbeitnehmer ohne Präfix, wie in Phase 1). */
-const anteilSchluessel = (ea: Einkunftsart, kat: string) => (ea === 'arbeitnehmer' ? kat : `${ea}:${kat}`);
 const prozentEingabe = (hundertstel: number) => formatProzent(hundertstel).replace(' %', '');
 
 interface Formular {
@@ -889,19 +889,6 @@ export default function BuchungSeite() {
       </ScrollView>
     </KeyboardAvoidingView>
   );
-}
-
-/** Vorbelegung des Anteils: Einnahmen 100 %, sonst zuletzt genutzt, bei Vermietung der vermietete Anteil (E-22). */
-function standardAnteil(
-  ea: Einkunftsart,
-  typ: Typ,
-  kategorie: string,
-  objekt: Objekt | undefined,
-  gemerkt: Record<string, number>,
-): number {
-  if (typ === 'einnahme') return VOLLER_ANTEIL;
-  if (ea === 'vuv') return objekt?.vermieteterAnteilProzent ?? VOLLER_ANTEIL;
-  return (kategorie && gemerkt[anteilSchluessel(ea, kategorie)]) || VOLLER_ANTEIL;
 }
 
 function eigentumText(o: Objekt, h: { personen: { id: PersonId; name: string }[] }, jahr: number): string {
