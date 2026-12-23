@@ -10,7 +10,7 @@ import type { Einkunftsart, Haushalt, PersonId } from '../typen';
 import { einkuenftePerson } from './einkuenfte';
 import type { Steuerdaten } from './steuer';
 
-export type HinweisZiel = '/lohnsteuer' | '/wochenmuster' | '/vermietung' | '/kinder' | '/kapital' | '/privat' | '/arbeitnehmer' | '/belege';
+export type HinweisZiel = '/lohnsteuer' | '/wochenmuster' | '/vermietung' | '/kinder' | '/kapital' | '/privat' | '/arbeitnehmer' | '/belege' | '/arbeitszimmer';
 
 export interface FehltHinweis {
   id: string;
@@ -68,6 +68,17 @@ export function wasFehltNoch(d: Steuerdaten, h: Haushalt, jahr: number, aktiveMo
         text: `Noch keine Fahrten zur Arbeit und keine Homeoffice-Tage erfasst${fuer(p)}. Das Wochenmuster rechnet beides fürs ganze Jahr aus.`,
         fundstelle: '§ 9 Abs. 1 Satz 3 Nr. 4 und Abs. 5 i. V. m. § 4 Abs. 5 Satz 1 Nr. 6c EStG',
         ziel: '/wochenmuster',
+      });
+    }
+
+    // 3b Arbeitszimmer und Homeoffice-Pauschale zugleich (E-79)
+    if (anBuchungen.some((b) => b.kategorie === 'arbeitszimmer') && anBuchungen.some((b) => b.kategorie === 'homeoffice')) {
+      l.push({
+        id: `az-ho-${p}`,
+        art: 'tipp',
+        text: `Arbeitszimmer und Homeoffice-Pauschale${fuer(p)} sind beide erfasst. Das geht nur für verschiedene Monate; für dieselben Monate nur eins von beiden.`,
+        fundstelle: '§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG',
+        ziel: '/arbeitszimmer',
       });
     }
 

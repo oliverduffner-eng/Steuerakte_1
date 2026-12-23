@@ -56,7 +56,14 @@
           "faceIDPermission": "Die Steuerakte nutzt Face ID, damit nur du deine Akte öffnen kannst."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Die Steuerakte trägt Steuerfristen und Vorauszahlungen auf deinen Wunsch in deinen Kalender ein.",
+          "remindersPermission": false
+        }
+      ]
     ],
     "scheme": "steuerakte"
   }

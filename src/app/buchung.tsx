@@ -86,6 +86,8 @@ export default function BuchungSeite() {
     einkunftsart?: string; id?: string; vorlage?: string; typ?: string; objekt?: string; beleg?: string;
     /** Übergabe aus der Schnellerfassung („Mehr Details“) */
     betrag?: string; datum?: string; kategorie?: string; person?: string; notiz?: string;
+    /** Anteil in %, z. B. „100“, wenn der Betrag schon anteilig gerechnet ist (Arbeitszimmer-Vergleich) */
+    anteil?: string;
   }>();
   const einkunftsart: Einkunftsart = EINKUNFTSARTEN.includes(params.einkunftsart as Einkunftsart)
     ? (params.einkunftsart as Einkunftsart)
@@ -199,9 +201,10 @@ export default function BuchungSeite() {
             // Im laufenden Jahr: heute. In einem anderen Jahr: Datum bewusst eingeben lassen.
             datum: typeof params.datum === 'string' ? params.datum : Number(heute.slice(0, 4)) === jahr ? formatDeutschesDatum(heute) : '',
             steuerjahr: null,
-            anteil: prozentEingabe(
-              standardAnteil(einkunftsart, typ, katGueltig, alleObjekte.find((o) => o.id === objektId), einstellungen.zuletztGewaehlterAnteil),
-            ),
+            anteil:
+              typeof params.anteil === 'string' && /^\d{1,3}$/.test(params.anteil) && Number(params.anteil) <= 100
+                ? params.anteil
+                : prozentEingabe(standardAnteil(einkunftsart, typ, katGueltig, alleObjekte.find((o) => o.id === objektId), einstellungen.zuletztGewaehlterAnteil)),
             beschreibung: typeof params.notiz === 'string' ? params.notiz : '',
             belegVerweis: '',
             kindId: '',

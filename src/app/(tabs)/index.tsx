@@ -9,15 +9,16 @@ import React from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { formatDeutschesDatum } from '../../domain/datum';
 import { einkuenfteHaushalt } from '../../domain/berechnung/einkuenfte';
-import { hatBeleg, summenJeKategorie } from '../../domain/buchungen';
+import { einkunftsartenUebersicht } from '../../domain/berechnung/einkunftsarten';
+import { hatBeleg } from '../../domain/buchungen';
 import { formatEuro } from '../../domain/geld';
 import { kategorieAnzeige } from '../../domain/kategorien';
-import type { Buchung, Einkunftsart, PersonenFilter } from '../../domain/typen';
+import type { Einkunftsart } from '../../domain/typen';
 import { useApp } from '../../ui/AppZustand';
 import { useEingangskorb, useJahresdaten, useSteuerdaten } from '../../ui/daten';
-import { SteuerKarte, WasFehltKarte } from '../../ui/SteuerKarte';
+import { SteuerKarte, WasFehltKnopf } from '../../ui/SteuerKarte';
 import { FristenKarte } from '../../ui/FristenKarte';
-import { BetonteUeberschrift, DunkleKarte, Karte, KeineBeratung, Knopf, Meldung, T, Trennlinie } from '../../ui/komponenten';
+import { BetonteUeberschrift, DunkleKarte, InfoZeile, Karte, KeineBeratung, Knopf, Meldung, T } from '../../ui/komponenten';
 import { Kopfzeile } from '../../ui/Kopfzeile';
 import { akzent, SCHRIFT, TIPPFLAECHE, useFarben } from '../../ui/theme';
 import { useVollansicht } from '../../ui/variante';
@@ -35,14 +36,13 @@ export default function Uebersicht() {
   const aktiv = (m: Einkunftsart) => einstellungen.aktiveModule.includes(m);
   const e = einkuenfteHaushalt(daten, haushalt, jahr);
   const personen = e.jePerson.filter((p) => personFilter === 'beide' || p.person === personFilter);
-  const zweiPersonen = haushalt.personen.length > 1;
-  const name = (id: string) => haushalt.personen.find((p) => p.id === id)?.name ?? id;
   const jahrBuchungen = daten.buchungen.filter((b) => b.steuerjahr === jahr);
   // Belege im Mittelpunkt (Oli 23.12.2026): erfasste Ausgaben des Jahres, mit und ohne Beleg
   const eigene = jahrBuchungen.filter((b) => personFilter === 'beide' || b.person === personFilter || b.person === 'gemeinsam');
   const ausgaben = eigene.filter((b) => b.typ === 'ausgabe' && !b.rechner);
   const summeAusgaben = ausgaben.reduce((s, b) => s + b.betragCent, 0);
   const mitBeleg = ausgaben.filter((b) => hatBeleg(b)).length;
+  const arten = einkunftsartenUebersicht(daten, haushalt, jahr, personFilter, (['arbeitnehmer', 'vuv', 'par18'] as const).filter((m) => aktiv(m)));
   const zuletzt = [...eigene].sort((x, y) => y.erstelltAm.localeCompare(x.erstelltAm)).slice(0, 5);
 
   return (
@@ -73,12 +73,12 @@ export default function Uebersicht() {
           </View>
         </DunkleKarte>
 
+        {voll ? <WasFehltKnopf daten={steuer.daten} haushalt={haushalt} jahr={jahr} aktiveModule={einstellungen.aktiveModule} /> : null}
+
         <Karte>
-          <T art="textFett">Tipp: Jeder Bon zählt</T>
-          <T art="klein">
-            Farbe, Werkzeug oder Material für die Mietwohnung, Fachbuch, Arbeitsschuhe, Handwerkerrechnung: gleich fotografieren, auch kleine
-            Beträge. Bei gemischter Nutzung zählt nur der berufliche bzw. vermietete Anteil.
-          </T>
+          <InfoZeile zu="Tipp" info="Farbe, Werkzeug oder Material für die Mietwohnung, Fachbuch, Arbeitsschuhe, Handwerkerrechnung: gleich fotografieren, auch kleine Beträge. Bei gemischter Nutzung zählt nur der berufliche bzw. vermietete Anteil.">
+            <T art="textFett">Tipp: Jeder Bon zählt. Gleich fotografieren.</T>
+          </InfoZeile>
         </Karte>
 
         {zuletzt.length ? (
@@ -109,49 +109,42 @@ export default function Uebersicht() {
 
         <Knopf titel={`Jahresliste ${jahr} mit Belegen exportieren`} art="sekundaer" symbol="share" onPress={() => router.push('/export')} />
 
-        <KeineBeratung />
+        {/* In der Vollansicht steht der Hinweis in der Steuerkarte */}
+        {voll ? null : <KeineBeratung />}
 
         {voll ? (
           <>
             {steuer.fehler ? <Meldung text={steuer.fehler} /> : null}
             <SteuerKarte daten={steuer.daten} haushalt={haushalt} jahr={jahr} personFilter={personFilter} />
-            <WasFehltKarte daten={steuer.daten} haushalt={haushalt} jahr={jahr} aktiveModule={einstellungen.aktiveModule} />
             <FristenKarte />
-            <Karte>
-              <T art="ueberschrift" accessibilityRole="header">
-                Einkünfte {jahr}
-              </T>
-              {personen.map((p, i) => (
-                <View key={p.person} style={{ gap: 2 }}>
-                  {i > 0 ? <Trennlinie /> : null}
-                  {zweiPersonen ? <T art="textFett">{name(p.person)}</T> : null}
-                  {aktiv('arbeitnehmer') || p.hatArbeitnehmer ? (
-                    <Zeile titel="II Arbeitnehmer" cent={p.hatArbeitnehmer ? p.arbeitnehmer.einkuenfteCent : 0} farbe={akzent(f, 'arbeitnehmer').text} />
-                  ) : null}
-                  {aktiv('vuv') || p.vuvCent !== 0 ? <Zeile titel="III Vermietung" cent={p.vuvCent} farbe={akzent(f, 'vuv').text} /> : null}
-                  {aktiv('par18') || p.par18.gewinnCent !== 0 ? <Zeile titel="IV §18 Gewinn" cent={p.par18.gewinnCent} farbe={akzent(f, 'par18').text} /> : null}
-                  <Zeile titel="Summe der Einkünfte" cent={p.summeCent} fett />
-                </View>
-              ))}
-              {zweiPersonen && personFilter === 'beide' ? (
-                <>
-                  <Trennlinie />
-                  <Zeile titel={haushalt.veranlagung === 'zusammen' ? 'Zusammen (Zusammenveranlagung)' : 'Beide zusammen (nur zur Info)'} cent={e.summeCent} fett />
-                </>
-              ) : null}
-              <T art="klein">Verluste werden mit positiven Einkünften verrechnet.</T>
-            </Karte>
           </>
         ) : null}
 
-        {aktiv('arbeitnehmer') ? (
-          <ModulKarte modul="arbeitnehmer" titel="II Werbungskosten nach Kategorie" buchungen={jahrBuchungen} personFilter={personFilter} pfad="/arbeitnehmer" />
-        ) : null}
-        {aktiv('vuv') ? (
-          <ModulKarte modul="vuv" titel="III Vermietung nach Kategorie" buchungen={jahrBuchungen} personFilter={personFilter} pfad="/vermietung" />
-        ) : null}
-        {aktiv('par18') ? (
-          <ModulKarte modul="par18" titel="IV §18 nach Kategorie" buchungen={jahrBuchungen} personFilter={personFilter} pfad="/paragraf18" />
+        {arten.length ? (
+          <View style={{ gap: 8 }}>
+            <BetonteUeberschrift vor="Deine" betont="Einkünfte" nach={String(jahr)} art="ueberschrift" />
+            {arten.map((z) => (
+              <EinkunftsartKnopf
+                key={z.art}
+                roemisch={z.roemisch}
+                titel={z.titel}
+                unter={voll ? `${z.paragraf} · Einkünfte` : `${z.paragraf} · nach Kategorie`}
+                betragCent={voll ? z.einkuenfteCent : null}
+                farbe={akzent(f, z.art).flaeche}
+                onPress={() => router.push({ pathname: '/einkuenfte', params: { art: z.art } })}
+              />
+            ))}
+            {voll ? (
+              <EinkunftsartKnopf
+                roemisch="Σ"
+                titel="Gesamt"
+                unter="Summe der Einkünfte"
+                betragCent={personen.reduce((s, p) => s + p.summeCent, 0)}
+                farbe={f.ink}
+                onPress={() => router.push('/einkuenfte')}
+              />
+            ) : null}
+          </View>
         ) : null}
 
         {voll ? <Knopf titel="Leitfaden: Was kann ich absetzen?" art="sekundaer" symbol="book-open" onPress={() => router.push('/leitfaden')} /> : null}
@@ -178,82 +171,55 @@ function HellZeile({ titel, wert, warnung }: { titel: string; wert: string; warn
   );
 }
 
-function ModulKarte({
-  modul,
+
+function EinkunftsartKnopf({
+  roemisch,
   titel,
-  buchungen,
-  personFilter,
-  pfad,
+  unter,
+  betragCent,
+  farbe,
+  onPress,
 }: {
-  modul: Einkunftsart;
+  roemisch: string;
   titel: string;
-  buchungen: Buchung[];
-  personFilter: PersonenFilter;
-  pfad: '/arbeitnehmer' | '/vermietung' | '/paragraf18';
+  unter: string;
+  betragCent: number | null;
+  farbe: string;
+  onPress: () => void;
 }) {
   const f = useFarben();
-  const farbe = akzent(f, modul).flaeche;
-  const eigene = buchungen.filter(
-    (b) => b.einkunftsart === modul && (personFilter === 'beide' || b.person === personFilter || b.person === 'gemeinsam'),
-  );
-  const ohneBeleg = eigene.filter((b) => !hatBeleg(b)).length;
-  const einnahmen = summenJeKategorie(eigene.filter((b) => b.typ === 'einnahme'));
-  const ausgaben = summenJeKategorie(eigene.filter((b) => b.typ === 'ausgabe'));
-  const max = Math.max(1, ...[...einnahmen, ...ausgaben].map((k) => Math.abs(k.summeCent)));
   return (
-    <Karte akzentFarbe={farbe}>
-      <T art="ueberschrift" accessibilityRole="header">
-        {titel}
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${titel}, ${unter}${betragCent !== null ? `: ${formatEuro(betragCent)}` : ''}`}
+      style={({ pressed }) => ({
+        minHeight: 64,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        borderRadius: 18,
+        backgroundColor: f.paperRaised,
+        borderLeftWidth: 6,
+        borderLeftColor: farbe,
+        opacity: pressed ? 0.8 : 1,
+      })}
+    >
+      <T art="ueberschrift" farbe={farbe} style={{ minWidth: 36 }}>
+        {roemisch}
       </T>
-      {eigene.length === 0 ? <T art="klein">Noch keine Einträge in diesem Jahr.</T> : null}
-      {einnahmen.length > 0 ? <T art="textFett">Einnahmen</T> : null}
-      {einnahmen.map((k) => (
-        <Balken key={`e${k.kategorie}`} titel={kategorieAnzeige(modul, k.kategorie)} cent={k.summeCent} max={max} farbe={f.forest} />
-      ))}
-      {einnahmen.length > 0 && ausgaben.length > 0 ? <T art="textFett">Ausgaben</T> : null}
-      {ausgaben.map((k) => (
-        <Balken key={`a${k.kategorie}`} titel={kategorieAnzeige(modul, k.kategorie)} cent={k.summeCent} max={max} farbe={k.summeCent < 0 ? f.forest : farbe} />
-      ))}
-      {modul === 'vuv' && personFilter !== 'beide' && eigene.some((b) => b.person === 'gemeinsam') ? (
-        <T art="klein">Bei Miteigentum zeigen die Balken die Beträge des ganzen Objekts.</T>
-      ) : null}
-      {ohneBeleg > 0 ? (
-        <Knopf
-          titel={`${ohneBeleg} ${ohneBeleg === 1 ? 'Eintrag' : 'Einträge'} ohne Beleg zeigen`}
-          art="leise"
-          symbol="alert-circle"
-          onPress={() => router.push({ pathname: pfad, params: { filter: 'ohneBeleg', t: String(Date.now()) } })}
-        />
-      ) : null}
-      <Knopf titel="Zu den Einträgen" art="leise" symbol="arrow-right" onPress={() => router.push(pfad)} />
-    </Karte>
-  );
-}
-
-function Balken({ titel, cent, max, farbe }: { titel: string; cent: number; max: number; farbe: string }) {
-  return (
-    <View style={{ gap: 4 }} accessible accessibilityLabel={`${titel}: ${formatEuro(cent)}`}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-        <T style={{ flexShrink: 1 }}>{titel}</T>
-        <T art="zahl" style={{ flexShrink: 0 }}>
-          {formatEuro(cent)}
-        </T>
+      <View style={{ flex: 1 }}>
+        <T art="textFett">{titel}</T>
+        <T art="klein">{unter}</T>
       </View>
-      <View style={{ height: 8, borderRadius: 2, width: `${Math.max(2, (Math.abs(cent) / max) * 100)}%`, backgroundColor: farbe }} />
-    </View>
-  );
-}
-
-function Zeile({ titel, cent, fett, farbe }: { titel: string; cent: number; fett?: boolean; farbe?: string }) {
-  const f = useFarben();
-  return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }} accessible accessibilityLabel={`${titel}: ${formatEuro(cent)}`}>
-      <T art={fett ? 'textFett' : 'text'} farbe={farbe} style={{ flexShrink: 1 }}>
-        {titel}
-      </T>
-      <T art="zahl" farbe={cent < 0 ? f.seal : undefined} style={{ flexShrink: 0 }}>
-        {formatEuro(cent)}
-      </T>
-    </View>
+      {betragCent !== null ? (
+        <T art="zahl" farbe={betragCent < 0 ? f.seal : undefined} style={{ fontFamily: SCHRIFT.titel }}>
+          {formatEuro(betragCent)}
+        </T>
+      ) : null}
+      <Feather name="chevron-right" size={20} color={f.inkSoft} />
+    </Pressable>
   );
 }

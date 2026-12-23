@@ -200,6 +200,52 @@ export function BetonteUeberschrift({
   );
 }
 
+/**
+ * Zeile mit Info-Zeichen (Wunsch Oli 23.12.2026: Erläuterungen nur auf Wunsch). Antippen klappt den
+ * Erklärtext auf und zu; am Computer erscheint er auch, solange die Maus darüber steht.
+ */
+export function InfoZeile({
+  children,
+  info,
+  aufDunkel,
+  zu,
+}: {
+  children: React.ReactNode;
+  info: string;
+  aufDunkel?: boolean;
+  /** Wofür die Erklärung ist, für VoiceOver/TalkBack („Erklärung zu …“) */
+  zu?: string;
+}) {
+  const f = useFarben();
+  const [offen, setOffen] = React.useState(false);
+  const [schweben, setSchweben] = React.useState(false);
+  const sichtbar = offen || schweben;
+  return (
+    <View style={{ gap: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ flex: 1 }}>{children}</View>
+        <Pressable
+          onPress={() => setOffen((x) => !x)}
+          onHoverIn={() => setSchweben(true)}
+          onHoverOut={() => setSchweben(false)}
+          accessibilityRole="button"
+          accessibilityLabel={zu ? `Erklärung zu ${zu}` : 'Erklärung'}
+          accessibilityState={{ expanded: sichtbar }}
+          hitSlop={4}
+          style={{ width: TIPPFLAECHE, height: TIPPFLAECHE, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <Feather name="info" size={20} color={aufDunkel ? f.champagnerText : f.inkSoft} />
+        </Pressable>
+      </View>
+      {sichtbar ? (
+        <T art="klein" farbe={aufDunkel ? f.aufNachtblau : undefined} accessibilityLiveRegion="polite">
+          {info}
+        </T>
+      ) : null}
+    </View>
+  );
+}
+
 export function Trennlinie() {
   const f = useFarben();
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: f.hairline, marginVertical: 8 }} />;

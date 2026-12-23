@@ -117,3 +117,23 @@ export function fristText(tage: number): string {
   if (tage === 1) return 'morgen';
   return `in ${tage} Tagen`;
 }
+
+export interface FristenUeberblick {
+  /** Ältestes Jahr, für das eine freiwillige Erklärung noch möglich ist */
+  freiwillig: Frist | null;
+  /** Nächste Abgabefrist für Pflichtveranlagte */
+  pflicht: Frist | null;
+  /** Nächster Vorauszahlungstermin (nur wenn Vorauszahlungen festgesetzt sind) */
+  vorauszahlung: Frist | null;
+}
+
+/** Die drei Fristen, die in der Übersicht stehen (Wunsch Oli 23.12.2026). */
+export function fristenUeberblick(heute: string, land: Bundesland, optionen: { mitBerater?: boolean; vorauszahlungen?: boolean }): FristenUeberblick {
+  const liste = kommendeFristen(heute, land, { ...optionen, jahre: fristJahre(heute) });
+  const erste = (art: FristArt | FristArt[]) => liste.find((f) => (Array.isArray(art) ? art.includes(f.art) : f.art === art)) ?? null;
+  return {
+    freiwillig: erste('freiwillig'),
+    pflicht: erste(['abgabe', 'abgabeBerater']),
+    vorauszahlung: optionen.vorauszahlungen ? erste('vorauszahlung') : null,
+  };
+}

@@ -1,5 +1,5 @@
 import { feiertage, istFeiertag, naechsterWerktag, ostersonntag, wochentag } from '../feiertage';
-import { abgabefrist, abgabefristBerater, freiwilligFrist, kommendeFristen, tageBis, vorauszahlungstermine } from '../fristen';
+import { abgabefrist, abgabefristBerater, freiwilligFrist, fristenUeberblick, kommendeFristen, tageBis, vorauszahlungstermine } from '../fristen';
 
 describe('Feiertage einzelner Länder', () => {
   it('Frauentag Berlin ab 2019, Mecklenburg-Vorpommern ab 2023', () => {
@@ -86,5 +86,24 @@ describe('Fristen-Hilfen', () => {
     const { fristJahre, fristText } = jest.requireActual('../fristen');
     expect(fristJahre('2026-12-20')).toEqual([2022, 2023, 2024, 2025, 2026]);
     expect([fristText(0), fristText(1), fristText(11)]).toEqual(['heute', 'morgen', 'in 11 Tagen']);
+  });
+});
+
+describe('Fristen-Überblick für die Übersicht (Oli 23.12.2026)', () => {
+  it('am 23.12.2026: freiwillig letztmals für 2022 (bis 31.12.2026), Pflichtabgabe 2026 bis 02.08.2027, VZ 10.03.2027', () => {
+    const u = fristenUeberblick('2026-12-23', 'BY', { vorauszahlungen: true });
+    expect([u.freiwillig?.jahr, u.freiwillig?.datum]).toEqual([2022, '2026-12-31']);
+    expect([u.pflicht?.jahr, u.pflicht?.datum]).toEqual([2026, '2027-08-02']); // 31.07.2027 ist ein Samstag
+    expect(u.vorauszahlung?.datum).toBe('2027-03-10');
+  });
+  it('ab 01.01.2027 rückt die freiwillige Erklärung auf 2023; ohne Vorauszahlungen kein VZ-Termin; mit Berater längere Frist', () => {
+    const u = fristenUeberblick('2027-01-04', 'BY', { mitBerater: true });
+    expect(u.freiwillig?.jahr).toBe(2023);
+    expect(u.vorauszahlung).toBeNull();
+    expect([u.pflicht?.art, u.pflicht?.jahr, u.pflicht?.datum]).toEqual(['abgabeBerater', 2025, '2027-03-01']);
+  });
+  it('mit Berater am 23.12.2026: nächste Pflichtabgabe ist 2025 am 01.03.2027', () => {
+    const u = fristenUeberblick('2026-12-23', 'BY', { mitBerater: true });
+    expect([u.pflicht?.art, u.pflicht?.jahr, u.pflicht?.datum]).toEqual(['abgabeBerater', 2025, '2027-03-01']);
   });
 });

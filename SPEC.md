@@ -586,6 +586,8 @@ Schriften (über `@expo-google-fonts`): Space Grotesk für Überschriften und Be
 
 **Beleg im Mittelpunkt (Oli 23.12.2026):** Die Übersicht beginnt mit der Karte „Deine Belege“ (erfasste Ausgaben, mit/ohne Beleg, Eingangskorb) und dem Knopf „Beleg erfassen“. Die Schnellerfassung fragt nur Foto/PDF, Betrag, Datum, Bereich, Kategorie (bei Vermietung das Objekt, bei zwei Personen die Person); alles Weitere im vollen Formular. **Zwei Versionen aus einem Code:** Einstellung „Ansicht“ (Nur Belege / Voll); die kostenlose Beleg-App entsteht mit `EXPO_PUBLIC_VARIANTE=belege` (EAS-Profil `belege`, eigener Name und Bundle-ID `de.steuerakte.belege`) und zeigt nur Erfassen, Listen und Export.
 
+**Übersicht kurz und klar (Oli 23.12.2026, E-79):** Erläuterungen stehen hinter einem Info-Zeichen. Reihenfolge: „Deine Belege“, Warn-Knopf „Was fehlt noch?“ (öffnet die Liste), Tipp, zuletzt erfasst, Export, Steuer, Fristen (freiwillig letztmals / Pflichtabgabe / Vorauszahlung), „Deine Einkünfte“ mit einem Knopf je Einkunftsart (Paragraf sichtbar) und Gesamt. Arbeitnehmer-Reiter: Seite „Homeoffice oder Arbeitszimmer?“ mit Prüfung der Voraussetzungen und Vergleich.
+
 **Barrierefreiheit:** dynamische Schriftgröße des Systems wird unterstützt, alle Bedienelemente mit VoiceOver/TalkBack-Beschriftung, Kontrast mindestens WCAG AA, Farbe nie als einziges Signal (Nachzahlung/Erstattung auch als Text), Tippflächen mindestens 44 × 44 pt. Bedienbar mit einer Hand, Beleg in unter 20 Sekunden erfasst.
 
 ## 13. Phasen

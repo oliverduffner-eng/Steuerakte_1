@@ -3,6 +3,7 @@
  * Grenz-, Durchschnitts- und persönlicher Steuersatz mit Erklärung, Vergleich der Veranlagungsformen,
  * „Was fehlt noch?“.
  */
+import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import React, { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
@@ -11,7 +12,7 @@ import { wasFehltNoch, type FehltHinweis } from '../domain/berechnung/wasFehlt';
 import { formatEuro, formatProzent } from '../domain/geld';
 import { statusText } from '../domain/jahreswerte';
 import type { Einkunftsart, Haushalt, PersonenFilter } from '../domain/typen';
-import { Karte, KeineBeratung, Knopf, T, Trennlinie } from './komponenten';
+import { InfoZeile, Karte, KeineBeratung, Knopf, T, Trennlinie } from './komponenten';
 import { TIPPFLAECHE, useFarben } from './theme';
 
 export function useSteuerErgebnis(daten: Steuerdaten | null, haushalt: Haushalt | null, jahr: number) {
@@ -58,15 +59,15 @@ export function SteuerKarte({ daten, haushalt, jahr, personFilter }: { daten: St
                 {formatEuro(Math.abs(g))}
               </T>
             </View>
-            <SatzZeile titel="Grenzsteuersatz" wert={r.grenzsteuersatz} />
-            <T art="klein">
-              Jeder weitere Euro, den du absetzt, spart dir etwa {Math.round(r.grenzsteuersatz / 100)} Cent (Einkommensteuer, Soli und Kirchensteuer). Ein weiterer
-              Euro Einkommen kostet dich ebenso viel.
-            </T>
-            <SatzZeile titel="Durchschnittssteuersatz" wert={r.durchschnittssteuersatz} />
-            <T art="klein">Tarifliche Einkommensteuer geteilt durch das zu versteuernde Einkommen ({formatEuro(r.zveCent)}).</T>
-            <SatzZeile titel="Persönlicher Steuersatz" wert={r.persoenlicherSteuersatz} />
-            <T art="klein">Einkommensteuer nach Ermäßigungen im Verhältnis zur Summe deiner Einkünfte ({formatEuro(r.summeEinkuenfteCent)}): so viel von dem, was du verdienst, geht an Einkommensteuer.</T>
+            <InfoZeile zu="Grenzsteuersatz" info={`Jeder weitere Euro, den du absetzt, spart dir etwa ${Math.round(r.grenzsteuersatz / 100)} Cent (Einkommensteuer, Soli und Kirchensteuer).`}>
+              <SatzZeile titel="Grenzsteuersatz" wert={r.grenzsteuersatz} />
+            </InfoZeile>
+            <InfoZeile zu="Durchschnittssteuersatz" info={`Tarifliche Einkommensteuer geteilt durch das zu versteuernde Einkommen (${formatEuro(r.zveCent)}).`}>
+              <SatzZeile titel="Durchschnittssteuersatz" wert={r.durchschnittssteuersatz} />
+            </InfoZeile>
+            <InfoZeile zu="persönlichem Steuersatz" info={`Einkommensteuer nach Ermäßigungen im Verhältnis zur Summe deiner Einkünfte (${formatEuro(r.summeEinkuenfteCent)}).`}>
+              <SatzZeile titel="Persönlicher Steuersatz" wert={r.persoenlicherSteuersatz} />
+            </InfoZeile>
             {status ? <T art="klein" farbe={f.goldText}>Rechenwerte: {status}.</T> : null}
           </View>
         );
@@ -74,16 +75,17 @@ export function SteuerKarte({ daten, haushalt, jahr, personFilter }: { daten: St
       {vergleich ? (
         <>
           <Trennlinie />
-          <T art="textFett">Veranlagungsformen im Vergleich</T>
-          <T art="klein">
-            Zusammen: {formatEuro(vergleich.zusammenCent)} · Einzeln: {formatEuro(vergleich.einzelCent)} (Einkommensteuer, Soli, Kirchensteuer).{' '}
-            {vergleich.vorteilZusammenCent > 0
-              ? `Zusammenveranlagung ist um ${formatEuro(vergleich.vorteilZusammenCent)} günstiger.`
-              : vergleich.vorteilZusammenCent < 0
-                ? `Einzelveranlagung ist um ${formatEuro(-vergleich.vorteilZusammenCent)} günstiger.`
-                : 'Beide Formen führen zur gleichen Steuer.'}
-            {haushalt.veranlagung === 'einzel' ? ' Gewählt ist Einzelveranlagung (Einstellungen).' : ''} Der Vergleich ist erst aussagekräftig, wenn alles eingetragen ist.
-          </T>
+          <InfoZeile zu="Veranlagungsformen"
+            info={`Zusammen ${formatEuro(vergleich.zusammenCent)}, einzeln ${formatEuro(vergleich.einzelCent)} (Einkommensteuer, Soli, Kirchensteuer).${haushalt.veranlagung === 'einzel' ? ' Gewählt ist Einzelveranlagung (Einstellungen).' : ''} Aussagekräftig erst, wenn alles eingetragen ist.`}
+          >
+            <T art="textFett">
+              {vergleich.vorteilZusammenCent > 0
+                ? `Zusammen ${formatEuro(vergleich.vorteilZusammenCent)} günstiger`
+                : vergleich.vorteilZusammenCent < 0
+                  ? `Einzeln ${formatEuro(-vergleich.vorteilZusammenCent)} günstiger`
+                  : 'Zusammen und einzeln gleich'}
+            </T>
+          </InfoZeile>
         </>
       ) : null}
       <Knopf titel="Rechenweg Schritt für Schritt" art="sekundaer" symbol="list" onPress={() => router.push('/steuer')} />
@@ -101,6 +103,47 @@ function SatzZeile({ titel, wert }: { titel: string; wert: number }) {
   );
 }
 
+/** Auffälliger Knopf „Was fehlt noch?“ für die Übersicht (Wunsch Oli 23.12.2026): öffnet die Liste. */
+export function WasFehltKnopf({ daten, haushalt, jahr, aktiveModule }: { daten: Steuerdaten | null; haushalt: Haushalt; jahr: number; aktiveModule: readonly Einkunftsart[] }) {
+  const f = useFarben();
+  const liste = useMemo<FehltHinweis[]>(() => (daten ? wasFehltNoch(daten, haushalt, jahr, aktiveModule) : []), [daten, haushalt, jahr, aktiveModule]);
+  if (!daten) return null;
+  const wichtig = liste.filter((h) => h.art === 'wichtig').length;
+  const tipps = liste.length - wichtig;
+  const farbe = wichtig ? f.seal : liste.length ? f.goldText : f.forest;
+  const titel = liste.length === 0 ? 'Nichts Offensichtliches offen' : `Was fehlt noch? ${liste.length} ${liste.length === 1 ? 'Punkt' : 'Punkte'}`;
+  const unter = liste.length === 0 ? 'Gut gemacht!' : [wichtig ? `${wichtig} wichtig` : '', tipps ? `${tipps} ${tipps === 1 ? 'Tipp' : 'Tipps'}` : ''].filter(Boolean).join(' · ');
+  return (
+    <Pressable
+      onPress={() => router.push('/was-fehlt')}
+      accessibilityRole="button"
+      accessibilityLabel={`${titel}. ${unter}`}
+      accessibilityHint="Öffnet die Liste"
+      style={({ pressed }) => ({
+        minHeight: 64,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        padding: 14,
+        borderRadius: 18,
+        borderWidth: 2,
+        borderColor: farbe,
+        backgroundColor: f.paperRaised,
+        opacity: pressed ? 0.8 : 1,
+      })}
+    >
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: farbe, alignItems: 'center', justifyContent: 'center' }}>
+        <Feather name={liste.length ? 'alert-triangle' : 'check'} size={22} color={f.aufAkzent} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <T art="textFett">{titel}</T>
+        <T art="klein">{unter}</T>
+      </View>
+      {liste.length ? <Feather name="chevron-right" size={22} color={f.inkSoft} /> : null}
+    </Pressable>
+  );
+}
+
 export function WasFehltKarte({ daten, haushalt, jahr, aktiveModule }: { daten: Steuerdaten | null; haushalt: Haushalt; jahr: number; aktiveModule: readonly Einkunftsart[] }) {
   const f = useFarben();
   const liste = useMemo<FehltHinweis[]>(() => (daten ? wasFehltNoch(daten, haushalt, jahr, aktiveModule) : []), [daten, haushalt, jahr, aktiveModule]);
@@ -112,15 +155,16 @@ export function WasFehltKarte({ daten, haushalt, jahr, aktiveModule }: { daten: 
       </T>
       {liste.length === 0 ? <T art="klein">Nichts Offensichtliches. Gut gemacht!</T> : null}
       {liste.map((h) => {
+        const farbe = h.art === 'wichtig' ? f.seal : f.goldText;
         const inhalt = (
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <T art="textFett" farbe={h.art === 'wichtig' ? f.seal : f.goldText}>
-              {h.art === 'wichtig' ? '!' : '•'}
-            </T>
+          <View style={{ flexDirection: 'row', gap: 10, borderLeftWidth: 4, borderLeftColor: farbe, paddingLeft: 10, paddingVertical: 6 }}>
+            <Feather name={h.art === 'wichtig' ? 'alert-triangle' : 'info'} size={20} color={farbe} />
             <View style={{ flex: 1, gap: 2 }}>
+              <T art="textFett" farbe={h.art === 'wichtig' ? f.seal : undefined}>{h.art === 'wichtig' ? 'Wichtig' : 'Tipp'}</T>
               <T>{h.text}</T>
               <T art="klein">{h.fundstelle}</T>
             </View>
+            {h.ziel ? <Feather name="chevron-right" size={20} color={f.inkSoft} /> : null}
           </View>
         );
         return h.ziel ? (
