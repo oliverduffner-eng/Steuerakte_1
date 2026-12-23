@@ -266,7 +266,7 @@ export function Segment<W extends string>({
   fehler?: string;
 }) {
   const f = useFarben();
-  // Design Nr. 1 „Champagner & Nachtblau“: aktive Auswahl immer als Nachtblau-Pille; `farbe` wird bewusst nicht mehr verwendet
+  // Design Nr. 1 „Champagner & Nachtblau“: aktive Auswahl als Pille in f.auswahl (hell Nachtblau, dunkel Champagner); `farbe` wird bewusst nicht mehr verwendet
   void farbe;
   const akz = f.auswahl;
   return (

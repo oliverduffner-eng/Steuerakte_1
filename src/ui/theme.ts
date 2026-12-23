@@ -21,7 +21,7 @@ export interface Farben {
   seal: string;
   /** Text auf Akzentflächen (Knöpfe) */
   aufAkzent: string;
-  /** Nachtblau: dunkle Kopfkarte, aktive Auswahl */
+  /** Nachtblau: dunkle Kopfkarte (aktive Auswahl siehe `auswahl`) */
   nachtblau: string;
   aufNachtblau: string;
   /** Champagner: Hauptknöpfe */
@@ -38,7 +38,7 @@ export interface Farben {
 }
 
 // Design Nr. 1 „Champagner & Nachtblau“ (Oli 23.12.2026, E-78): warmes Elfenbein als Hintergrund,
-// Nachtblau für Text, Kopfkarte und Auswahl, Champagner für Hauptknöpfe, Gold für hervorgehobene Wörter.
+// Nachtblau für Text, Kopfkarte und (hell) Auswahl, Champagner für Hauptknöpfe, Gold für hervorgehobene Wörter.
 // Bewusst kein Braun: Flächen bleiben hell bzw. nachtblau, Gold nur für einzelne Wörter.
 // Die Namen der Akzent-Schlüssel (gold, forest …) bleiben aus technischen Gründen.
 // Alle Textfarben ≥ 4,5:1 auf Hintergrund und Karte (Test in __tests__/theme.test.ts).
