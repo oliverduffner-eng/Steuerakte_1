@@ -31,6 +31,23 @@ describe('Schnellerfassung (Beleg im Mittelpunkt, 23.12.2026)', () => {
     const k = schnellEingabe({ ...basis, einkunftsart: 'privat', kategorie: 'kinderbetreuung' }, paar, [], {});
     expect(!k.ok && k.brauchtDetails).toBe(true);
   });
+  it('falscher Typ der Kategorie (Miete als Ausgabe) → Fehler', () => {
+    const r = schnellEingabe({ ...basis, einkunftsart: 'vuv', kategorie: 'miete', objektId: 'o1' }, paar, [objekt()], {});
+    expect(r.ok).toBe(false);
+  });
+  it('Vermietung Einnahme: 100 %, Person aus dem Eigentum (nur A)', () => {
+    const o = objekt({ eigentum: [{ person: 'A', anteilProzent: 10000 }], vermieteterAnteilProzent: 5000 });
+    const r = schnellEingabe({ ...basis, einkunftsart: 'vuv', typ: 'einnahme', kategorie: 'miete', objektId: 'o1', betragCent: 85000 }, paar, [o], {});
+    expect(r.ok && [r.eingabe.person, r.eingabe.anteilProzent, r.eingabe.typ]).toEqual(['A', 10000, 'einnahme']);
+  });
+  it('Steuerjahr folgt dem Datum (Beleg vom 31.12.2025 → 2025)', () => {
+    const r = schnellEingabe({ ...basis, datum: '2025-12-31' }, paar, [], {});
+    expect(r.ok && r.eingabe.steuerjahr).toBe(2025);
+  });
+  it('Privat mit Person „gemeinsam“ bleibt gemeinsam', () => {
+    const r = schnellEingabe({ ...basis, einkunftsart: 'privat', kategorie: 'spende', person: 'gemeinsam' }, paar, [], {});
+    expect(r.ok && r.eingabe.person).toBe('gemeinsam');
+  });
   it('Einnahme immer 100 %', () => {
     expect(standardAnteil('vuv', 'einnahme', 'miete', objekt({ vermieteterAnteilProzent: 5000 }), {})).toBe(10000);
   });

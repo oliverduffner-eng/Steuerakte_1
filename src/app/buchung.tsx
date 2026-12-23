@@ -82,7 +82,11 @@ interface Formular {
 export default function BuchungSeite() {
   const f = useFarben();
   const navigation = useNavigation();
-  const params = useLocalSearchParams<{ einkunftsart?: string; id?: string; vorlage?: string; typ?: string; objekt?: string; beleg?: string }>();
+  const params = useLocalSearchParams<{
+    einkunftsart?: string; id?: string; vorlage?: string; typ?: string; objekt?: string; beleg?: string;
+    /** Übergabe aus der Schnellerfassung („Mehr Details“) */
+    betrag?: string; datum?: string; kategorie?: string; person?: string; notiz?: string;
+  }>();
   const einkunftsart: Einkunftsart = EINKUNFTSARTEN.includes(params.einkunftsart as Einkunftsart)
     ? (params.einkunftsart as Einkunftsart)
     : 'arbeitnehmer';
@@ -130,7 +134,7 @@ export default function BuchungSeite() {
         const startBelege = bearbeitenId
           ? await ladeBelegeZuBuchung(umgebung.db, bearbeitenId)
           : typeof params.beleg === 'string'
-            ? [await ladeBeleg(umgebung.db, params.beleg)].filter((b): b is Beleg => b !== null && !b.geloeschtAm)
+            ? (await Promise.all(params.beleg.split(',').filter(Boolean).map((id) => ladeBeleg(umgebung.db, id)))).filter((b): b is Beleg => b !== null && !b.geloeschtAm)
             : [];
         if (!ab) {
           anfangBelege.current = startBelege.map((b) => b.id).join(',');
@@ -169,7 +173,7 @@ export default function BuchungSeite() {
         } else {
           const heute = heuteIso();
           const typ: Typ = einkunftsart === 'arbeitnehmer' ? 'ausgabe' : params.typ === 'einnahme' ? 'einnahme' : 'ausgabe';
-          const kat = einstellungen.zuletztGewaehlteKategorie[einkunftsart];
+          const kat = typeof params.kategorie === 'string' ? params.kategorie : einstellungen.zuletztGewaehlteKategorie[einkunftsart];
           const katGueltig = kat && waehlbareKategorien(einkunftsart, typ).some((k) => k.id === kat) ? kat : '';
           const aktive = alleObjekte.filter((o) => !o.archiviert);
           const objektId =
@@ -178,7 +182,8 @@ export default function BuchungSeite() {
               : aktive.length === 1
                 ? aktive[0].id
                 : '';
-          const person: PersonId = personFilter === 'B' ? 'B' : 'A';
+          const person: Zuordnung =
+            params.person === 'A' || params.person === 'B' || params.person === 'gemeinsam' ? params.person : personFilter === 'B' ? 'B' : 'A';
           const start: Formular = {
             typ,
             objektId,
@@ -190,20 +195,22 @@ export default function BuchungSeite() {
             steuerfrei: false,
             person,
             kategorie: katGueltig,
-            betrag: '',
+            betrag: typeof params.betrag === 'string' ? params.betrag : '',
             // Im laufenden Jahr: heute. In einem anderen Jahr: Datum bewusst eingeben lassen.
-            datum: Number(heute.slice(0, 4)) === jahr ? formatDeutschesDatum(heute) : '',
+            datum: typeof params.datum === 'string' ? params.datum : Number(heute.slice(0, 4)) === jahr ? formatDeutschesDatum(heute) : '',
             steuerjahr: null,
             anteil: prozentEingabe(
               standardAnteil(einkunftsart, typ, katGueltig, alleObjekte.find((o) => o.id === objektId), einstellungen.zuletztGewaehlterAnteil),
             ),
-            beschreibung: '',
+            beschreibung: typeof params.notiz === 'string' ? params.notiz : '',
             belegVerweis: '',
             kindId: '',
             arbeitskosten: '',
           };
           if (!ab) {
-            anfang.current = JSON.stringify(start);
+            // Aus der Schnellerfassung übernommene Angaben gelten als ungespeicherte Änderung (Abbrechen fragt nach)
+            const ausSchnell = [params.betrag, params.datum, params.kategorie, params.notiz].some((x) => typeof x === 'string' && x !== '');
+            anfang.current = ausSchnell ? '' : JSON.stringify(start);
             setForm(start);
           }
         }

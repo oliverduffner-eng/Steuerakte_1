@@ -266,7 +266,7 @@ export function Segment<W extends string>({
   fehler?: string;
 }) {
   const f = useFarben();
-  // Vorlage: aktive Auswahl als Anthrazit-Pille; die Modulfarbe bleibt für den Rahmen erhalten
+  // Vorlage Depot-Cockpit: aktive Auswahl immer als Anthrazit-Pille; `farbe` wird bewusst nicht mehr verwendet
   void farbe;
   const akz = f.anthrazit;
   return (

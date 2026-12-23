@@ -56,8 +56,8 @@ export default function Uebersicht() {
 
         <DunkleKarte style={{ gap: 12 }}>
           <BetonteUeberschrift vor="Deine" betont="Belege" nach={String(jahr)} aufDunkel />
-          <View accessible accessibilityLabel={`Erfasste Ausgaben ${jahr}: ${formatEuro(summeAusgaben)}`}>
-            <T art="klein" farbe={f.aufAnthrazit}>Erfasste Ausgaben</T>
+          <View accessible accessibilityLabel={`Belegsumme der Ausgaben ${jahr}, brutto vor Anteilen: ${formatEuro(summeAusgaben)}`}>
+            <T art="klein" farbe={f.aufAnthrazit}>Belegsumme Ausgaben (brutto, vor Anteilen)</T>
             <T art="zahlGross" farbe={f.aufAnthrazit} style={{ fontSize: 44, lineHeight: 52 }}>
               {formatEuro(summeAusgaben)}
             </T>

@@ -232,6 +232,14 @@ describe('Einstellungen', () => {
     expect(neu.ersterStartErledigt).toBe(true);
     expect(neu.aktiveModule).toEqual(['arbeitnehmer']);
   });
+  it('Ansicht: Standard „voll“, „belege“ wird gespeichert, unbekannter Wert fällt auf „voll“ zurück', async () => {
+    const u = await bereit();
+    expect((await ladeEinstellungen(u.db)).ansicht).toBe('voll');
+    await speichereEinstellung(u.db, 'ansicht', 'belege');
+    expect((await ladeEinstellungen(u.db)).ansicht).toBe('belege');
+    await u.db.runAsync("UPDATE einstellung SET wert = '\"irgendwas\"' WHERE schluessel = 'ansicht'", []);
+    expect((await ladeEinstellungen(u.db)).ansicht).toBe('voll');
+  });
   it('beschädigter Wert führt zu klarer Meldung statt stiller Standardwerte', async () => {
     const u = await bereit();
     await u.db.runAsync("INSERT INTO einstellung VALUES ('aktiveModule', '{kaputt')", []);

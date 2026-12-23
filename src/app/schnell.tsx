@@ -4,7 +4,7 @@
  */
 import Feather from '@expo/vector-icons/Feather';
 import { router, useNavigation } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import type { Beleg } from '../domain/belege';
 import { formatDeutschesDatum, heuteIso, parseDeutschesDatum } from '../domain/datum';
@@ -37,7 +37,12 @@ export default function SchnellSeite() {
   const bereiche = BEREICHE.filter((b) => einstellungen.aktiveModule.includes(b.id));
   const [ea, setEa] = useState<Einkunftsart>(bereiche[0]?.id ?? 'arbeitnehmer');
   const [typ, setTyp] = useState<Typ>('ausgabe');
-  const [kategorie, setKategorie] = useState(einstellungen.zuletztGewaehlteKategorie[bereiche[0]?.id ?? 'arbeitnehmer'] ?? '');
+  const [kategorie, setKategorie] = useState(() => {
+    // Gemerkte Kategorie nur vorbelegen, wenn sie zur Ausgabe passt (z. B. nicht „Miete“ als Ausgabe)
+    const start = bereiche[0]?.id ?? 'arbeitnehmer';
+    const k = einstellungen.zuletztGewaehlteKategorie[start];
+    return k && waehlbareKategorien(start, 'ausgabe').some((x) => x.id === k) ? k : '';
+  });
   const [alleKategorien, setAlleKategorien] = useState(false);
   const [betrag, setBetrag] = useState('');
   const [datum, setDatum] = useState(formatDeutschesDatum(heuteIso()));
@@ -49,6 +54,8 @@ export default function SchnellSeite() {
   const [fehler, setFehler] = useState<string[]>([]);
   const [erfolg, setErfolg] = useState<string | null>(null);
   const [speichert, setSpeichert] = useState(false);
+  // Sperre gegen Doppeltipp, bevor React neu zeichnet
+  const sperre = useRef(false);
   const farbe = akzent(f, ea).flaeche;
 
   useEffect(() => {
@@ -71,7 +78,7 @@ export default function SchnellSeite() {
     return zuletzt ? [...l.filter((k) => k.id === zuletzt), ...l.filter((k) => k.id !== zuletzt)] : l;
   }, [ea, typWirklich, einstellungen.zuletztGewaehlteKategorie]);
   const gewaehlt = kategorieFinden(ea, kategorie);
-  const sichtbar = alleKategorien ? kategorien : kategorien.slice(0, KURZLISTE);
+  const sichtbar = alleKategorien ? [...kategorien] : kategorien.slice(0, KURZLISTE);
   if (gewaehlt && !sichtbar.some((k) => k.id === gewaehlt.id)) sichtbar.push(gewaehlt);
 
   if (!haushalt) return null;
@@ -107,6 +114,8 @@ export default function SchnellSeite() {
       setFehler(r.fehler);
       return;
     }
+    if (sperre.current) return;
+    sperre.current = true;
     setSpeichert(true);
     try {
       await legeBuchungAn(umgebung, r.eingabe, haushalt, belege.map((b) => b.id));
@@ -114,6 +123,7 @@ export default function SchnellSeite() {
     } catch (e) {
       setFehler([fehlerText(e)]);
       setSpeichert(false);
+      sperre.current = false;
       return;
     }
     const text = `Gespeichert: ${gewaehlt?.anzeige ?? kategorie}, ${formatEuro(r.eingabe.betragCent)}${belege.length ? ', mit Beleg' : ', noch ohne Beleg'}.`;
@@ -123,6 +133,7 @@ export default function SchnellSeite() {
     } catch (e) {
       // Der Eintrag ist gespeichert; nur die Vorbelegung fürs nächste Mal fehlt. Sichtbar melden, hier bleiben.
       setSpeichert(false);
+      sperre.current = false;
       setErfolg(text);
       setBelege([]);
       setBetrag('');
@@ -135,6 +146,7 @@ export default function SchnellSeite() {
       router.back();
       return;
     }
+    sperre.current = false;
     setErfolg(text);
     setBelege([]);
     setBetrag('');
@@ -144,7 +156,18 @@ export default function SchnellSeite() {
   const details = () => {
     router.replace({
       pathname: '/buchung',
-      params: { einkunftsart: ea, typ: typWirklich, ...(objektId ? { objekt: objektId } : {}), ...(belege[0] ? { beleg: belege[0].id } : {}) },
+      // Alles Eingegebene mitnehmen, auch alle Fotos
+      params: {
+        einkunftsart: ea,
+        typ: typWirklich,
+        person,
+        ...(objektId ? { objekt: objektId } : {}),
+        ...(belege.length ? { beleg: belege.map((b) => b.id).join(',') } : {}),
+        ...(betrag ? { betrag } : {}),
+        ...(datum ? { datum } : {}),
+        ...(kategorie ? { kategorie } : {}),
+        ...(beschreibung ? { notiz: beschreibung } : {}),
+      },
     });
   };
 
