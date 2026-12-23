@@ -1,4 +1,4 @@
-import { istMittelpunkt, monateOhneMittelpunkt, pruefeArbeitszimmerAngaben, vergleicheArbeitszimmer, type ArbeitszimmerAngaben } from '../arbeitszimmer';
+import { istMittelpunkt, monateOhneMittelpunkt, tageAusserhalb, pruefeArbeitszimmerAngaben, vergleicheArbeitszimmer, type ArbeitszimmerAngaben } from '../arbeitszimmer';
 
 // Erfundenes Beispiel
 const basis: ArbeitszimmerAngaben = {
@@ -77,10 +77,34 @@ describe('Arbeitszimmer oder Homeoffice-Pauschale (E-79, E-80)', () => {
     expect(r.arbeitszimmerGesamtCent).toBe(0);
     expect(r.empfehlung).toBe('homeoffice');
   });
+  it('Wohnung gehört allein dem Partner (0 %): nur Nebenkosten nach Fläche (720 €) → Jahrespauschale besser', () => {
+    const r = vergleicheArbeitszimmer({ ...basis, eigenerAnteilProzent: 0, homeofficeTage: 100 });
+    expect(r.tatsaechlichCent).toBe(72000);
+    expect(r.arbeitszimmerArt).toBe('pauschale');
+    expect(r.arbeitszimmerGesamtCent).toBe(126000);
+  });
+  it('Grenze eigener Anteil greift und Zimmerkosten 300 € kommen dazu', () => {
+    const r = vergleicheArbeitszimmer({ ...basis, zimmerQm: 60, eigenerAnteilProzent: 5000, zimmerkostenCent: 30000 });
+    expect(r.tatsaechlichCent).toBe(960000 + 30000);
+  });
+  it('Jahrespauschale ab 15.03.: keine Tagespauschale für die 14 Märztage; 30 Tage außerhalb → nur 16 × 6 €', () => {
+    expect(tageAusserhalb(2026, '2026-03-15', '2026-12-31')).toEqual({ gesamt: 73, angebrochen: 14 });
+    const r = vergleicheArbeitszimmer({ ...basis, von: '2026-03-15', grundkostenJahrCent: 0, nutzungskostenJahrCent: 0, homeofficeTage: 100, homeofficeTageUebrigeMonate: 30 });
+    expect(r.arbeitszimmerArt).toBe('pauschale');
+    expect(r.arbeitszimmerGesamtCent).toBe(105000 + 9600);
+  });
+  it('Schaltjahr 2028: 2 volle Monate und 60 Tage (mit 29.02.) außerhalb; Pauschale ab 01.03. = 10/12', () => {
+    const r = vergleicheArbeitszimmer({ ...basis, jahr: 2027, von: '2027-03-01', bis: '2027-12-31' });
+    expect(r.pauschaleCent).toBe(105000);
+    expect(monateOhneMittelpunkt(2028, '2028-03-01', '2028-12-31')).toBe(2);
+    expect(tageAusserhalb(2028, '2028-03-01', '2028-12-31')).toEqual({ gesamt: 60, angebrochen: 0 });
+  });
   it('Eingabefehler werden gemeldet', () => {
     expect(pruefeArbeitszimmerAngaben({ ...basis, von: '2025-12-01', zimmerQm: 120 })).toHaveLength(2);
     expect(pruefeArbeitszimmerAngaben({ ...basis, von: '2026-06-01', bis: '2026-05-01' })).toHaveLength(1);
-    expect(pruefeArbeitszimmerAngaben({ ...basis, eigenerAnteilProzent: 0 })).toHaveLength(1);
+    expect(pruefeArbeitszimmerAngaben({ ...basis, eigenerAnteilProzent: 10001 })).toHaveLength(1);
+    // bis 10.10.: nur 82 Tage außerhalb
+    expect(pruefeArbeitszimmerAngaben({ ...basis, bis: '2026-10-10', homeofficeTageUebrigeMonate: 100 })).toHaveLength(1);
     expect(pruefeArbeitszimmerAngaben({ ...basis, homeofficeTageUebrigeMonate: 300 })).toHaveLength(1);
     expect(() => vergleicheArbeitszimmer({ ...basis, bis: '2026-13-01' })).toThrow(/Zeitraum/);
   });
