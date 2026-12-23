@@ -69,4 +69,19 @@ describe('Belegsuche', () => {
   it('Beleg ohne Eintrag: nur Notiz und Datum', () => {
     expect(belegPasst({ ...beleg, buchungIds: [] }, 'bürostuhl', texte)).toBe(false);
   });
+  it('Betrag mit Tausenderpunkt, auch ohne Punkt gesucht', () => {
+    const t = (id: string) => (id === 'e2' ? eintragSuchtexte({ beschreibung: '', einkunftsart: 'vuv', kategorie: 'erhaltung', betragCent: 123456, datum: '2026-04-01' }) : []);
+    const b2 = { notiz: '', aufgenommenAm: '2026-04-01T08:00:00', buchungIds: ['e2'] };
+    expect(belegPasst(b2, '1.234,56 €', t)).toBe(true);
+    expect(belegPasst(b2, '1234', t)).toBe(true);
+    expect(belegPasst(b2, '01.04.2026', t)).toBe(true);
+  });
+  it('mehrere verknüpfte Einträge werden alle durchsucht', () => {
+    const t = (id: string) => (id === 'x' ? ['Fachbuch'] : id === 'y' ? ['Druckerpapier'] : []);
+    expect(belegPasst({ notiz: '', aufgenommenAm: '2026-01-01T00:00:00', buchungIds: ['x', 'y'] }, 'druckerpapier fachbuch', t)).toBe(true);
+  });
+  it('ungültiges Aufnahmedatum stört die Suche nicht', () => {
+    expect(belegPasst({ notiz: 'Quittung', aufgenommenAm: 'kaputt', buchungIds: [] }, 'quittung', () => [])).toBe(true);
+    expect(belegPasst({ notiz: 'Quittung', aufgenommenAm: 'kaputt', buchungIds: [] }, '2026', () => [])).toBe(false);
+  });
 });

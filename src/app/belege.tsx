@@ -143,7 +143,7 @@ export default function BelegeSeite() {
       renderItem={({ item: b }) => (
         <Karte>
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-            <BelegVorschau beleg={b} />
+            <BelegVorschau beleg={b} onPress={ansicht === 'papierkorb' ? undefined : () => router.push({ pathname: '/beleg-ansicht', params: { id: b.id, details: '1' } })} />
             <View style={{ flex: 1, gap: 2 }}>
               <T art="textFett">{b.notiz || `Beleg vom ${formatDeutschesDatum(heuteIso(new Date(b.aufgenommenAm)))}`}</T>
               <T art="klein">

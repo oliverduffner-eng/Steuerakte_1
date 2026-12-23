@@ -34,7 +34,7 @@ export default function EinkuenfteReiter() {
 
   return (
     <View style={{ flex: 1, backgroundColor: f.paper }}>
-      <Kopfzeile roemisch="Σ" titel="Einkünfte" akzentFarbe={f.ink} />
+      <Kopfzeile roemisch="Σ" titel="Einkünfte" akzentFarbe={f.ink} mitEinstellungen />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
         {fehler ? <Meldung text={fehler} /> : null}
 

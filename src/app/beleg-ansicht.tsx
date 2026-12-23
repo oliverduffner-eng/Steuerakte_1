@@ -75,6 +75,7 @@ export default function BelegAnsicht() {
       {belege && seiten.length === 0 ? <T>Zu diesem Eintrag gibt es keinen Beleg (mehr).</T> : null}
       {seiten.map(({ beleg, datei, nr }) => (
         <View key={datei.id} style={{ gap: 6, width: breite }}>
+          {beleg.geloeschtAm && nr === 1 ? <Meldung text="Dieser Beleg liegt im Papierkorb." art="info" /> : null}
           <T art="klein">
             {beleg.notiz ? `${beleg.notiz} · ` : ''}aufgenommen am {formatDeutschesDatum(heuteIso(new Date(beleg.aufgenommenAm)))}
             {beleg.dateien.length > 1 ? ` · Seite ${nr} von ${beleg.dateien.length}` : ''}
@@ -87,7 +88,7 @@ export default function BelegAnsicht() {
               style={{ width: breite, height: hoehe, backgroundColor: f.paperRaised, borderRadius: 8 }}
               accessible
               accessibilityRole="image"
-              accessibilityLabel={`Belegfoto${beleg.dateien.length > 1 ? `, Seite ${nr}` : ''}. Mit zwei Fingern vergrößern.`}
+              accessibilityLabel={`Belegfoto${beleg.dateien.length > 1 ? `, Seite ${nr}` : ''}${Platform.OS === 'ios' ? '. Mit zwei Fingern vergrößern.' : ''}`}
             >
               {Platform.OS === 'web' ? (
                 <View style={{ width: breite, height: hoehe, alignItems: 'center', justifyContent: 'center', padding: 16 }}>
@@ -103,7 +104,7 @@ export default function BelegAnsicht() {
               <Knopf titel="PDF öffnen oder teilen" art="sekundaer" symbol="file-text" onPress={() => teilen(datei.name)} />
             </Karte>
           )}
-          {params.details === '1' && nr === 1 ? (
+          {params.details === '1' && nr === 1 && !beleg.geloeschtAm ? (
             <Knopf titel="Beleg bearbeiten und zuordnen" art="leise" symbol="edit-2" onPress={() => router.push({ pathname: '/beleg', params: { id: beleg.id } })} />
           ) : null}
         </View>

@@ -135,7 +135,9 @@ export function belegPasst(beleg: Pick<Beleg, 'notiz' | 'aufgenommenAm' | 'buchu
   const jetzt = new Date(beleg.aufgenommenAm);
   const datum = Number.isNaN(jetzt.getTime()) ? '' : formatDeutschesDatum(heuteIso(jetzt));
   const heuhaufen = [beleg.notiz, datum, ...beleg.buchungIds.flatMap((id) => eintragTexte(id))].join(' \u0000 ').toLocaleLowerCase('de-DE');
-  return woerter.every((w) => heuhaufen.includes(w));
+  // „1234“ soll auch „1.234,56 €“ finden: Tausenderpunkte zusätzlich ohne Punkt durchsuchen
+  const ohnePunkte = heuhaufen.replace(/(\d)\.(?=\d{3}(?!\d))/g, '$1');
+  return woerter.every((w) => heuhaufen.includes(w) || ohnePunkte.includes(w));
 }
 
 /** Suchtexte eines Eintrags für {@link belegPasst}. */

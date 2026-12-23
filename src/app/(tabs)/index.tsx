@@ -5,7 +5,7 @@
  */
 import Feather from '@expo/vector-icons/Feather';
 import { router, useFocusEffect } from 'expo-router';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import type { Beleg } from '../../domain/belege';
 import { formatDeutschesDatum } from '../../domain/datum';
@@ -38,13 +38,10 @@ export default function BelegeReiter() {
       setBelegFehler(fehlerText(e));
     }
   }, [umgebung.db]);
-  useEffect(() => {
-    belegeLaden();
-  }, [belegeLaden, datenStand]);
   useFocusEffect(
     useCallback(() => {
       belegeLaden();
-    }, [belegeLaden]),
+    }, [belegeLaden, datenStand]),
   );
   if (!haushalt) return null;
   const jahrBuchungen = daten.buchungen.filter((b) => b.steuerjahr === jahr);
@@ -97,7 +94,7 @@ export default function BelegeReiter() {
               <T art="klein">Antippen, um den Beleg groß anzusehen.</T>
               <ScrollView horizontal contentContainerStyle={{ gap: 10, paddingVertical: 4 }}>
                 {neueste.map((b) => (
-                  <BelegVorschau key={b.id} beleg={b} groesse={88} />
+                  <BelegVorschau key={b.id} beleg={b} groesse={88} onPress={() => router.push({ pathname: '/beleg-ansicht', params: { id: b.id, details: '1' } })} />
                 ))}
               </ScrollView>
             </>
