@@ -34,6 +34,7 @@ export default function ArbeitnehmerSeite() {
                   <Knopf titel="Pendler/Homeoffice" art="sekundaer" symbol="calendar" farbe={farbe.flaeche} onPress={() => router.push('/wochenmuster')} style={{ flex: 1 }} />
                   <Knopf titel="Rechner" art="sekundaer" symbol="percent" farbe={farbe.flaeche} onPress={() => router.push('/rechner')} style={{ flex: 1 }} />
                 </View>
+                <Knopf titel="Homeoffice oder Arbeitszimmer?" art="leise" symbol="home" farbe={farbe.flaeche} onPress={() => router.push('/arbeitszimmer')} />
                 <Knopf titel="Besondere Lohnfälle (Abfindung, Elterngeld …)" art="leise" symbol="briefcase" farbe={farbe.flaeche} onPress={() => router.push('/lohnfaelle')} />
               </>
             ) : null}

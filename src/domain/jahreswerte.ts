@@ -76,6 +76,8 @@ export interface WerteJeJahr {
   kleinunternehmer: Jahreswert<Kleinunternehmergrenzen>;
   entfernungspauschale: Jahreswert<Entfernungspauschale>;
   homeofficePauschale: Jahreswert<HomeofficePauschale>;
+  /** Jahrespauschale häusliches Arbeitszimmer (nur bei Mittelpunkt), je vollem Monat ohne Voraussetzungen 1/12 weniger */
+  arbeitszimmerJahrespauschaleCent: Jahreswert<number>;
   kontofuehrungCent: Jahreswert<number>;
   /** GWG-Grenze netto; brutto = netto × 1,19 für Arbeitnehmer und Kleinunternehmer */
   gwgGrenzeNettoCent: Jahreswert<number>;
@@ -129,6 +131,8 @@ const e = <T>(wert: T): Jahreswert<T> => ({ wert, status: 'entwurf', quelle: ENT
 function weitere(jahr: Steuerjahr): Omit<WerteJeJahr, 'arbeitnehmerPauschbetragCent' | 'uebungsleiterFreibetragCent' | 'ehrenamtspauschaleCent' | 'kleinunternehmer' | 'entfernungspauschale' | 'homeofficePauschale'> {
   const sp = '§ 10c EStG';
   return {
+    // TODO Oli prüfen: steht in SPEC nur als Kategorie („[Oli prüfen]“); Wert aus dem Gesetz (JStG 2022, ab 2023)
+    arbeitszimmerJahrespauschaleCent: { wert: 126000, status: 'ungeprueft', quelle: '§ 4 Abs. 5 Satz 1 Nr. 6b Satz 4 EStG i. d. F. JStG 2022; § 9 Abs. 5 Satz 1 EStG' },
     kontofuehrungCent: g(1600, 'Verwaltungspraxis (pauschal ohne Nachweis); SPEC 8.1'),
     gwgGrenzeNettoCent: g(80000, '§ 6 Abs. 2 Satz 1 EStG; SPEC 8.1'),
     verpflegung: g({ ueber8hCent: 1400, tag24hCent: 2800 }, '§ 9 Abs. 4a Satz 3 EStG; SPEC 8.1'),
@@ -358,6 +362,7 @@ export function jahreswerteAnzeige(jahr: number): WertZeile[] {
         : `${eur(x.bis20KmCent)} bis 20 km, ${eur(x.ab21KmCent)} ab dem 21. km; ohne eigenen Pkw höchstens ${eur(x.hoechstbetragOhnePkwCent)}`,
     ),
     z('Homeoffice-Pauschale', w.homeofficePauschale, (x) => `${eur(x.jeTagCent)} je Tag, höchstens ${eur(x.hoechstbetragCent)}`),
+    z('Arbeitszimmer-Jahrespauschale', w.arbeitszimmerJahrespauschaleCent, (x) => `${eur(x)} im Jahr, je vollem Monat ohne Mittelpunkt ein Zwölftel weniger`),
     z('Kontoführung (pauschal)', w.kontofuehrungCent, eur),
     z('GWG-Grenze', w.gwgGrenzeNettoCent, (x) => `${eur(x)} netto (${eur(Math.round((x * 119) / 100))} brutto)`),
     z('Verpflegung', w.verpflegung, (x) => `über 8 Stunden und An-/Abreisetag ${eur(x.ueber8hCent)}, 24 Stunden ${eur(x.tag24hCent)}`),

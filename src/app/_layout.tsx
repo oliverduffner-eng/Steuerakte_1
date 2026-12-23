@@ -75,6 +75,9 @@ export default function RootLayout() {
               <Stack.Screen name="einrichtung" options={{ headerShown: false, gestureEnabled: false }} />
               <Stack.Screen name="buchung" options={{ presentation: 'modal', title: 'Eintrag' }} />
               <Stack.Screen name="schnell" options={{ title: 'Beleg erfassen' }} />
+              <Stack.Screen name="was-fehlt" options={{ title: 'Was fehlt noch?' }} />
+              <Stack.Screen name="einkuenfte" options={{ title: 'Einkünfte' }} />
+              <Stack.Screen name="arbeitszimmer" options={{ title: 'Homeoffice oder Arbeitszimmer?' }} />
               <Stack.Screen name="papierkorb" options={{ title: 'Papierkorb' }} />
               <Stack.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
               <Stack.Screen name="objekt" options={{ title: 'Objekt' }} />
