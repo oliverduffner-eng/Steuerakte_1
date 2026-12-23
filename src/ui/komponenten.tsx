@@ -80,10 +80,10 @@ export function Knopf({
   hinweis?: string;
 }) {
   const f = useFarben();
-  // Vorlage Depot-Cockpit: Hauptknöpfe immer Limette mit dunkler Schrift; Umrandete in Modulfarbe oder Anthrazit
-  const grund = art === 'gefahr' ? f.seal : art === 'primaer' ? f.limette : (farbe ?? f.ink);
+  // Design Nr. 1 „Champagner & Nachtblau“: Hauptknöpfe immer Champagner mit dunkler Schrift; Umrandete in Modulfarbe oder Nachtblau
+  const grund = art === 'gefahr' ? f.seal : art === 'primaer' ? f.champagner : (farbe ?? f.ink);
   const gefuellt = art === 'primaer' || art === 'gefahr';
-  const textFarbe = art === 'primaer' ? f.aufLimette : gefuellt ? f.aufAkzent : grund;
+  const textFarbe = art === 'primaer' ? f.aufChampagner : gefuellt ? f.aufAkzent : grund;
   const aus = deaktiviert || beschaeftigt;
   return (
     <Pressable
@@ -97,7 +97,7 @@ export function Knopf({
         stile.knopf,
         {
           backgroundColor: gefuellt ? grund : 'transparent',
-          borderColor: art === 'leise' ? 'transparent' : art === 'primaer' ? f.limette : grund,
+          borderColor: art === 'leise' ? 'transparent' : art === 'primaer' ? f.champagner : grund,
           opacity: aus ? 0.5 : pressed ? 0.75 : 1,
         },
         style,
@@ -168,13 +168,13 @@ export function Karte({
   );
 }
 
-/** Dunkle Kopfkarte in Anthrazit (Vorlage Depot-Cockpit). Kinder nutzen f.aufAnthrazit für Text. */
+/** Dunkle Kopfkarte in Nachtblau (Design Nr. 1 „Champagner & Nachtblau“). Kinder nutzen f.aufNachtblau für Text. */
 export function DunkleKarte({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const f = useFarben();
-  return <View style={[stile.karte, { backgroundColor: f.anthrazit }, style]}>{children}</View>;
+  return <View style={[stile.karte, { backgroundColor: f.nachtblau }, style]}>{children}</View>;
 }
 
-/** Überschrift mit einem hervorgehobenen Wort („Deine *Belege*“): Oliv auf hell, Limette auf Anthrazit. */
+/** Überschrift mit einem hervorgehobenen Wort („Deine *Belege*“): Gold auf hell, Champagner auf Nachtblau. */
 export function BetonteUeberschrift({
   vor,
   betont,
@@ -190,9 +190,9 @@ export function BetonteUeberschrift({
 }) {
   const f = useFarben();
   return (
-    <T art={art} accessibilityRole="header" farbe={aufDunkel ? f.aufAnthrazit : f.ink}>
+    <T art={art} accessibilityRole="header" farbe={aufDunkel ? f.aufNachtblau : f.ink}>
       {vor ? `${vor} ` : ''}
-      <T art={art} farbe={aufDunkel ? f.limetteText : f.oliv}>
+      <T art={art} farbe={aufDunkel ? f.champagnerText : f.betont}>
         {betont}
       </T>
       {nach ? ` ${nach}` : ''}
@@ -266,9 +266,9 @@ export function Segment<W extends string>({
   fehler?: string;
 }) {
   const f = useFarben();
-  // Vorlage Depot-Cockpit: aktive Auswahl immer als Anthrazit-Pille; `farbe` wird bewusst nicht mehr verwendet
+  // Design Nr. 1 „Champagner & Nachtblau“: aktive Auswahl als Pille in f.auswahl (hell Nachtblau, dunkel Champagner); `farbe` wird bewusst nicht mehr verwendet
   void farbe;
-  const akz = f.anthrazit;
+  const akz = f.auswahl;
   return (
     <View style={{ gap: 4 }}>
       {label ? <T art="textFett">{label}</T> : null}
@@ -290,7 +290,7 @@ export function Segment<W extends string>({
                 },
               ]}
             >
-              <T art="textFett" farbe={aktiv ? f.aufAnthrazit : f.ink} style={{ textAlign: 'center' }}>
+              <T art="textFett" farbe={aktiv ? f.aufAuswahl : f.ink} style={{ textAlign: 'center' }}>
                 {o.titel}
               </T>
             </Pressable>
@@ -323,8 +323,8 @@ export function Schalter({
       accessibilityHint={hinweis}
       style={stile.schalter}
     >
-      <View style={[stile.haken, { borderColor: f.anthrazit, backgroundColor: wert ? f.anthrazit : 'transparent' }]}>
-        {wert ? <Feather name="check" size={18} color={f.limetteText} /> : null}
+      <View style={[stile.haken, { borderColor: f.auswahl, backgroundColor: wert ? f.auswahl : 'transparent' }]}>
+        {wert ? <Feather name="check" size={18} color={f.aufAuswahl} /> : null}
       </View>
       <View style={{ flex: 1 }}>
         <T>{titel}</T>
@@ -390,7 +390,7 @@ const stile = StyleSheet.create({
   },
   knopfInhalt: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   symbolKnopf: { minWidth: TIPPFLAECHE, minHeight: TIPPFLAECHE, alignItems: 'center', justifyContent: 'center' },
-  karte: { borderWidth: 0, borderRadius: 20, padding: 18, gap: 8 },
+  karte: { borderWidth: 0, borderRadius: 18, padding: 18, gap: 8 },
   eingabe: {
     minHeight: TIPPFLAECHE,
     borderWidth: 1,

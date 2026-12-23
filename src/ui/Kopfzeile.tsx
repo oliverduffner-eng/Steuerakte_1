@@ -37,7 +37,7 @@ export function Kopfzeile({
     <View style={[stile.rahmen, { paddingTop: oben + 8, backgroundColor: f.paper, borderBottomColor: f.hairline }]}>
       <View style={stile.zeile}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 10, flexShrink: 1 }}>
-          <T art="ueberschrift" farbe={akzentFarbe === f.ink ? f.oliv : akzentFarbe} accessibilityElementsHidden importantForAccessibility="no">
+          <T art="ueberschrift" farbe={akzentFarbe === f.ink ? f.betont : akzentFarbe} accessibilityElementsHidden importantForAccessibility="no">
             {roemisch}
           </T>
           <T art="titel" accessibilityRole="header" style={{ flexShrink: 1 }}>
@@ -88,10 +88,10 @@ export function Kopfzeile({
                   accessibilityLabel={name}
                   style={[
                     stile.chip,
-                    { borderColor: aktiv ? f.anthrazit : f.hairline, backgroundColor: aktiv ? f.anthrazit : 'transparent' },
+                    { borderColor: aktiv ? f.auswahl : f.hairline, backgroundColor: aktiv ? f.auswahl : 'transparent' },
                   ]}
                 >
-                  <T art="textFett" farbe={aktiv ? f.aufAnthrazit : f.ink} numberOfLines={1}>
+                  <T art="textFett" farbe={aktiv ? f.aufAuswahl : f.ink} numberOfLines={1}>
                     {name}
                   </T>
                 </Pressable>

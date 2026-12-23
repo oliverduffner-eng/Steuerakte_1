@@ -562,20 +562,20 @@ Die Übersicht zeigt die nächste Frist auch ohne Benachrichtigung.
 
 ## 12. Gestaltung und Barrierefreiheit
 
-Gestaltung nach Olis Vorlage „Depot-Cockpit“ (Entscheidung 23.12.2026, E-77; ersetzt Papier/Braun und das Blau vom 22./23.12.): sehr heller, kühler Hintergrund, weiße Karten ohne Rahmen mit großen runden Ecken, dunkle Kopfkarte in Anthrazit, Hauptknöpfe in Neon-Limette mit dunkler Schrift, hervorgehobene Wörter in Oliv („Deine **Belege**“), aktive Auswahl als Anthrazit-Pille, breite fette Überschriften und große Zahlen. Je Modul bleibt eine Akzentfarbe (Kartenrand, Umrandungen), Reiter mit römischen Ziffern, Stempel „erfasst“ bei Einträgen mit Beleg.
+Design Nr. 1 „Champagner & Nachtblau“ (Olis Wahl 23.12.2026, E-78; ersetzt Papier/Braun, Blau und Depot-Cockpit): warmes Elfenbein als Hintergrund, weiße Karten ohne Rahmen mit runden Ecken (18), dunkle Kopfkarte in Nachtblau, Hauptknöpfe in Champagner mit nachtblauer Schrift, hervorgehobene Wörter in Gold („Deine **Belege**“), aktive Auswahl als nachtblaue Pille, breite fette Überschriften und große Zahlen. Kein Braun: Gold nur für einzelne Wörter. Je Modul bleibt eine Akzentfarbe (Kartenrand, Umrandungen), Reiter mit römischen Ziffern, Stempel „erfasst“ bei Einträgen mit Beleg.
 
 Farben hell (Dunkelmodus und Prüfung der Kontraste in `src/ui/theme.ts` bzw. `src/ui/__tests__/theme.test.ts`):
 
 | Token | Wert | Verwendung |
 |---|---|---|
-| `paper` | `#eef0f3` | Hintergrund |
-| `paperRaised` | `#ffffff` | Karten |
-| `ink` | `#2b3038` | Text |
-| `inkSoft` | `#5a616b` | Nebentext |
-| `hairline` | `#d3d8de` | Linien |
-| `anthrazit` | `#383d45` | Kopfkarte, aktive Auswahl |
-| `limette` | `#d4f53c` | Hauptknöpfe (Schrift `#1f2410`) |
-| `oliv` | `#4c6a00` | hervorgehobene Wörter |
+| `paper` | `#faf6ec` | Hintergrund (Elfenbein) |
+| `paperRaised` | `#ffffff` | Karten, Pillen |
+| `ink` | `#14213d` | Text (Nachtblau) |
+| `inkSoft` | `#525a6b` | Nebentext |
+| `hairline` | `#e2dfd7` | Linien |
+| `nachtblau` | `#14213d` | Kopfkarte, aktive Auswahl (Schrift weiß; im Dunkelmodus ist die Auswahl Champagner, damit sie sich abhebt) |
+| `champagner` | `#e9d29b` | Hauptknöpfe (Schrift `#14213d`) |
+| `betont` | `#8a6a1f` | hervorgehobene Wörter |
 | `gold` | `#23507a` | Arbeitnehmer (dunkles Blau; Name historisch) |
 | `forest` | `#3f6b55` | Vermietung (Salbei) |
 | `slate` | `#2d6870` | §18 EStG (Petrol) |

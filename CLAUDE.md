@@ -40,7 +40,7 @@ Oli ist Steuerexperte (schriftliches Steuerberaterexamen bestanden), aber kein E
 - Alle Daten liegen in einer echten SQL-Datenbank (`expo-sqlite`) auf dem Gerät, nie in Notiz- oder „Second Brain“-Ablagen. Der Prüfer achtet auch darauf.
 
 ## Gestaltung
-Nach Olis Vorlage „Depot-Cockpit“ (Entscheidung 23.12.2026, E-77): heller, kühler Hintergrund, Anthrazit, Neon-Limette für Hauptknöpfe, Oliv für betonte Wörter, breite Überschriften, große Zahlen; Belege stehen im Mittelpunkt; Reiter mit römischen Ziffern, Akzentfarbe je Einkunftsart, Stempel „erfasst“ bei Einträgen mit Beleg. Farben und Schriften stehen in `SPEC.md`, Abschnitt 12. Hell- und Dunkelmodus unterstützen, dynamische Schriftgröße und VoiceOver/TalkBack ebenfalls. Bedienbar mit einer Hand, große Tippflächen, Eingabe eines Belegs in unter 20 Sekunden.
+Design Nr. 1 „Champagner & Nachtblau“ (Olis Wahl 23.12.2026, E-78): Elfenbein-Hintergrund, Nachtblau für Text und Kopfkarte, Champagner für Hauptknöpfe, Gold für betonte Wörter, kein Braun, breite Überschriften, große Zahlen; Belege stehen im Mittelpunkt; Reiter mit römischen Ziffern, Akzentfarbe je Einkunftsart, Stempel „erfasst“ bei Einträgen mit Beleg. Farben und Schriften stehen in `SPEC.md`, Abschnitt 12. Hell- und Dunkelmodus unterstützen, dynamische Schriftgröße und VoiceOver/TalkBack ebenfalls. Bedienbar mit einer Hand, große Tippflächen, Eingabe eines Belegs in unter 20 Sekunden.
 
 ## Grenzen
 - Die App ist eine Organisationshilfe, keine Steuerberatung und keine amtliche Berechnung. Dieser Hinweis steht in der Übersicht, bei der Steuerberechnung und im Leitfaden.
