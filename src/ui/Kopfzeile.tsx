@@ -88,10 +88,10 @@ export function Kopfzeile({
                   accessibilityLabel={name}
                   style={[
                     stile.chip,
-                    { borderColor: aktiv ? f.nachtblau : f.hairline, backgroundColor: aktiv ? f.nachtblau : 'transparent' },
+                    { borderColor: aktiv ? f.auswahl : f.hairline, backgroundColor: aktiv ? f.auswahl : 'transparent' },
                   ]}
                 >
-                  <T art="textFett" farbe={aktiv ? f.aufNachtblau : f.ink} numberOfLines={1}>
+                  <T art="textFett" farbe={aktiv ? f.aufAuswahl : f.ink} numberOfLines={1}>
                     {name}
                   </T>
                 </Pressable>

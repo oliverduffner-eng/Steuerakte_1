@@ -572,8 +572,8 @@ Farben hell (Dunkelmodus und Prüfung der Kontraste in `src/ui/theme.ts` bzw. `s
 | `paperRaised` | `#ffffff` | Karten, Pillen |
 | `ink` | `#14213d` | Text (Nachtblau) |
 | `inkSoft` | `#525a6b` | Nebentext |
-| `hairline` | `#e4ddcb` | Linien |
-| `nachtblau` | `#14213d` | Kopfkarte, aktive Auswahl (Schrift weiß) |
+| `hairline` | `#e2dfd7` | Linien |
+| `nachtblau` | `#14213d` | Kopfkarte, aktive Auswahl (Schrift weiß; im Dunkelmodus ist die Auswahl Champagner, damit sie sich abhebt) |
 | `champagner` | `#e9d29b` | Hauptknöpfe (Schrift `#14213d`) |
 | `betont` | `#8a6a1f` | hervorgehobene Wörter |
 | `gold` | `#23507a` | Arbeitnehmer (dunkles Blau; Name historisch) |

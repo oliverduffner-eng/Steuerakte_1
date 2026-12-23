@@ -31,6 +31,9 @@ export interface Farben {
   betont: string;
   /** Champagner als Text auf Nachtblau */
   champagnerText: string;
+  /** Aktive Auswahl (Pillen, Schalter): hell Nachtblau, dunkel Champagner – Abstand zum Grund ≥ 3:1 (WCAG 1.4.11) */
+  auswahl: string;
+  aufAuswahl: string;
   dunkel: boolean;
 }
 
@@ -44,7 +47,7 @@ const HELL: Farben = {
   paperRaised: '#ffffff',
   ink: '#14213d',
   inkSoft: '#525a6b',
-  hairline: '#e4ddcb',
+  hairline: '#e2dfd7',
   gold: '#23507a', // Arbeitnehmer: dunkles Blau
   goldText: '#23507a',
   forest: '#3f6b55', // Vermietung: Salbei
@@ -58,6 +61,8 @@ const HELL: Farben = {
   aufChampagner: '#14213d',
   betont: '#8a6a1f',
   champagnerText: '#e9d29b',
+  auswahl: '#14213d',
+  aufAuswahl: '#ffffff',
   dunkel: false,
 };
 
@@ -81,6 +86,8 @@ const DUNKEL: Farben = {
   aufChampagner: '#14213d',
   betont: '#e9d29b',
   champagnerText: '#e9d29b',
+  auswahl: '#e9d29b',
+  aufAuswahl: '#14213d',
   dunkel: true,
 };
 

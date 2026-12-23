@@ -268,7 +268,7 @@ export function Segment<W extends string>({
   const f = useFarben();
   // Design Nr. 1 „Champagner & Nachtblau“: aktive Auswahl immer als Nachtblau-Pille; `farbe` wird bewusst nicht mehr verwendet
   void farbe;
-  const akz = f.nachtblau;
+  const akz = f.auswahl;
   return (
     <View style={{ gap: 4 }}>
       {label ? <T art="textFett">{label}</T> : null}
@@ -290,7 +290,7 @@ export function Segment<W extends string>({
                 },
               ]}
             >
-              <T art="textFett" farbe={aktiv ? f.aufNachtblau : f.ink} style={{ textAlign: 'center' }}>
+              <T art="textFett" farbe={aktiv ? f.aufAuswahl : f.ink} style={{ textAlign: 'center' }}>
                 {o.titel}
               </T>
             </Pressable>
@@ -323,8 +323,8 @@ export function Schalter({
       accessibilityHint={hinweis}
       style={stile.schalter}
     >
-      <View style={[stile.haken, { borderColor: f.nachtblau, backgroundColor: wert ? f.nachtblau : 'transparent' }]}>
-        {wert ? <Feather name="check" size={18} color={f.champagnerText} /> : null}
+      <View style={[stile.haken, { borderColor: f.auswahl, backgroundColor: wert ? f.auswahl : 'transparent' }]}>
+        {wert ? <Feather name="check" size={18} color={f.aufAuswahl} /> : null}
       </View>
       <View style={{ flex: 1 }}>
         <T>{titel}</T>

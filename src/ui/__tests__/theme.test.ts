@@ -22,6 +22,10 @@ describe.each([
     expect(kontrast(f.aufChampagner, f.champagner)).toBeGreaterThanOrEqual(4.5);
     expect(kontrast(f.aufNachtblau, f.nachtblau)).toBeGreaterThanOrEqual(4.5);
     expect(kontrast(f.champagnerText, f.nachtblau)).toBeGreaterThanOrEqual(4.5);
+    // Aktive Auswahl (Pillen, Schalter) als Bedienelement-Zustand ≥ 3:1 zum Grund (WCAG 1.4.11), Schrift darauf ≥ 4,5:1
+    expect(kontrast(f.auswahl, f.paper)).toBeGreaterThanOrEqual(3);
+    expect(kontrast(f.auswahl, f.paperRaised)).toBeGreaterThanOrEqual(3);
+    expect(kontrast(f.aufAuswahl, f.auswahl)).toBeGreaterThanOrEqual(4.5);
     // Kopfkarte hebt sich von Hintergrund und normalen Karten ab (auch im Dunkelmodus)
     expect(kontrast(f.nachtblau, f.paperRaised)).toBeGreaterThanOrEqual(1.3);
     expect(kontrast(f.nachtblau, f.paper)).toBeGreaterThanOrEqual(1.3);
