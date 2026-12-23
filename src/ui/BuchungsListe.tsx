@@ -284,6 +284,7 @@ function Zeile({
   const kat = kategorieAnzeige(b.einkunftsart, b.kategorie);
   const anteilText = b.anteilProzent !== VOLLER_ANTEIL ? ` · ${formatProzent(b.anteilProzent)} von ${formatEuro(b.betragCent)}` : '';
   const jahrAbweichend = Number(b.datum.slice(0, 4)) !== b.steuerjahr;
+  const belegAnsehen = () => router.push({ pathname: '/beleg-ansicht', params: { buchung: b.id } });
   const beschriftung = `${einnahme ? 'Einnahme' : 'Ausgabe'}, ${kat}, ${b.beschreibung || 'ohne Beschreibung'}, ${formatEuro(betrag)}, ${formatDeutschesDatum(b.datum)}${
     personText ? `, ${personText}` : ''
   }${b.serieId ? ', wiederkehrend' : ''}`;
@@ -321,9 +322,11 @@ function Zeile({
           { name: 'activate' },
           { name: 'duplizieren', label: 'Duplizieren' },
           { name: 'loeschen', label: 'In den Papierkorb' },
+          ...(hatBeleg(b) ? [{ name: 'beleg', label: 'Beleg ansehen' }] : []),
         ]}
         onAccessibilityAction={(e) => {
-          if (e.nativeEvent.actionName === 'duplizieren') onDuplizieren();
+          if (e.nativeEvent.actionName === 'beleg') belegAnsehen();
+          else if (e.nativeEvent.actionName === 'duplizieren') onDuplizieren();
           else if (e.nativeEvent.actionName === 'loeschen') onLoeschen();
           else onPress();
         }}
@@ -350,7 +353,18 @@ function Zeile({
             {formatEuro(betrag)}
           </T>
           {b.serieId ? <Feather name="repeat" size={14} color={f.inkSoft} accessibilityElementsHidden importantForAccessibility="no" /> : null}
-          {hatBeleg(b) ? <Stempel /> : null}
+          {hatBeleg(b) ? (
+            <Pressable
+              onPress={belegAnsehen}
+              accessibilityRole="button"
+              accessibilityLabel="Beleg erfasst, Beleg ansehen"
+              hitSlop={8}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, minHeight: TIPPFLAECHE, minWidth: TIPPFLAECHE })}
+            >
+              <Feather name="eye" size={14} color={f.seal} accessibilityElementsHidden importantForAccessibility="no" />
+              <Stempel />
+            </Pressable>
+          ) : null}
         </View>
       </Pressable>
     </ReanimatedSwipeable>

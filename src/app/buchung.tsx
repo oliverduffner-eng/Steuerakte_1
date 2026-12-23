@@ -676,7 +676,7 @@ export default function BuchungSeite() {
         {einkunftsart === 'par18' && typ === 'ausgabe' && form.zuFreibetrag ? (
           <T art="klein">
             Ausgaben für eine steuerfreie Tätigkeit wirken nur, soweit sie die steuerfreien Einnahmen übersteigen (§ 3 Nr. 26
-            Satz 2 und Nr. 26a Satz 3 EStG). Die App rechnet das in der Übersicht aus.
+            Satz 2 und Nr. 26a Satz 3 EStG). Die App rechnet das im Reiter Einkünfte aus.
           </T>
         ) : null}
 

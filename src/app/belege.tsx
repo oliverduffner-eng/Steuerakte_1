@@ -5,16 +5,17 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import React, { useCallback, useState } from 'react';
 import { Alert, FlatList, Platform, View } from 'react-native';
-import { belegFristBis, fristLaeuft, type Beleg } from '../domain/belege';
+import { belegFristBis, belegPasst, eintragSuchtexte, fristLaeuft, type Beleg } from '../domain/belege';
 import { formatDeutschesDatum, heuteIso } from '../domain/datum';
 import type { Buchung } from '../domain/typen';
 import { belegEndgueltigLoeschen, belegZurueckholen, ladeBelege, type BelegAuswahl } from '../db/belege';
-import { ladeBuchung } from '../db/repository';
+import { UNTERSTUETZTE_JAHRE } from '../domain/jahreswerte';
+import { ladeBuchung, ladeBuchungenJahre } from '../db/repository';
 import { useApp } from '../ui/AppZustand';
 import { BelegAufnahme, BelegVorschau } from '../ui/Belege';
 import { belegDateiLoeschen } from '../ui/belegDateien';
 import { fehlerText } from '../ui/daten';
-import { Karte, Knopf, Meldung, Segment, T } from '../ui/komponenten';
+import { Feld, Karte, Knopf, Meldung, Segment, T } from '../ui/komponenten';
 import { useFarben } from '../ui/theme';
 
 export default function BelegeSeite() {
@@ -23,11 +24,15 @@ export default function BelegeSeite() {
   const { umgebung, datenGeaendert, datenStand } = useApp();
   const [ansicht, setAnsicht] = useState<BelegAuswahl>(params.ansicht === 'papierkorb' ? 'papierkorb' : params.ansicht === 'alle' ? 'alle' : 'eingangskorb');
   const [liste, setListe] = useState<Beleg[]>([]);
+  const [suche, setSuche] = useState('');
+  const [eintragTexte, setEintragTexte] = useState<Map<string, string[]>>(new Map());
   const [meldung, setMeldung] = useState<{ text: string; art: 'fehler' | 'info' } | null>(null);
 
   const laden = useCallback(async () => {
     try {
-      setListe(await ladeBelege(umgebung.db, ansicht));
+      const [belege, buchungen] = await Promise.all([ladeBelege(umgebung.db, ansicht), ladeBuchungenJahre(umgebung.db, [...UNTERSTUETZTE_JAHRE])]);
+      setListe(belege);
+      setEintragTexte(new Map(buchungen.map((b) => [b.id, eintragSuchtexte(b)])));
     } catch (e) {
       setMeldung({ text: fehlerText(e), art: 'fehler' });
     }
@@ -97,7 +102,7 @@ export default function BelegeSeite() {
     <FlatList
       style={{ backgroundColor: f.paper }}
       contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }}
-      data={liste}
+      data={liste.filter((b) => belegPasst(b, suche, (id) => eintragTexte.get(id) ?? []))}
       keyExtractor={(b) => b.id}
       ListHeaderComponent={
         <View style={{ gap: 12, marginBottom: 4 }}>
@@ -111,6 +116,15 @@ export default function BelegeSeite() {
             onChange={setAnsicht}
           />
           {meldung ? <Meldung text={meldung.text} art={meldung.art} /> : null}
+          <Feld
+            label="Suchen"
+            value={suche}
+            onChangeText={setSuche}
+            placeholder="Notiz, Datum, Betrag oder Eintrag"
+            returnKeyType="search"
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+          />
           {ansicht !== 'papierkorb' ? (
             <Karte>
               <T art="klein">Erst der Beleg: fotografieren oder auswählen. Er wartet im Eingangskorb, bis du ihn einem Eintrag zuordnest.</T>
@@ -123,13 +137,13 @@ export default function BelegeSeite() {
       }
       ListEmptyComponent={
         <T art="klein">
-          {ansicht === 'eingangskorb' ? 'Der Eingangskorb ist leer.' : ansicht === 'alle' ? 'Noch keine Belege.' : 'Keine gelöschten Belege.'}
+          {suche.trim() ? 'Kein Beleg passt zur Suche.' : ansicht === 'eingangskorb' ? 'Der Eingangskorb ist leer.' : ansicht === 'alle' ? 'Noch keine Belege.' : 'Keine gelöschten Belege.'}
         </T>
       }
       renderItem={({ item: b }) => (
         <Karte>
           <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-            <BelegVorschau beleg={b} />
+            <BelegVorschau beleg={b} onPress={ansicht === 'papierkorb' ? undefined : () => router.push({ pathname: '/beleg-ansicht', params: { id: b.id, details: '1' } })} />
             <View style={{ flex: 1, gap: 2 }}>
               <T art="textFett">{b.notiz || `Beleg vom ${formatDeutschesDatum(heuteIso(new Date(b.aufgenommenAm)))}`}</T>
               <T art="klein">
