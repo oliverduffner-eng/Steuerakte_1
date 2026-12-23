@@ -6,11 +6,13 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { vergleicheArbeitszimmer, pruefeArbeitszimmerAngaben, type Schwerpunkt } from '../domain/arbeitszimmer';
-import { centZuEingabe, formatEuro, parseEuroEingabe } from '../domain/geld';
+import { parseDeutschesDatum } from '../domain/datum';
+import { centZuEingabe, formatEuro, parseEuroEingabe, parseProzentEingabe } from '../domain/geld';
 import { jahreswerte } from '../domain/jahreswerte';
 import type { PersonId } from '../domain/typen';
 import { useApp } from '../ui/AppZustand';
 import { useJahresdaten } from '../ui/daten';
+import { DatumFeld } from '../ui/DatumFeld';
 import { DunkleKarte, Feld, InfoZeile, Karte, KeineBeratung, Knopf, Meldung, Schalter, Segment, T } from '../ui/komponenten';
 import { useFarben } from '../ui/theme';
 
@@ -30,36 +32,49 @@ export default function ArbeitszimmerSeite() {
   const [eigenerRaum, setEigenerRaum] = useState(false);
   const [schwerpunkt, setSchwerpunkt] = useState<Schwerpunkt>('auswaerts');
   const [haelfte, setHaelfte] = useState(false);
-  const [monateOhne, setMonateOhne] = useState('0');
+  const [von, setVon] = useState(`01.01.${jahr}`);
+  const [bis, setBis] = useState(`31.12.${jahr}`);
   const [zimmerQm, setZimmerQm] = useState('');
   const [wohnungQm, setWohnungQm] = useState('');
-  const [wohnkosten, setWohnkosten] = useState('');
+  const [grundkosten, setGrundkosten] = useState('');
+  const [nutzungskosten, setNutzungskosten] = useState('');
+  const [eigenerAnteil, setEigenerAnteil] = useState('100');
   const [zimmerkosten, setZimmerkosten] = useState('');
   const [hoTage, setHoTage] = useState(hoSumme > 0 ? String(Math.round(hoSumme / jeTag)) : '');
   const [hoRest, setHoRest] = useState('0');
   // Daten kommen asynchron; Homeoffice-Tage aus dem vorhandenen Eintrag nachtragen (auch bei Personenwechsel)
+  // Anderes Jahr in der Kopfzeile: Zeitraum auf das ganze neue Jahr setzen
+  useEffect(() => {
+    setVon(`01.01.${jahr}`);
+    setBis(`31.12.${jahr}`);
+  }, [jahr]);
   useEffect(() => {
     setHoTage(hoSumme > 0 ? String(Math.round(hoSumme / jeTag)) : '');
   }, [hoSumme, jeTag, person]);
   if (!haushalt) return null;
 
+  // Zeitraum kürzer als das ganze Jahr? Dann bleibt außerhalb die Tagespauschale möglich
+  const teiljahr = von.trim() !== `01.01.${jahr}` || bis.trim() !== `31.12.${jahr}`;
   const angaben = {
     jahr,
     eigenerRaum,
     schwerpunkt,
     mehrAlsHaelfteZuhause: haelfte,
-    monateOhne: monateOhne.trim() === '' ? 0 : (ganz(monateOhne) ?? -1),
+    von: parseDeutschesDatum(von) ?? '',
+    bis: parseDeutschesDatum(bis) ?? '',
     zimmerQm: zimmerQm.trim() === '' ? 0 : (ganz(zimmerQm) ?? -1),
     wohnungQm: wohnungQm.trim() === '' ? 0 : (ganz(wohnungQm) ?? -1),
-    wohnkostenJahrCent: wohnkosten.trim() === '' ? 0 : (parseEuroEingabe(wohnkosten) ?? -1),
+    grundkostenJahrCent: grundkosten.trim() === '' ? 0 : (parseEuroEingabe(grundkosten) ?? -1),
+    eigenerAnteilProzent: parseProzentEingabe(eigenerAnteil) ?? -1,
+    nutzungskostenJahrCent: nutzungskosten.trim() === '' ? 0 : (parseEuroEingabe(nutzungskosten) ?? -1),
     zimmerkostenCent: zimmerkosten.trim() === '' ? 0 : (parseEuroEingabe(zimmerkosten) ?? -1),
     homeofficeTage: hoTage.trim() === '' ? 0 : (ganz(hoTage) ?? -1),
     // Feld nur sichtbar, wenn es Monate ohne Mittelpunkt gibt; sonst nicht mitprüfen
-    homeofficeTageUebrigeMonate: (ganz(monateOhne) ?? 0) === 0 || hoRest.trim() === '' ? 0 : (ganz(hoRest) ?? -1),
+    homeofficeTageUebrigeMonate: !teiljahr || hoRest.trim() === '' ? 0 : (ganz(hoRest) ?? -1),
   };
   const fehler = pruefeArbeitszimmerAngaben(angaben);
   const r = fehler.length ? null : vergleicheArbeitszimmer(angaben);
-  const monateZahl = 12 - Math.min(12, ganz(monateOhne) ?? 0);
+
 
   const uebernehmen = () => {
     if (!r) return;
@@ -74,7 +89,7 @@ export default function ArbeitszimmerSeite() {
         betrag: centZuEingabe(az),
         // Betrag ist schon anteilig gerechnet: nicht noch einmal kürzen
         anteil: '100',
-        notiz: r.arbeitszimmerArt === 'pauschale' ? `Jahrespauschale ${monateZahl}/12` : `Raumkosten ${angaben.zimmerQm}/${angaben.wohnungQm} m², ${monateZahl} Monate`,
+        notiz: `${r.arbeitszimmerArt === 'pauschale' ? 'Jahrespauschale' : `Raumkosten ${angaben.zimmerQm}/${angaben.wohnungQm} m²`}, Mittelpunkt ${von}–${bis}`,
       },
     });
   };
@@ -112,9 +127,11 @@ export default function ArbeitszimmerSeite() {
             onChange={setSchwerpunkt}
           />
           {schwerpunkt === 'gleichwertig' ? <Schalter titel="Mehr als die Hälfte der Arbeitszeit zu Hause" wert={haelfte} onChange={setHaelfte} /> : null}
-          <InfoZeile zu="Monaten ohne Mittelpunkt" info="Die Jahrespauschale sinkt nur für jeden vollen Kalendermonat, in dem das Arbeitszimmer nicht der Mittelpunkt war (§ 4 Abs. 5 Satz 1 Nr. 6b Satz 4 EStG). Angebrochene Monate zählen voll mit. Beispiel: Mittelpunkt ab 15.03. → 2 Monate ohne.">
-            <Feld label="Volle Monate ohne Mittelpunkt" value={monateOhne} onChangeText={setMonateOhne} keyboardType="number-pad" hinweis="0, wenn das ganze Jahr" />
+          <InfoZeile zu="Zeitraum" info="Die Jahrespauschale sinkt für jeden vollen Kalendermonat ohne Mittelpunkt um ein Zwölftel; angebrochene Monate zählen voll (§ 4 Abs. 5 Satz 1 Nr. 6b Satz 4 EStG). Tatsächliche Kosten rechnet die App taggenau für den Zeitraum.">
+            <T art="textFett">Zeitraum mit Mittelpunkt zu Hause</T>
           </InfoZeile>
+          <DatumFeld label="von" value={von} onChange={setVon} />
+          <DatumFeld label="bis" value={bis} onChange={setBis} />
         </Karte>
 
         <Karte>
@@ -125,8 +142,14 @@ export default function ArbeitszimmerSeite() {
             <Feld label="Zimmer m²" value={zimmerQm} onChangeText={setZimmerQm} keyboardType="number-pad" style={{ flex: 1 }} />
             <Feld label="Wohnung m²" value={wohnungQm} onChangeText={setWohnungQm} keyboardType="number-pad" style={{ flex: 1 }} hinweis="mit Zimmer" />
           </View>
-          <InfoZeile zu="Wohnungskosten" info="Miete (bei Eigentum: Gebäude-AfA und Schuldzinsen), Nebenkosten, Strom, Heizung, Wasser, Müll, Grundsteuer, Hausrat- und Gebäudeversicherung, Reinigung. Die App rechnet den Flächenanteil und die Monate ohne Mittelpunkt heraus.">
-            <Feld label="Kosten der ganzen Wohnung im Jahr" value={wohnkosten} onChangeText={setWohnkosten} keyboardType="decimal-pad" placeholder="0,00" />
+          <InfoZeile zu="Miete und Gebäudekosten" info="Kaltmiete (bei Eigentum: Gebäude-AfA und Schuldzinsen), Grundsteuer, Gebäudeversicherung, jeweils für die ganze Wohnung im Jahr. Die App rechnet Flächenanteil und Zeitraum heraus.">
+            <Feld label="Miete bzw. AfA, Zinsen, Grundsteuer (Jahr)" value={grundkosten} onChangeText={setGrundkosten} keyboardType="decimal-pad" placeholder="0,00" />
+          </InfoZeile>
+          <InfoZeile zu="eigenem Anteil" info="Mietet ihr gemeinsam oder gehört euch die Wohnung gemeinsam und zahlt ihr aus gemeinsamen Mitteln, zählt die Miete bzw. AfA nur bis zu deinem Anteil (z. B. 50 %). Was der Partner zahlt, ist für dich nicht absetzbar (BFH GrS 1/97; BFH VI R 41/15).">
+            <Feld label="Dein Anteil an diesen Kosten in %" value={eigenerAnteil} onChangeText={setEigenerAnteil} keyboardType="decimal-pad" hinweis="100, wenn du allein zahlst" />
+          </InfoZeile>
+          <InfoZeile zu="Nebenkosten" info="Strom, Heizung, Wasser, Müll, Reinigung für die ganze Wohnung im Jahr. Diese zählen nach Fläche in voller Höhe, auch bei gemeinsamer Wohnung (BFH VI R 41/15).">
+            <Feld label="Strom, Heizung, Wasser, Reinigung (Jahr)" value={nutzungskosten} onChangeText={setNutzungskosten} keyboardType="decimal-pad" placeholder="0,00" />
           </InfoZeile>
           <Feld label="Kosten nur für das Zimmer (z. B. Renovierung)" value={zimmerkosten} onChangeText={setZimmerkosten} keyboardType="decimal-pad" placeholder="0,00" />
           <InfoZeile zu="Arbeitsmitteln" info="Möbel und Geräte (Schreibtisch, Stuhl, Computer) sind Arbeitsmittel und in beiden Fällen zusätzlich absetzbar.">
@@ -139,9 +162,9 @@ export default function ArbeitszimmerSeite() {
             4. Homeoffice-Tage
           </T>
           <Feld label="Homeoffice-Tage im Jahr" value={hoTage} onChangeText={setHoTage} keyboardType="number-pad" hinweis={hoBuchung ? 'Aus deinen Homeoffice-Einträgen geschätzt (Betrag ÷ 6 €); bitte prüfen' : undefined} />
-          {monateZahl < 12 ? (
-            <InfoZeile zu="Monaten ohne Mittelpunkt" info="Für dieselben Monate gibt es entweder das Arbeitszimmer oder die Tagespauschale (§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG). Für Monate ohne Mittelpunkt bleibt die Tagespauschale möglich.">
-              <Feld label="Davon in Monaten ohne Mittelpunkt" value={hoRest} onChangeText={setHoRest} keyboardType="number-pad" />
+          {teiljahr ? (
+            <InfoZeile zu="Tagen außerhalb" info="Für den Zeitraum mit Arbeitszimmer gibt es keine Tagespauschale (§ 4 Abs. 5 Satz 1 Nr. 6c Satz 3 EStG). Außerhalb bleibt sie möglich.">
+              <Feld label="Davon Tage außerhalb des Zeitraums" value={hoRest} onChangeText={setHoRest} keyboardType="number-pad" />
             </InfoZeile>
           ) : null}
         </Karte>
