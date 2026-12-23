@@ -213,6 +213,7 @@ export async function ladeEinstellungen(db: Db): Promise<AppEinstellungen> {
     } catch (fehler) {
       throw new SpeicherFehler(`Die Einstellung „${z.schluessel}“ ist beschädigt.`, fehler);
     }
+    if (z.schluessel === 'ansicht' && wert !== 'belege' && wert !== 'voll') continue; // unbekannter Wert → Standard „voll“
     if (z.schluessel in e) (e as unknown as Record<string, unknown>)[z.schluessel] = wert;
   }
   return e;

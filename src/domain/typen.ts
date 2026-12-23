@@ -114,6 +114,8 @@ export interface AppEinstellungen {
   erinnerungVorauszahlungen: boolean;
   erinnerungBelege: 'aus' | 'woechentlich' | 'monatlich';
   erinnerungSicherung: boolean;
+  /** „belege“: schlanke Ansicht (Erfassen, Liste, Export); „voll“: mit Steuerberechnung, Rechnern usw. (Oli 23.12.2026) */
+  ansicht: 'belege' | 'voll';
 }
 
 export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
@@ -128,6 +130,7 @@ export const STANDARD_EINSTELLUNGEN: AppEinstellungen = {
   erinnerungVorauszahlungen: false,
   erinnerungBelege: 'aus',
   erinnerungSicherung: false,
+  ansicht: 'voll',
 };
 
 export interface Eigentumsanteil {

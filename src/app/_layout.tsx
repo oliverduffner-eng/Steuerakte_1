@@ -1,6 +1,7 @@
-import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono/500Medium';
-import { IBMPlexSans_400Regular } from '@expo-google-fonts/ibm-plex-sans/400Regular';
-import { IBMPlexSans_600SemiBold } from '@expo-google-fonts/ibm-plex-sans/600SemiBold';
+import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
+import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
+import { SpaceGrotesk_600SemiBold } from '@expo-google-fonts/space-grotesk/600SemiBold';
+import { SpaceGrotesk_700Bold } from '@expo-google-fonts/space-grotesk/700Bold';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -43,9 +44,10 @@ function Startfehler({ meldung, erneut }: { meldung: string; erneut: () => void 
 export default function RootLayout() {
   const f = useFarben();
   const [schriftenGeladen, schriftFehler] = useFonts({
-    IBMPlexSans_400Regular,
-    IBMPlexSans_600SemiBold,
-    IBMPlexMono_500Medium,
+    Inter_400Regular,
+    Inter_600SemiBold,
+    SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_700Bold,
   });
   // Bei einem Schriftfehler weiter mit Systemschrift statt leerem Bildschirm.
   if (!schriftenGeladen && !schriftFehler) return <Laden />;
@@ -64,7 +66,7 @@ export default function RootLayout() {
               screenOptions={{
                 headerStyle: { backgroundColor: f.paper },
                 headerTintColor: f.ink,
-                headerTitleStyle: { fontFamily: 'IBMPlexSans_600SemiBold' },
+                headerTitleStyle: { fontFamily: 'SpaceGrotesk_700Bold' },
                 contentStyle: { backgroundColor: f.paper },
                 headerBackTitle: 'Zurück',
               }}
@@ -72,6 +74,7 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="einrichtung" options={{ headerShown: false, gestureEnabled: false }} />
               <Stack.Screen name="buchung" options={{ presentation: 'modal', title: 'Eintrag' }} />
+              <Stack.Screen name="schnell" options={{ title: 'Beleg erfassen' }} />
               <Stack.Screen name="papierkorb" options={{ title: 'Papierkorb' }} />
               <Stack.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
               <Stack.Screen name="objekt" options={{ title: 'Objekt' }} />

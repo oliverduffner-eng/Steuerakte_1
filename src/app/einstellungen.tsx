@@ -17,6 +17,7 @@ import { Karte, KeineBeratung, Knopf, Meldung, Schalter, Segment, T } from '../u
 import { ModulAuswahl } from '../ui/ModulAuswahl';
 import { dateiTeilen, neuesteAutomatischeSicherung, sicherungEinspielen, sicherungErstellenUndTeilen, sicherungWaehlen, type GewaehlteSicherung } from '../ui/sicherungDateien';
 import { useFarben } from '../ui/theme';
+import { NUR_BELEGE_VERSION } from '../ui/variante';
 
 export default function Einstellungen() {
   const f = useFarben();
@@ -108,6 +109,16 @@ export default function Einstellungen() {
       await speichereEinstellung(umgebung.db, 'appSperre', an);
       await neuLaden();
       setMeldung({ text: an ? 'App-Sperre eingeschaltet. Die Akte wird beim Start und nach dem Wechsel in eine andere App gesperrt.' : 'App-Sperre ausgeschaltet.', art: 'info' });
+    } catch (e) {
+      setMeldung({ text: e instanceof Error ? e.message : String(e), art: 'fehler' });
+    }
+  };
+
+  const ansichtAendern = async (w: AppEinstellungen['ansicht']) => {
+    setMeldung(null);
+    try {
+      await speichereEinstellung(umgebung.db, 'ansicht', w);
+      await neuLaden();
     } catch (e) {
       setMeldung({ text: e instanceof Error ? e.message : String(e), art: 'fehler' });
     }
@@ -213,6 +224,26 @@ export default function Einstellungen() {
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: f.paper }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
         {meldung ? <Meldung text={meldung.text} art={meldung.art} /> : null}
+
+        {NUR_BELEGE_VERSION ? null : (
+          <Karte>
+            <T art="ueberschrift" accessibilityRole="header">
+              Ansicht
+            </T>
+            <Segment
+              optionen={[
+                { wert: 'belege' as const, titel: 'Nur Belege' },
+                { wert: 'voll' as const, titel: 'Voll' },
+              ]}
+              wert={einstellungen.ansicht}
+              onChange={(w) => void ansichtAendern(w)}
+            />
+            <T art="klein">
+              „Nur Belege“: erfassen, Liste, Export. „Voll“: zusätzlich Steuerberechnung, Rechner, Lohnsteuerbescheinigung und Auswertungen. Deine
+              Daten bleiben in beiden Ansichten gleich.
+            </T>
+          </Karte>
+        )}
 
         <Karte>
           <T art="ueberschrift" accessibilityRole="header">

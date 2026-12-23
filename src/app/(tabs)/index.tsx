@@ -3,9 +3,11 @@
  * Einkünfte je Einkunftsart, Balkendiagramme nach Kategorie, Einträge ohne Beleg.
  * Steuerschätzung (6.3) mit Sätzen, Vergleich der Veranlagungsformen und „Was fehlt noch?“.
  */
+import Feather from '@expo/vector-icons/Feather';
 import { router } from 'expo-router';
 import React from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { formatDeutschesDatum } from '../../domain/datum';
 import { einkuenfteHaushalt } from '../../domain/berechnung/einkuenfte';
 import { hatBeleg, summenJeKategorie } from '../../domain/buchungen';
 import { formatEuro } from '../../domain/geld';
@@ -14,14 +16,17 @@ import type { Buchung, Einkunftsart, PersonenFilter } from '../../domain/typen';
 import { useApp } from '../../ui/AppZustand';
 import { useEingangskorb, useJahresdaten, useSteuerdaten } from '../../ui/daten';
 import { SteuerKarte, WasFehltKarte } from '../../ui/SteuerKarte';
-import { BelegAufnahme } from '../../ui/Belege';
 import { FristenKarte } from '../../ui/FristenKarte';
-import { Karte, KeineBeratung, Knopf, Meldung, T, Trennlinie } from '../../ui/komponenten';
+import { BetonteUeberschrift, DunkleKarte, Karte, KeineBeratung, Knopf, Meldung, T, Trennlinie } from '../../ui/komponenten';
 import { Kopfzeile } from '../../ui/Kopfzeile';
-import { akzent, useFarben } from '../../ui/theme';
+import { akzent, SCHRIFT, TIPPFLAECHE, useFarben } from '../../ui/theme';
+import { useVollansicht } from '../../ui/variante';
+
+const BEREICH: Record<Einkunftsart, string> = { arbeitnehmer: 'Arbeit', vuv: 'Vermietung', par18: 'Nebentätigkeit', privat: 'Privat' };
 
 export default function Uebersicht() {
   const f = useFarben();
+  const voll = useVollansicht();
   const { einstellungen, personFilter, haushalt, jahr, serienFehler } = useApp();
   const { daten, fehler } = useJahresdaten();
   const eingangskorb = useEingangskorb();
@@ -33,64 +38,111 @@ export default function Uebersicht() {
   const zweiPersonen = haushalt.personen.length > 1;
   const name = (id: string) => haushalt.personen.find((p) => p.id === id)?.name ?? id;
   const jahrBuchungen = daten.buchungen.filter((b) => b.steuerjahr === jahr);
+  // Belege im Mittelpunkt (Oli 23.12.2026): erfasste Ausgaben des Jahres, mit und ohne Beleg
+  const eigene = jahrBuchungen.filter((b) => personFilter === 'beide' || b.person === personFilter || b.person === 'gemeinsam');
+  const ausgaben = eigene.filter((b) => b.typ === 'ausgabe' && !b.rechner);
+  const summeAusgaben = ausgaben.reduce((s, b) => s + b.betragCent, 0);
+  const mitBeleg = ausgaben.filter((b) => hatBeleg(b)).length;
+  const zuletzt = [...eigene].sort((x, y) => y.erstelltAm.localeCompare(x.erstelltAm)).slice(0, 5);
 
   return (
     <View style={{ flex: 1, backgroundColor: f.paper }}>
       <Kopfzeile roemisch="I" titel="Übersicht" akzentFarbe={f.ink} mitEinstellungen />
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 40 }}>
-        <KeineBeratung />
         {fehler ? <Meldung text={fehler} /> : null}
         {serienFehler.map((t) => (
           <Meldung key={t} text={`Wiederkehrender Eintrag: ${t}`} />
         ))}
 
-        {steuer.fehler ? <Meldung text={steuer.fehler} /> : null}
-        <SteuerKarte daten={steuer.daten} haushalt={haushalt} jahr={jahr} personFilter={personFilter} />
-        <WasFehltKarte daten={steuer.daten} haushalt={haushalt} jahr={jahr} aktiveModule={einstellungen.aktiveModule} />
-
-        <FristenKarte />
+        <DunkleKarte style={{ gap: 12 }}>
+          <BetonteUeberschrift vor="Deine" betont="Belege" nach={String(jahr)} aufDunkel />
+          <View accessible accessibilityLabel={`Belegsumme der Ausgaben ${jahr}, brutto vor Anteilen: ${formatEuro(summeAusgaben)}`}>
+            <T art="klein" farbe={f.aufAnthrazit}>Belegsumme Ausgaben (brutto, vor Anteilen)</T>
+            <T art="zahlGross" farbe={f.aufAnthrazit} style={{ fontSize: 44, lineHeight: 52 }}>
+              {formatEuro(summeAusgaben)}
+            </T>
+          </View>
+          <HellZeile titel="Einträge mit Beleg" wert={`${mitBeleg} von ${ausgaben.length}`} />
+          <HellZeile titel="Ohne Beleg" wert={String(ausgaben.length - mitBeleg)} warnung={ausgaben.length - mitBeleg > 0} />
+          <HellZeile titel="Fotos im Eingangskorb" wert={eingangskorb === null ? '–' : String(eingangskorb)} />
+          <Knopf titel="Beleg erfassen" symbol="camera" onPress={() => router.push('/schnell')} style={{ minHeight: 56 }} />
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <Pressable onPress={() => router.push('/belege')} accessibilityRole="button" style={{ minHeight: TIPPFLAECHE, justifyContent: 'center' }}>
+              <T art="textFett" farbe={f.limetteText} style={{ textDecorationLine: 'underline' }}>Eingangskorb und alle Belege</T>
+            </Pressable>
+          </View>
+        </DunkleKarte>
 
         <Karte>
-          <T art="ueberschrift" accessibilityRole="header">
-            Belege
-          </T>
+          <T art="textFett">Tipp: Jeder Bon zählt</T>
           <T art="klein">
-            {eingangskorb === null
-              ? 'Erst der Beleg, später der Eintrag: Foto machen, die App legt es in den Eingangskorb.'
-              : eingangskorb === 0
-                ? 'Der Eingangskorb ist leer.'
-                : `${eingangskorb} ${eingangskorb === 1 ? 'Beleg wartet' : 'Belege warten'} im Eingangskorb auf einen Eintrag.`}
+            Farbe, Werkzeug oder Material für die Mietwohnung, Fachbuch, Arbeitsschuhe, Handwerkerrechnung: gleich fotografieren, auch kleine
+            Beträge. Bei gemischter Nutzung zählt nur der berufliche bzw. vermietete Anteil.
           </T>
-          <BelegAufnahme fertig={() => router.push('/belege')} />
-          <Knopf titel="Eingangskorb und alle Belege" art="leise" symbol="inbox" onPress={() => router.push('/belege')} />
         </Karte>
 
-        <Karte>
-          <T art="ueberschrift" accessibilityRole="header">
-            Einkünfte {jahr}
-          </T>
-          {personen.map((p, i) => (
-            <View key={p.person} style={{ gap: 2 }}>
-              {i > 0 ? <Trennlinie /> : null}
-              {zweiPersonen ? <T art="textFett">{name(p.person)}</T> : null}
-              {aktiv('arbeitnehmer') || p.hatArbeitnehmer ? (
-                <Zeile titel="II Arbeitnehmer" cent={p.hatArbeitnehmer ? p.arbeitnehmer.einkuenfteCent : 0} farbe={akzent(f, 'arbeitnehmer').text} />
+        {zuletzt.length ? (
+          <View style={{ gap: 8 }}>
+            <BetonteUeberschrift betont="Zuletzt" nach="erfasst" art="ueberschrift" />
+            <Karte style={{ gap: 0, paddingVertical: 6 }}>
+              {zuletzt.map((b, i) => (
+                <Pressable
+                  key={b.id}
+                  onPress={() => router.push({ pathname: '/buchung', params: { einkunftsart: b.einkunftsart, id: b.id } })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${kategorieAnzeige(b.einkunftsart, b.kategorie)}, ${BEREICH[b.einkunftsart]}, ${formatEuro(b.betragCent)}${hatBeleg(b) ? ', mit Beleg' : ', ohne Beleg'}`}
+                  style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, borderTopWidth: i ? 1 : 0, borderTopColor: f.hairline, paddingVertical: 8 }}
+                >
+                  <Feather name={hatBeleg(b) ? 'check-circle' : 'alert-circle'} size={20} color={hatBeleg(b) ? f.oliv : f.seal} />
+                  <View style={{ flex: 1 }}>
+                    <T art="textFett" numberOfLines={1}>{b.beschreibung || kategorieAnzeige(b.einkunftsart, b.kategorie)}</T>
+                    <T art="klein">
+                      {formatDeutschesDatum(b.datum)} · {BEREICH[b.einkunftsart]}
+                    </T>
+                  </View>
+                  <T art="zahl" farbe={b.typ === 'einnahme' ? f.forest : undefined}>{formatEuro(b.betragCent)}</T>
+                </Pressable>
+              ))}
+            </Karte>
+          </View>
+        ) : null}
+
+        <Knopf titel={`Jahresliste ${jahr} mit Belegen exportieren`} art="sekundaer" symbol="share" onPress={() => router.push('/export')} />
+
+        <KeineBeratung />
+
+        {voll ? (
+          <>
+            {steuer.fehler ? <Meldung text={steuer.fehler} /> : null}
+            <SteuerKarte daten={steuer.daten} haushalt={haushalt} jahr={jahr} personFilter={personFilter} />
+            <WasFehltKarte daten={steuer.daten} haushalt={haushalt} jahr={jahr} aktiveModule={einstellungen.aktiveModule} />
+            <FristenKarte />
+            <Karte>
+              <T art="ueberschrift" accessibilityRole="header">
+                Einkünfte {jahr}
+              </T>
+              {personen.map((p, i) => (
+                <View key={p.person} style={{ gap: 2 }}>
+                  {i > 0 ? <Trennlinie /> : null}
+                  {zweiPersonen ? <T art="textFett">{name(p.person)}</T> : null}
+                  {aktiv('arbeitnehmer') || p.hatArbeitnehmer ? (
+                    <Zeile titel="II Arbeitnehmer" cent={p.hatArbeitnehmer ? p.arbeitnehmer.einkuenfteCent : 0} farbe={akzent(f, 'arbeitnehmer').text} />
+                  ) : null}
+                  {aktiv('vuv') || p.vuvCent !== 0 ? <Zeile titel="III Vermietung" cent={p.vuvCent} farbe={akzent(f, 'vuv').text} /> : null}
+                  {aktiv('par18') || p.par18.gewinnCent !== 0 ? <Zeile titel="IV §18 Gewinn" cent={p.par18.gewinnCent} farbe={akzent(f, 'par18').text} /> : null}
+                  <Zeile titel="Summe der Einkünfte" cent={p.summeCent} fett />
+                </View>
+              ))}
+              {zweiPersonen && personFilter === 'beide' ? (
+                <>
+                  <Trennlinie />
+                  <Zeile titel={haushalt.veranlagung === 'zusammen' ? 'Zusammen (Zusammenveranlagung)' : 'Beide zusammen (nur zur Info)'} cent={e.summeCent} fett />
+                </>
               ) : null}
-              {aktiv('vuv') || p.vuvCent !== 0 ? <Zeile titel="III Vermietung" cent={p.vuvCent} farbe={akzent(f, 'vuv').text} /> : null}
-              {aktiv('par18') || p.par18.gewinnCent !== 0 ? <Zeile titel="IV §18 Gewinn" cent={p.par18.gewinnCent} farbe={akzent(f, 'par18').text} /> : null}
-              <Zeile titel="Summe der Einkünfte" cent={p.summeCent} fett />
-            </View>
-          ))}
-          {zweiPersonen && personFilter === 'beide' ? (
-            <>
-              <Trennlinie />
-              <Zeile titel={haushalt.veranlagung === 'zusammen' ? 'Zusammen (Zusammenveranlagung)' : 'Beide zusammen (nur zur Info)'} cent={e.summeCent} fett />
-            </>
-          ) : null}
-          <T art="klein">
-            Verluste werden mit positiven Einkünften verrechnet.
-          </T>
-        </Karte>
+              <T art="klein">Verluste werden mit positiven Einkünften verrechnet.</T>
+            </Karte>
+          </>
+        ) : null}
 
         {aktiv('arbeitnehmer') ? (
           <ModulKarte modul="arbeitnehmer" titel="II Werbungskosten nach Kategorie" buchungen={jahrBuchungen} personFilter={personFilter} pfad="/arbeitnehmer" />
@@ -102,11 +154,26 @@ export default function Uebersicht() {
           <ModulKarte modul="par18" titel="IV §18 nach Kategorie" buchungen={jahrBuchungen} personFilter={personFilter} pfad="/paragraf18" />
         ) : null}
 
-        <Knopf titel={`Export ${jahr}: Excel, PDF, Steuerberater-Paket`} art="sekundaer" symbol="share" onPress={() => router.push('/export')} />
-        <Knopf titel="Leitfaden: Was kann ich absetzen?" art="sekundaer" symbol="book-open" onPress={() => router.push('/leitfaden')} />
+        {voll ? <Knopf titel="Leitfaden: Was kann ich absetzen?" art="sekundaer" symbol="book-open" onPress={() => router.push('/leitfaden')} /> : null}
         <Knopf titel="Wiederkehrende Einträge" art="sekundaer" symbol="repeat" onPress={() => router.push('/serien')} />
         <Knopf titel="Papierkorb" art="leise" symbol="trash-2" onPress={() => router.push('/papierkorb')} />
       </ScrollView>
+    </View>
+  );
+}
+
+function HellZeile({ titel, wert, warnung }: { titel: string; wert: string; warnung?: boolean }) {
+  const f = useFarben();
+  return (
+    <View
+      style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.15)', paddingTop: 8 }}
+      accessible
+      accessibilityLabel={`${titel}: ${wert}`}
+    >
+      <T farbe={f.aufAnthrazit}>{titel}</T>
+      <T art="zahl" farbe={warnung ? f.limetteText : f.aufAnthrazit} style={{ fontFamily: SCHRIFT.titel }}>
+        {wert}
+      </T>
     </View>
   );
 }
