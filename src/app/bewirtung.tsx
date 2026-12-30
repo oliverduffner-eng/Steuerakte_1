@@ -67,7 +67,7 @@ function Liste({ titel, punkte, ab }: { titel: string; punkte: Pruefpunkt[]; ab:
 function Nr({ n }: { n: number }) {
   const f = useFarben();
   return (
-    <View style={{ minWidth: 26, minHeight: 26, borderRadius: 13, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: f.auswahl }}>
+    <View style={{ alignSelf: 'flex-start', minWidth: 26, minHeight: 26, borderRadius: 13, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: f.auswahl }}>
       <T art="klein" farbe={f.aufAuswahl}>{n}</T>
     </View>
   );

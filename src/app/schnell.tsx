@@ -279,7 +279,9 @@ export default function SchnellSeite() {
           <T art="klein">Brichst du ab, bleibt das Foto im Eingangskorb und geht nicht verloren.</T>
         ) : null}
         <T art="klein">
-          Angesetzt wird {gewaehlt?.mitBewirtung ? 'der gesetzlich abziehbare Anteil' : ea === 'vuv' ? 'der vermietete Anteil des Objekts' : 'der zuletzt für diese Kategorie gewählte Anteil (sonst 100 %)'}; ändern über „Mehr Details“.
+          {gewaehlt?.mitBewirtung
+            ? 'Der abziehbare Anteil der Bewirtung ist gesetzlich festgelegt.'
+            : `Angesetzt wird ${ea === 'vuv' ? 'der vermietete Anteil des Objekts' : 'der zuletzt für diese Kategorie gewählte Anteil (sonst 100 %)'}; ändern über „Mehr Details“.`}
         </T>
         {zweiPersonen && ea !== 'vuv' ? <T art="klein">Gezählt für: {personName(haushalt, person)}</T> : null}
       </ScrollView>
