@@ -7,6 +7,7 @@
 import { hatFehler, pruefeBuchung } from '../domain/buchungen';
 import { steuerjahrAusDatum } from '../domain/datum';
 import { UNTERSTUETZTE_JAHRE } from '../domain/jahreswerte';
+import { kategorieFinden } from '../domain/kategorien';
 import { pruefeSerie, termine } from '../domain/serien';
 import type { BuchungEingabe, Haushalt, Objekt, Serie } from '../domain/typen';
 import { lese, schreibe } from './hilfen';
@@ -126,6 +127,9 @@ export async function legeSerieAn(
   return exklusiv(u.db, async () => {
     const fehler = pruefeSerie(s);
     if (fehler) throw new SpeicherFehler(fehler);
+    if (kategorieFinden(s.vorlage.einkunftsart, s.vorlage.kategorie)?.mitBewirtung) {
+      throw new SpeicherFehler('Eine Bewirtung kann sich nicht automatisch wiederholen: Jedes Essen braucht einen eigenen Beleg mit Anlass und Teilnehmern.');
+    }
     const objekte = s.vorlage.einkunftsart === 'vuv' ? await ladeObjekte(u.db, true) : [];
     const f = pruefeBuchung(eingabeFuer({ ...s, id: '' }, s.beginn), h, objekte);
     if (hatFehler(f)) throw new SpeicherFehler(`Bitte die Eingaben prüfen: ${Object.values(f).join(' ')}`);

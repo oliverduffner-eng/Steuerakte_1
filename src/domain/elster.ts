@@ -3,7 +3,7 @@
  * jährlich und pflegt Oli (`ZEILEN`); solange eine Zeile fehlt, zeigt die App Anlage und Abschnitt.
  * Alles hier ist Status "ungeprueft" (ENTSCHEIDUNGEN.md, E-51). TODO Oli prüfen
  */
-import type { Einkunftsart } from './typen';
+import type { BewirtungKreis, Einkunftsart } from './typen';
 
 export interface ElsterZiel {
   anlage: string;
@@ -23,6 +23,7 @@ const ZIELE: Record<Exclude<Einkunftsart, 'privat'>, Record<string, ElsterZiel>>
     telefon: N('Weitere Werbungskosten: sonstiges (Telefon/Internet)'),
     fortbildung: N('Weitere Werbungskosten: Fortbildungskosten'),
     reisekosten: N('Reisekosten bei beruflich veranlasster Auswärtstätigkeit'),
+    bewirtung: N('Weitere Werbungskosten: sonstiges (Bewirtung)'),
     berufsverband: N('Beiträge zu Berufsverbänden'),
     bewerbung: N('Weitere Werbungskosten: sonstiges (Bewerbung)'),
     umzug: N('Weitere Werbungskosten: sonstiges (Umzug)'),
@@ -67,6 +68,7 @@ const ZIELE: Record<Exclude<Einkunftsart, 'privat'>, Record<string, ElsterZiel>>
     telefon: EUER('Telekommunikationskosten'),
     fahrt: EUER('Fahrtkosten'),
     reisekosten: EUER('Reisekosten, Übernachtung, Verpflegung'),
+    bewirtung: EUER('Beschränkt abziehbare Betriebsausgaben: Bewirtungsaufwendungen'),
     fortbildung: EUER('Fortbildungskosten'),
     fachliteratur: EUER('Übrige Betriebsausgaben (Fachliteratur)'),
     werbung: EUER('Werbekosten'),
@@ -89,7 +91,9 @@ export function elsterZiel(einkunftsart: Einkunftsart, kategorie: string): Elste
 }
 
 /** Anzeige, z. B. „Anlage N · Reisekosten …“ oder mit Zeile „Anlage N, Zeile 41“. */
-export function elsterText(einkunftsart: Einkunftsart, kategorie: string, jahr: number): string {
+export function elsterText(einkunftsart: Einkunftsart, kategorie: string, jahr: number, kreis?: BewirtungKreis): string {
+  // Nur eigene Mitarbeiter bewirtet: voll abziehbar, gehört nicht zu den beschränkt abziehbaren Ausgaben (E-82)
+  if (einkunftsart === 'par18' && kategorie === 'bewirtung' && kreis === 'kollegen') return elsterText('par18', 'sonstige_ausgabe', jahr);
   const z = elsterZiel(einkunftsart, kategorie);
   if (!z) return '';
   const zeile = ZEILEN[jahr]?.[`${einkunftsart}:${kategorie}`];

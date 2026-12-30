@@ -3,14 +3,16 @@
  * typische vergessene Abzüge. Reine Funktion, jede Regel mit Fundstelle.
  * `wichtig` = für eine vollständige Erklärung nötig; `tipp` = möglicher zusätzlicher Abzug.
  */
+import { fehlendeBewirtungsangaben } from '../bewirtung';
 import { hatBeleg } from '../buchungen';
+import { formatDeutschesDatum } from '../datum';
 import { formatEuro } from '../geld';
 import { fehltFuerAfa } from '../rechner';
 import type { Einkunftsart, Haushalt, PersonId } from '../typen';
 import { einkuenftePerson } from './einkuenfte';
 import type { Steuerdaten } from './steuer';
 
-export type HinweisZiel = '/lohnsteuer' | '/wochenmuster' | '/vermietung' | '/kinder' | '/kapital' | '/privat' | '/arbeitnehmer' | '/belege' | '/arbeitszimmer';
+export type HinweisZiel = '/lohnsteuer' | '/wochenmuster' | '/vermietung' | '/kinder' | '/kapital' | '/privat' | '/arbeitnehmer' | '/belege' | '/arbeitszimmer' | `/buchung?${string}`;
 
 export interface FehltHinweis {
   id: string;
@@ -153,6 +155,19 @@ export function wasFehltNoch(d: Steuerdaten, h: Haushalt, jahr: number, aktiveMo
       text: `Kapitalerträge: Jahressteuerbescheinigung eintragen, wenn Kapitalertragsteuer einbehalten wurde (Freistellungsauftrag zu klein) oder dein Steuersatz unter 25 % liegt.`,
       fundstelle: '§ 32d Abs. 4 und 6 EStG',
       ziel: '/kapital',
+    });
+  }
+
+  // 8b Bewirtung aus geschäftlichem Anlass: ohne Anlass, Teilnehmer und Rechnung kein Abzug (E-82)
+  for (const b of jahrBuchungen.filter((x) => x.bewirtung?.kreis === 'geschaeftlich')) {
+    const fehlt = [...fehlendeBewirtungsangaben(b.bewirtung), ...(hatBeleg(b) ? [] : ['Beleg'])];
+    if (fehlt.length === 0) continue;
+    l.push({
+      id: `bewirtung-${b.id}`,
+      art: 'wichtig',
+      text: `Bewirtung vom ${formatDeutschesDatum(b.datum)} (${formatEuro(b.betragCent)}): Es fehlt noch: ${fehlt.join(', ')}. Ohne vollständigen Bewirtungsbeleg wird nichts anerkannt.`,
+      fundstelle: '§ 4 Abs. 5 Satz 1 Nr. 2 EStG',
+      ziel: `/buchung?einkunftsart=${b.einkunftsart}&id=${b.id}`,
     });
   }
 

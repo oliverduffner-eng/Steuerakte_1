@@ -9,6 +9,7 @@ import { haushaltHatFehler, pruefeHaushalt } from '../domain/haushalt';
 import {
   STANDARD_EINSTELLUNGEN,
   type AppEinstellungen,
+  type BewirtungKreis,
   type Buchung,
   type BuchungEingabe,
   type Bundesland,
@@ -259,6 +260,9 @@ interface BuchungZeile {
   steuerfrei: number;
   arbeitskosten_cent: number | null;
   kind_id: string | null;
+  bewirtung_kreis: BewirtungKreis | null;
+  bewirtung_anlass: string | null;
+  bewirtung_teilnehmer: string | null;
   wirtschaftsgut_id: string | null;
   serie_id: string | null;
   zu_freibetrag: Buchung['zuFreibetrag'] | null;
@@ -287,6 +291,7 @@ function zuBuchung(z: BuchungZeile): Buchung {
     steuerfrei: z.steuerfrei === 1,
     arbeitskostenCent: z.arbeitskosten_cent ?? undefined,
     kindId: z.kind_id ?? undefined,
+    bewirtung: z.bewirtung_kreis ? { kreis: z.bewirtung_kreis, anlass: z.bewirtung_anlass ?? '', teilnehmer: z.bewirtung_teilnehmer ?? '' } : undefined,
     wirtschaftsgutId: z.wirtschaftsgut_id ?? undefined,
     serieId: z.serie_id ?? undefined,
     zuFreibetrag: z.zu_freibetrag ?? undefined,
@@ -398,6 +403,12 @@ async function aendereBelege(db: Db, buchungId: string, a: BelegAenderung): Prom
   await verknuepfeBelege(db, buchungId, a.dazu.filter((b) => !a.weg.includes(b)));
 }
 
+/** Spalten bewirtung_kreis, bewirtung_anlass, bewirtung_teilnehmer. */
+function bewirtungWerte(e: BuchungEingabe): Parameter[] {
+  const w = e.bewirtung;
+  return w ? [w.kreis, w.anlass.trim(), w.teilnehmer.trim()] : [null, null, null];
+}
+
 /** „Jährlich üblich“ gilt nur für Erhaltungsaufwand bei Vermietung (15-%-Prüfung). */
 function nurErhaltung(e: BuchungEingabe): boolean {
   return !!e.jaehrlichUeblich && e.einkunftsart === 'vuv' && e.kategorie === 'erhaltung';
@@ -416,8 +427,8 @@ export async function fuegeBuchungEin(
     u.db,
     `INSERT INTO buchung (id, einkunftsart, person, objekt_id, typ, datum, steuerjahr, kategorie, betrag_cent, anteil_prozent,
        steuerfrei, zu_freibetrag, jaehrlich_ueblich, rechner, wirtschaftsgut_id, serie_id, beschreibung, beleg_verweis, erstellt_am, geaendert_am,
-       arbeitskosten_cent, kind_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       arbeitskosten_cent, kind_id, bewirtung_kreis, bewirtung_anlass, bewirtung_teilnehmer)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       e.einkunftsart,
@@ -441,6 +452,7 @@ export async function fuegeBuchungEin(
       jetzt,
       e.arbeitskostenCent ?? null,
       e.kindId ?? null,
+      ...bewirtungWerte(e),
     ],
     1,
     'Der Eintrag konnte nicht gespeichert werden.',
@@ -483,7 +495,7 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
           u.db,
           `UPDATE buchung SET einkunftsart = ?, person = ?, objekt_id = ?, typ = ?, datum = ?, steuerjahr = ?, kategorie = ?,
              betrag_cent = ?, anteil_prozent = ?, steuerfrei = ?, zu_freibetrag = ?, jaehrlich_ueblich = ?, beschreibung = ?, beleg_verweis = ?, geaendert_am = ?,
-             arbeitskosten_cent = ?, kind_id = ?
+             arbeitskosten_cent = ?, kind_id = ?, bewirtung_kreis = ?, bewirtung_anlass = ?, bewirtung_teilnehmer = ?
            WHERE id = ? AND geloescht_am IS NULL`,
           [
             e.einkunftsart,
@@ -503,6 +515,7 @@ export async function aendereBuchung(u: Umgebung, id: string, e: BuchungEingabe,
             u.jetzt(),
             e.arbeitskostenCent ?? null,
             e.kindId ?? null,
+            ...bewirtungWerte(e),
             id,
           ],
           1,
@@ -663,6 +676,7 @@ export function duplikatVorlage(b: Buchung): BuchungEingabe {
     jaehrlichUeblich: b.jaehrlichUeblich,
     arbeitskostenCent: b.arbeitskostenCent,
     kindId: b.kindId,
+    bewirtung: b.bewirtung,
     beschreibung: b.beschreibung,
     belegVerweis: b.belegVerweis,
   };

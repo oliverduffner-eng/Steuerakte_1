@@ -1,9 +1,9 @@
 /** Leitfaden (SPEC 14): Schnellcheck je Modul und aufklappbare Tipps. Texte in src/content/leitfaden.ts. */
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { ABSCHNITT_TITEL, SCHNELLCHECK, TIPPS, type Abschnitt } from '../content/leitfaden';
-import { Karte, KeineBeratung, T } from '../ui/komponenten';
+import { Karte, KeineBeratung, Knopf, T } from '../ui/komponenten';
 import { akzent, TIPPFLAECHE, useFarben } from '../ui/theme';
 
 const REIHENFOLGE: Abschnitt[] = ['arbeitnehmer', 'vuv', 'par18', 'privat', 'allgemein'];
@@ -74,6 +74,7 @@ export default function LeitfadenSeite() {
                       </T>
                     ))
                   : null}
+                {auf && t.seite ? <Knopf titel={t.seite.titel} art="sekundaer" symbol="file-text" onPress={() => router.push(t.seite!.ziel)} /> : null}
               </Karte>
             );
           })}

@@ -84,6 +84,8 @@ export interface WerteJeJahr {
   verpflegung: Jahreswert<{ ueber8hCent: number; tag24hCent: number }>;
   /** Telefon/Internet ohne Einzelnachweis: Anteil und Monatshöchstbetrag */
   telefonPauschal: Jahreswert<{ anteilProzent: number; hoechstJeMonatCent: number }>;
+  /** Bewirtung aus geschäftlichem Anlass: abziehbarer Anteil; Betragsgrenze für die vereinfachte Rechnung (Kleinbetrag) */
+  bewirtung: Jahreswert<{ abzugProzent: number; kleinbetragCent: number }>;
   grundfreibetragCent: Jahreswert<number>;
   /** Soli-Freigrenze (Einzelveranlagung, auf die Einkommensteuer bezogen); null = noch offen */
   soliFreigrenzeCent: Jahreswert<number | null>;
@@ -138,6 +140,8 @@ function weitere(jahr: Steuerjahr): Omit<WerteJeJahr, 'arbeitnehmerPauschbetragC
     verpflegung: g({ ueber8hCent: 1400, tag24hCent: 2800 }, '§ 9 Abs. 4a Satz 3 EStG; SPEC 8.1'),
     // TODO Oli prüfen: steht nicht in SPEC 8.1 (dort nur im Rechner 8.3 als [Oli prüfen])
     telefonPauschal: { wert: { anteilProzent: 2000, hoechstJeMonatCent: 2000 }, status: 'ungeprueft', quelle: 'R 9.1 Abs. 5 Satz 4 LStR (Verwaltungspraxis)' },
+    // TODO Oli prüfen: steht nicht in SPEC 8.1; Werte aus dem Gesetz
+    bewirtung: { wert: { abzugProzent: 7000, kleinbetragCent: 25000 }, status: 'ungeprueft', quelle: '§ 4 Abs. 5 Satz 1 Nr. 2 EStG; § 33 UStDV; BMF vom 19.11.2025' },
     grundfreibetragCent:
       jahr === 2027 ? e(1256400) : g({ 2023: 1090800, 2024: 1178400, 2025: 1209600, 2026: 1234800 }[jahr], '§ 32a Abs. 1 Satz 2 Nr. 1 EStG; SPEC 8.1'),
     soliFreigrenzeCent:
@@ -367,6 +371,7 @@ export function jahreswerteAnzeige(jahr: number): WertZeile[] {
     z('GWG-Grenze', w.gwgGrenzeNettoCent, (x) => `${eur(x)} netto (${eur(Math.round((x * 119) / 100))} brutto)`),
     z('Verpflegung', w.verpflegung, (x) => `über 8 Stunden und An-/Abreisetag ${eur(x.ueber8hCent)}, 24 Stunden ${eur(x.tag24hCent)}`),
     z('Telefon/Internet ohne Nachweis', w.telefonPauschal, (x) => `${pz(x.anteilProzent)} der Rechnung, höchstens ${eur(x.hoechstJeMonatCent)} je Monat`),
+    z('Bewirtung (geschäftlich)', w.bewirtung, (x) => `${pz(x.abzugProzent)} abziehbar; über ${eur(x.kleinbetragCent)} strengere Rechnungsangaben`),
     z('Übungsleiterfreibetrag', w.uebungsleiterFreibetragCent, eur),
     z('Ehrenamtspauschale', w.ehrenamtspauschaleCent, eur),
     z('Kleinunternehmergrenzen', w.kleinunternehmer, (x) => `Vorjahr ${eur(x.vorjahrCent)}, laufendes Jahr ${eur(x.laufendCent)}`),

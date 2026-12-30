@@ -7,16 +7,18 @@ import { router, useNavigation } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import type { Beleg } from '../domain/belege';
-import { formatDeutschesDatum, heuteIso, parseDeutschesDatum } from '../domain/datum';
+import { formatDeutschesDatum, heuteIso, parseDeutschesDatum, steuerjahrAusDatum } from '../domain/datum';
 import { formatEuro, parseEuroEingabe } from '../domain/geld';
 import { personName } from '../domain/haushalt';
+import { istUnterstuetztesJahr } from '../domain/jahreswerte';
 import { kategorieFinden, waehlbareKategorien } from '../domain/kategorien';
 import { schnellEingabe } from '../domain/schnell';
-import type { Einkunftsart, Objekt, Typ, Zuordnung } from '../domain/typen';
+import type { Bewirtung, Einkunftsart, Objekt, Typ, Zuordnung } from '../domain/typen';
 import { ladeObjekte } from '../db/objekte';
 import { legeBuchungAn, speichereEinstellung } from '../db/repository';
 import { useApp } from '../ui/AppZustand';
 import { BelegLeiste } from '../ui/Belege';
+import { BewirtungFelder, LEERE_BEWIRTUNG } from '../ui/BewirtungFelder';
 import { fehlerText } from '../ui/daten';
 import { DatumFeld } from '../ui/DatumFeld';
 import { BetonteUeberschrift, Feld, Karte, Knopf, Meldung, Segment, T } from '../ui/komponenten';
@@ -33,7 +35,7 @@ const KURZLISTE = 8;
 export default function SchnellSeite() {
   const f = useFarben();
   const navigation = useNavigation();
-  const { umgebung, haushalt, einstellungen, personFilter, datenGeaendert, neuLaden } = useApp();
+  const { umgebung, haushalt, einstellungen, jahr, personFilter, datenGeaendert, neuLaden } = useApp();
   const bereiche = BEREICHE.filter((b) => einstellungen.aktiveModule.includes(b.id));
   const [ea, setEa] = useState<Einkunftsart>(bereiche[0]?.id ?? 'arbeitnehmer');
   const [typ, setTyp] = useState<Typ>('ausgabe');
@@ -49,6 +51,7 @@ export default function SchnellSeite() {
   const [person, setPerson] = useState<Zuordnung>(personFilter === 'B' ? 'B' : 'A');
   const [objektId, setObjektId] = useState('');
   const [beschreibung, setBeschreibung] = useState('');
+  const [bewirtung, setBewirtung] = useState<Bewirtung>(LEERE_BEWIRTUNG);
   const [belege, setBelege] = useState<Beleg[]>([]);
   const [objekte, setObjekte] = useState<Objekt[]>([]);
   const [fehler, setFehler] = useState<string[]>([]);
@@ -82,6 +85,8 @@ export default function SchnellSeite() {
   if (gewaehlt && !sichtbar.some((k) => k.id === gewaehlt.id)) sichtbar.push(gewaehlt);
 
   if (!haushalt) return null;
+  const iso = parseDeutschesDatum(datum);
+  const bewirtungJahr = iso && istUnterstuetztesJahr(steuerjahrAusDatum(iso)) ? steuerjahrAusDatum(iso) : jahr;
   const zweiPersonen = haushalt.personen.length > 1;
   const personOptionen: { wert: Zuordnung; titel: string }[] = [
     ...haushalt.personen.map((p) => ({ wert: p.id as Zuordnung, titel: p.name })),
@@ -105,7 +110,7 @@ export default function SchnellSeite() {
       return;
     }
     const r = schnellEingabe(
-      { einkunftsart: ea, typ: typWirklich, kategorie, betragCent: parseEuroEingabe(betrag), datum: parseDeutschesDatum(datum), person, objektId: objektId || undefined, beschreibung },
+      { einkunftsart: ea, typ: typWirklich, kategorie, betragCent: parseEuroEingabe(betrag), datum: parseDeutschesDatum(datum), person, objektId: objektId || undefined, beschreibung, bewirtung },
       haushalt,
       objekte,
       einstellungen.zuletztGewaehlterAnteil,
@@ -138,6 +143,7 @@ export default function SchnellSeite() {
       setBelege([]);
       setBetrag('');
       setBeschreibung('');
+      setBewirtung(LEERE_BEWIRTUNG);
       setFehler([`Die zuletzt gewählte Kategorie konnte nicht gemerkt werden: ${fehlerText(e)}`]);
       return;
     }
@@ -151,6 +157,7 @@ export default function SchnellSeite() {
     setBelege([]);
     setBetrag('');
     setBeschreibung('');
+    setBewirtung(LEERE_BEWIRTUNG);
   };
 
   const details = () => {
@@ -168,6 +175,7 @@ export default function SchnellSeite() {
         ...(datum ? { datum } : {}),
         ...(kategorie ? { kategorie } : {}),
         ...(beschreibung ? { notiz: beschreibung } : {}),
+        ...(gewaehlt?.mitBewirtung ? { kreis: bewirtung.kreis, anlass: bewirtung.anlass, teilnehmer: bewirtung.teilnehmer } : {}),
       },
     });
   };
@@ -256,6 +264,7 @@ export default function SchnellSeite() {
           ) : null}
           {gewaehlt ? <T art="klein">{gewaehlt.wasGehoertDazu}</T> : null}
           {gewaehlt?.warnung ? <T art="klein" farbe={f.seal}>{gewaehlt.warnung}</T> : null}
+          {gewaehlt?.mitBewirtung ? <BewirtungFelder wert={bewirtung} onChange={setBewirtung} betragCent={parseEuroEingabe(betrag)} jahr={bewirtungJahr} /> : null}
           <Feld label="Notiz (optional)" value={beschreibung} onChangeText={setBeschreibung} placeholder="z. B. Farbe Wohnzimmer" />
         </Karte>
 
@@ -270,7 +279,9 @@ export default function SchnellSeite() {
           <T art="klein">Brichst du ab, bleibt das Foto im Eingangskorb und geht nicht verloren.</T>
         ) : null}
         <T art="klein">
-          Angesetzt wird {ea === 'vuv' ? 'der vermietete Anteil des Objekts' : 'der zuletzt für diese Kategorie gewählte Anteil (sonst 100 %)'}; ändern über „Mehr Details“.
+          {gewaehlt?.mitBewirtung
+            ? 'Der abziehbare Anteil der Bewirtung ist gesetzlich festgelegt.'
+            : `Angesetzt wird ${ea === 'vuv' ? 'der vermietete Anteil des Objekts' : 'der zuletzt für diese Kategorie gewählte Anteil (sonst 100 %)'}; ändern über „Mehr Details“.`}
         </T>
         {zweiPersonen && ea !== 'vuv' ? <T art="klein">Gezählt für: {personName(haushalt, person)}</T> : null}
       </ScrollView>
