@@ -1,6 +1,7 @@
 /**
  * Belege (SPEC 7): Aufbewahrungsfristen und Dateinamen für das Steuerberater-Paket.
  */
+import { beschreibungMitBewirtung } from './bewirtung';
 import { formatDeutschesDatum, heuteIso } from './datum';
 import { formatEuro } from './geld';
 import { kategorieAnzeige } from './kategorien';
@@ -141,6 +142,6 @@ export function belegPasst(beleg: Pick<Beleg, 'notiz' | 'aufgenommenAm' | 'buchu
 }
 
 /** Suchtexte eines Eintrags für {@link belegPasst}. */
-export function eintragSuchtexte(b: Pick<Buchung, 'beschreibung' | 'einkunftsart' | 'kategorie' | 'betragCent' | 'datum'>): string[] {
-  return [b.beschreibung, kategorieAnzeige(b.einkunftsart, b.kategorie), MODUL_NAME[b.einkunftsart], formatEuro(b.betragCent), formatDeutschesDatum(b.datum)];
+export function eintragSuchtexte(b: Pick<Buchung, 'beschreibung' | 'bewirtung' | 'einkunftsart' | 'kategorie' | 'betragCent' | 'datum'>): string[] {
+  return [beschreibungMitBewirtung(b), kategorieAnzeige(b.einkunftsart, b.kategorie), MODUL_NAME[b.einkunftsart], formatEuro(b.betragCent), formatDeutschesDatum(b.datum)];
 }

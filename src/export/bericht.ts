@@ -3,6 +3,7 @@
  * Reine Funktion: aus dem Datenbestand wird ein vollständiges HTML-Dokument.
  */
 import { einkuenfteHaushalt, type Datenbestand } from '../domain/berechnung/einkuenfte';
+import { beschreibungMitBewirtung } from '../domain/bewirtung';
 import { hatBeleg, sortiereBuchungen, wirksamerBetragCent } from '../domain/buchungen';
 import { formatEuro, formatProzent, VOLLER_ANTEIL } from '../domain/geld';
 import { elsterText } from '../domain/elster';
@@ -53,7 +54,7 @@ export function erstelleBericht(d: Datenbestand, h: Haushalt, jahr: number, modu
     const z = liste.map((b) => {
       const anteil = b.anteilProzent !== VOLLER_ANTEIL ? ` (${formatProzent(b.anteilProzent)})` : '';
       const objekt = b.objektId ? d.objekte.find((o) => o.id === b.objektId)?.name : undefined;
-      const text = [b.beschreibung, objekt, elsterText(b.einkunftsart, b.kategorie, b.steuerjahr)].filter(Boolean).join(' · ');
+      const text = [beschreibungMitBewirtung(b), objekt, elsterText(b.einkunftsart, b.kategorie, b.steuerjahr)].filter(Boolean).join(' · ');
       return `<tr><td>${datum(b.datum)}</td><td>${html(personName(h, b.person))}</td><td>${html(kategorieAnzeige(b.einkunftsart, b.kategorie))}${text ? `<br><span class="klein">${html(text)}</span>` : ''}</td><td class="b">${b.typ === 'ausgabe' ? '−' : ''}${formatEuro(wirksamerBetragCent(b))}${anteil}</td><td>${hatBeleg(b) ? 'ja' : '<b>fehlt</b>'}</td></tr>`;
     });
     teile.push(

@@ -342,6 +342,15 @@ CREATE TABLE objekt_eigentum_frueher (
 );
 `,
   },
+  {
+    nummer: 7,
+    beschreibung: 'Bewirtungsbeleg: wer bewirtet wurde, Anlass, Teilnehmer',
+    sql: `
+ALTER TABLE buchung ADD COLUMN bewirtung_kreis TEXT CHECK (bewirtung_kreis IS NULL OR bewirtung_kreis IN ('geschaeftlich', 'kollegen'));
+ALTER TABLE buchung ADD COLUMN bewirtung_anlass TEXT;
+ALTER TABLE buchung ADD COLUMN bewirtung_teilnehmer TEXT;
+`,
+  },
 ];
 
 export async function aktuelleVersion(db: Db): Promise<number> {

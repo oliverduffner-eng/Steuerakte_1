@@ -47,6 +47,16 @@ export interface Haushalt {
 
 export type Rechner = 'wochenmuster_fahrt' | 'wochenmuster_homeoffice' | 'afa_gebaeude' | 'afa_anlage';
 
+/** Wer wurde bewirtet? Nur Kollegen/eigene Mitarbeiter = kein „geschäftlicher Anlass“, voller Abzug (E-82). */
+export type BewirtungKreis = 'geschaeftlich' | 'kollegen';
+
+/** Eigene Angaben zum Bewirtungsbeleg (§ 4 Abs. 5 Satz 1 Nr. 2 EStG) */
+export interface Bewirtung {
+  kreis: BewirtungKreis;
+  anlass: string;
+  teilnehmer: string;
+}
+
 export interface Buchung {
   id: string;
   einkunftsart: Einkunftsart;
@@ -67,6 +77,8 @@ export interface Buchung {
   zuFreibetrag?: 'uebungsleiter' | 'ehrenamt';
   /** Nur VuV-Erhaltungsaufwand: jährlich übliche Arbeiten, zählen nicht zur 15-%-Grenze (§ 6 Abs. 1 Nr. 1a Satz 2 EStG) */
   jaehrlichUeblich?: boolean;
+  /** Nur Kategorie „Bewirtung“ */
+  bewirtung?: Bewirtung;
   /** Gesetzt, wenn ein Rechner den Eintrag erzeugt hat (Wochenmuster, AfA) */
   rechner?: Rechner;
   beschreibung: string;
@@ -92,6 +104,7 @@ export type BuchungEingabe = Pick<
   | 'jaehrlichUeblich'
   | 'arbeitskostenCent'
   | 'kindId'
+  | 'bewirtung'
   | 'betragCent'
   | 'anteilProzent'
   | 'steuerfrei'

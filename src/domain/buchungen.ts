@@ -1,6 +1,7 @@
 /**
  * Reine Funktionen rund um Buchungen: Prüfung, Summen, Filter, Sortierung.
  */
+import { beschreibungMitBewirtung, bewirtungAnteil } from './bewirtung';
 import { angesetzterBetragCent, MAX_BETRAG_CENT, VOLLER_ANTEIL } from './geld';
 import { istGueltigesIsoDatum } from './datum';
 import { istUnterstuetztesJahr, UNTERSTUETZTE_JAHRE } from './jahreswerte';
@@ -84,6 +85,15 @@ export function pruefeBuchung(e: BuchungEingabe, haushalt: Haushalt, objekte: re
   }
   if (e.kindId !== undefined && !kat?.mitKind) f.kindId = 'Ein Kind gibt es nur bei Kinderbetreuung und Schulgeld.';
 
+  if (kat?.mitBewirtung) {
+    const w = e.bewirtung;
+    if (!w || (w.kreis !== 'geschaeftlich' && w.kreis !== 'kollegen')) f.bewirtung = 'Bitte wählen, wer bewirtet wurde.';
+    else if (w.anlass.length > MAX_TEXTLAENGE || w.teilnehmer.length > MAX_TEXTLAENGE) f.bewirtung = `Anlass und Teilnehmer: jeweils höchstens ${MAX_TEXTLAENGE} Zeichen.`;
+    else if (!f.anteilProzent && !f.steuerjahr && e.anteilProzent !== bewirtungAnteil(w.kreis, e.steuerjahr)) {
+      f.anteilProzent = 'Der abziehbare Anteil der Bewirtung ist gesetzlich festgelegt.';
+    }
+  } else if (e.bewirtung !== undefined) f.bewirtung = 'Angaben zur Bewirtung gibt es nur in der Kategorie Bewirtung.';
+
   if (e.beschreibung.length > MAX_TEXTLAENGE) f.beschreibung = `Höchstens ${MAX_TEXTLAENGE} Zeichen.`;
   if (e.belegVerweis.length > MAX_TEXTLAENGE) f.belegVerweis = `Höchstens ${MAX_TEXTLAENGE} Zeichen.`;
 
@@ -153,7 +163,7 @@ export function filtereBuchungen(alle: readonly Buchung[], filter: Filter): Buch
     if (filter.kategorie && b.kategorie !== filter.kategorie) return false;
     if (suche) {
       const heuhaufen = normal(
-        `${b.beschreibung} ${b.belegVerweis} ${kategorieAnzeige(b.einkunftsart, b.kategorie)}`,
+        `${beschreibungMitBewirtung(b)} ${b.belegVerweis} ${kategorieAnzeige(b.einkunftsart, b.kategorie)}`,
       );
       if (!heuhaufen.includes(suche)) return false;
     }

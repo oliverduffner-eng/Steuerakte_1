@@ -78,6 +78,7 @@ export default function RootLayout() {
               <Stack.Screen name="was-fehlt" options={{ title: 'Was fehlt noch?' }} />
               <Stack.Screen name="einkuenfte" options={{ title: 'Einkünfte' }} />
               <Stack.Screen name="arbeitszimmer" options={{ title: 'Homeoffice oder Arbeitszimmer?' }} />
+              <Stack.Screen name="bewirtung" options={{ title: 'Bewirtungsbeleg' }} />
               <Stack.Screen name="papierkorb" options={{ title: 'Papierkorb' }} />
               <Stack.Screen name="einstellungen" options={{ title: 'Einstellungen' }} />
               <Stack.Screen name="objekt" options={{ title: 'Objekt' }} />

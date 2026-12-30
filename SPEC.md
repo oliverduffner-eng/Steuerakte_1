@@ -113,6 +113,7 @@ interface Buchung {
   kindId?: string;                        // nur bei kindbezogenen Kategorien
   wirtschaftsgutId?: string;              // gesetzt, wenn die Buchung aus dem Anlagenverzeichnis erzeugt wurde
   serieId?: string;                       // gesetzt, wenn die Buchung aus einer Wiederholung stammt
+  bewirtung?: { kreis: "geschaeftlich" | "kollegen"; anlass: string; teilnehmer: string }; // nur Kategorie bewirtung (E-82)
   beschreibung: string;
   belegVerweis: string;                   // Freitext: wo das Original liegt
   erstelltAm: string;                     // ISO-Zeitstempel
@@ -283,6 +284,7 @@ Die Maske ist standardmäßig zugeklappt („Hattest du Sonderfälle?“), damit
 | `telefon` | Telefon und Internet | Rechner 20 %, höchstens 20 € je Monat **[Oli prüfen]** |
 | `fortbildung` | Fortbildung | |
 | `reisekosten` | Dienstreisen / Auswärtstätigkeit | Verpflegungspauschalen **[Oli prüfen]** |
+| `bewirtung` | Bewirtung | geschäftlich 70 %, nur Kollegen voll; Anlass, Teilnehmer, Musterbeleg (E-82) **[Oli prüfen]** |
 | `berufsverband` | Gewerkschaft und Berufsverbände | **[Oli prüfen]** |
 | `bewerbung` | Bewerbungskosten | |
 | `umzug` | Beruflicher Umzug | **[Oli prüfen]** |
@@ -337,6 +339,7 @@ Zuerst wird mindestens ein Objekt angelegt. Buchungen hängen immer an einem Obj
 | Ausgabe | `telefon` | Telefon und Internet (betrieblicher Anteil) | **[Oli prüfen]** |
 | Ausgabe | `fahrt` | Fahrtkosten | |
 | Ausgabe | `reisekosten` | Reisekosten / Verpflegung | **[Oli prüfen]** |
+| Ausgabe | `bewirtung` | Bewirtung (Geschäftsessen) | 70 % abziehbar, Anlass und Teilnehmer, Musterbeleg (E-82) **[Oli prüfen]** |
 | Ausgabe | `fortbildung` | Fortbildung | |
 | Ausgabe | `fachliteratur` | Fachliteratur | **[Oli prüfen]** |
 | Ausgabe | `werbung` | Werbung & Marketing | |

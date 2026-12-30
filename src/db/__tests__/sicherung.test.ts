@@ -89,12 +89,17 @@ describe('Datensicherung', () => {
     expect(await ladeBuchungen(ziel.db, 2026, 'arbeitnehmer')).toHaveLength(2);
   });
 
-  it('Sicherung einer älteren App-Version (Schema 5) lässt sich in Schema 6 einspielen', async () => {
+  it('Sicherung einer älteren App-Version (Schema 5) lässt sich in die aktuelle einspielen', async () => {
     const alt = neueTestDb();
     await migriere(alt, MIGRATIONEN.slice(0, 5));
     const ua = testUmgebung(alt);
     await speichereHaushalt(ua, paar, 2026);
-    await legeBuchungAn(ua, e(), paar);
+    // Direkt per SQL wie in der alten Version (die heutige App schreibt Spalten, die es dort noch nicht gab)
+    await alt.runAsync(
+      `INSERT INTO buchung (id, einkunftsart, person, typ, datum, steuerjahr, kategorie, betrag_cent, beschreibung, beleg_verweis, erstellt_am, geaendert_am)
+       VALUES ('alt', 'arbeitnehmer', 'A', 'ausgabe', '2026-04-10', 2026, 'fachliteratur', 4990, 'Beispiel', '', 'x', 'x')`,
+      [],
+    );
     const s = await leseSicherung(alt, 'x');
     expect(s.schema).toBe(5);
     const ziel = neueTestDb();
@@ -102,7 +107,8 @@ describe('Datensicherung', () => {
     const { zip } = sicherungZip(s, () => null);
     const { sicherung } = await entpackeSicherung(ziel, zip);
     await spieleSicherungEin(testUmgebung(ziel), sicherung);
-    expect(await ladeBuchungen(ziel, 2026, 'arbeitnehmer')).toHaveLength(1);
+    const l = await ladeBuchungen(ziel, 2026, 'arbeitnehmer');
+    expect(l.map((b) => [b.id, b.betragCent, b.bewirtung])).toEqual([['alt', 4990, undefined]]);
   });
 
   it('lehnt fremde, beschädigte und neuere Dateien mit klarer Meldung ab', async () => {

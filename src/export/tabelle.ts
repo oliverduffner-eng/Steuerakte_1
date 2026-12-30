@@ -2,6 +2,7 @@
  * Export-Zeilen (SPEC 9.1): reine Funktionen, aus denen Excel, PDF und Paket entstehen.
  * Beträge als Zahlen in Euro (für Excel), intern aus Cent berechnet.
  */
+import { beschreibungMitBewirtung } from '../domain/bewirtung';
 import { hatBeleg, sortiereBuchungen, wirksamerBetragCent } from '../domain/buchungen';
 import { elsterText } from '../domain/elster';
 import { personName } from '../domain/haushalt';
@@ -64,7 +65,7 @@ export function zeilenFuer(
       b.typ === 'einnahme' ? 'Einnahme' : 'Ausgabe',
       kategorieAnzeige(b.einkunftsart, b.kategorie),
       elsterText(b.einkunftsart, b.kategorie, b.steuerjahr),
-      b.beschreibung,
+      beschreibungMitBewirtung(b),
       euro(b.betragCent),
       b.anteilProzent / 100,
       euro(wirksamerBetragCent(b)),

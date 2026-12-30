@@ -17,7 +17,11 @@ export interface Tipp {
   titel: string;
   punkte: { text: string; neu?: boolean }[];
   neu?: boolean;
+  /** Knopf zu einer passenden Seite der App */
+  seite?: { titel: string; ziel: '/bewirtung' };
 }
+
+const BEWIRTUNG_SEITE = { titel: 'Muster und Pflichtangaben ansehen', ziel: '/bewirtung' } as const;
 
 export const SCHNELLCHECK: Schnellcheck[] = [
   { abschnitt: 'arbeitnehmer', titel: 'Arbeitnehmer', ja: ['Arbeitsweg', 'Homeoffice-Tage', 'Fachliteratur & Kurse', 'Bewerbungsfahrten'], nein: ['Alltagskleidung', 'Rein private Anschaffungen'] },
@@ -68,6 +72,15 @@ export const TIPPS: Record<Abschnitt, Tipp[]> = {
       punkte: [
         { text: 'Bewerbungskosten zählen auch bei Absage – Fotos, Fahrten, Mappen.' },
         { text: 'Zweiter Haushalt aus beruflichem Anlass: Miete, Fahrten, in den ersten drei Monaten auch Verpflegungsmehraufwand.' },
+      ],
+    },
+    {
+      titel: 'Bewirtung',
+      neu: true,
+      seite: BEWIRTUNG_SEITE,
+      punkte: [
+        { text: 'Essen mit Kunden oder Geschäftspartnern des Arbeitgebers, selbst bezahlt: zu 70 % abziehbar, nur mit vollständigem Bewirtungsbeleg.' },
+        { text: 'Aus beruflichem Anlass nur mit Kollegen: voll abziehbar. Private Feiern zählen in der Regel nicht.' },
       ],
     },
     {
@@ -144,6 +157,16 @@ export const TIPPS: Record<Abschnitt, Tipp[]> = {
       punkte: [
         { text: 'Bei geringem Umsatz keine Umsatzsteuer auf Rechnungen, aber auch kein Vorsteuerabzug.' },
         { text: 'Seit 2025: Vorjahresumsatz höchstens 25.000 €, laufendes Jahr höchstens 100.000 €. Die Akte warnt rechtzeitig.' },
+      ],
+    },
+    {
+      titel: 'Bewirtung (Geschäftsessen)',
+      neu: true,
+      seite: BEWIRTUNG_SEITE,
+      punkte: [
+        { text: 'Zu 70 % abziehbar, wenn die Kosten angemessen und nachgewiesen sind.' },
+        { text: 'Nötig sind die gedruckte Rechnung des Restaurants und deine eigenen Angaben: konkreter Anlass, alle Teilnehmer, Unterschrift.' },
+        { text: 'Über 250 € müssen auch dein Name und deine Anschrift auf der Rechnung stehen, eingetragen vom Restaurant.' },
       ],
     },
     {

@@ -8,6 +8,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { bewirtungAnteil } from '../domain/bewirtung';
 import { eigentumImJahr, hatFehler, pruefeBuchung, vuvZuordnung, type Fehlerliste } from '../domain/buchungen';
 import { formatDeutschesDatum, heuteIso, parseDeutschesDatum, steuerjahrAusDatum, vortag } from '../domain/datum';
 import {
@@ -20,11 +21,11 @@ import {
   VOLLER_ANTEIL,
 } from '../domain/geld';
 import { personName } from '../domain/haushalt';
-import { UNTERSTUETZTE_JAHRE } from '../domain/jahreswerte';
+import { istUnterstuetztesJahr, UNTERSTUETZTE_JAHRE } from '../domain/jahreswerte';
 import { kategorieFinden, waehlbareKategorien } from '../domain/kategorien';
 import { anteilSchluessel, standardAnteil } from '../domain/schnell';
 import { RHYTHMUS_TEXT } from '../domain/serien';
-import type { BuchungEingabe, Einkunftsart, Kind, Objekt, PersonId, Rhythmus, Typ, Zuordnung } from '../domain/typen';
+import type { Bewirtung, BuchungEingabe, Einkunftsart, Kind, Objekt, PersonId, Rhythmus, Typ, Zuordnung } from '../domain/typen';
 import { zehnTageHinweis } from '../domain/zehnTage';
 import { elsterText } from '../domain/elster';
 import { gwgGrenzeBruttoCent, istUeberGwgGrenze } from '../domain/rechner';
@@ -34,6 +35,7 @@ import { legeSerieAn } from '../db/serien';
 import { ladeBeleg, ladeBelegeZuBuchung } from '../db/belege';
 import type { Beleg } from '../domain/belege';
 import { BelegLeiste } from '../ui/Belege';
+import { BewirtungFelder, LEERE_BEWIRTUNG } from '../ui/BewirtungFelder';
 import { frageBelegeMitLoeschen } from '../ui/loeschFrage';
 import {
   aendereBuchung,
@@ -77,6 +79,8 @@ interface Formular {
   kindId: string;
   /** Modul V § 35a: Arbeitskosten (TT,CC), leer = nicht angegeben */
   arbeitskosten: string;
+  /** Nur Kategorie „Bewirtung“ */
+  bewirtung: Bewirtung;
 }
 
 export default function BuchungSeite() {
@@ -85,6 +89,7 @@ export default function BuchungSeite() {
   const params = useLocalSearchParams<{
     einkunftsart?: string; id?: string; vorlage?: string; typ?: string; objekt?: string; beleg?: string;
     /** Übergabe aus der Schnellerfassung („Mehr Details“) */
+    anlass?: string; teilnehmer?: string; kreis?: string;
     betrag?: string; datum?: string; kategorie?: string; person?: string; notiz?: string;
     /** Anteil in %, z. B. „100“, wenn der Betrag schon anteilig gerechnet ist (Arbeitszimmer-Vergleich) */
     anteil?: string;
@@ -166,6 +171,8 @@ export default function BuchungSeite() {
             belegVerweis: v.belegVerweis,
             kindId: v.kindId ?? '',
             arbeitskosten: v.arbeitskostenCent !== undefined ? centZuEingabe(v.arbeitskostenCent) : '',
+            // Kopie: Anlass und Teilnehmer gehören zum einzelnen Essen, nicht übernehmen
+            bewirtung: v.bewirtung ? (bearbeitenId ? v.bewirtung : { ...LEERE_BEWIRTUNG, kreis: v.bewirtung.kreis }) : LEERE_BEWIRTUNG,
           };
           if (!ab) {
             anfang.current = JSON.stringify(start);
@@ -209,10 +216,15 @@ export default function BuchungSeite() {
             belegVerweis: '',
             kindId: '',
             arbeitskosten: '',
+            bewirtung: {
+              kreis: params.kreis === 'kollegen' ? 'kollegen' : 'geschaeftlich',
+              anlass: typeof params.anlass === 'string' ? params.anlass : '',
+              teilnehmer: typeof params.teilnehmer === 'string' ? params.teilnehmer : '',
+            },
           };
           if (!ab) {
             // Aus der Schnellerfassung übernommene Angaben gelten als ungespeicherte Änderung (Abbrechen fragt nach)
-            const ausSchnell = [params.betrag, params.datum, params.kategorie, params.notiz].some((x) => typeof x === 'string' && x !== '');
+            const ausSchnell = [params.betrag, params.datum, params.kategorie, params.notiz, params.anlass, params.teilnehmer].some((x) => typeof x === 'string' && x !== '');
             anfang.current = ausSchnell ? '' : JSON.stringify(start);
             setForm(start);
           }
@@ -325,9 +337,11 @@ export default function BuchungSeite() {
   const betragCent = parseEuroEingabe(form.betrag);
   // Pendler- und Homeoffice-Pauschale: Betrag direkt aus Tagen × km berechnen (Olis Wunsch 21.12.2026)
   const pauschalHilfe = einkunftsart === 'arbeitnehmer' && !rechner && (form.kategorie === 'fahrt' || form.kategorie === 'homeoffice');
-  const anteilWert = parseProzentEingabe(form.anteil);
   const arbeitskostenCent = form.arbeitskosten.trim() ? parseEuroEingabe(form.arbeitskosten) : null;
   const kategorie = kategorieFinden(einkunftsart, form.kategorie);
+  // Bewirtung: der Anteil ist gesetzlich festgelegt und wird nicht eingegeben
+  const bewirtungJahr = steuerjahr !== null && istUnterstuetztesJahr(steuerjahr) ? steuerjahr : jahr;
+  const anteilWert = kategorie?.mitBewirtung ? bewirtungAnteil(form.bewirtung.kreis, bewirtungJahr) : parseProzentEingabe(form.anteil);
   const typ = form.typ;
   const kategorien = waehlbareKategorien(einkunftsart, typ);
   const objekt = objekte.find((o) => o.id === form.objektId);
@@ -362,6 +376,7 @@ export default function BuchungSeite() {
       jaehrlichUeblich: einkunftsart === 'vuv' && form.kategorie === 'erhaltung' && form.jaehrlichUeblich ? true : undefined,
       kindId: kategorie?.mitKind && form.kindId ? form.kindId : undefined,
       arbeitskostenCent: kategorie?.mitArbeitskosten && form.arbeitskosten.trim() && arbeitskostenCent !== null ? arbeitskostenCent : undefined,
+      bewirtung: kategorie?.mitBewirtung ? form.bewirtung : undefined,
       typ,
       datum: isoDatum!,
       steuerjahr: steuerjahr!,
@@ -442,10 +457,12 @@ export default function BuchungSeite() {
         ...einstellungen.zuletztGewaehlteKategorie,
         [einkunftsart]: e.kategorie,
       });
-      await speichereEinstellung(umgebung.db, 'zuletztGewaehlterAnteil', {
-        ...einstellungen.zuletztGewaehlterAnteil,
-        [anteilSchluessel(einkunftsart, e.kategorie)]: e.anteilProzent,
-      });
+      if (!e.bewirtung) {
+        await speichereEinstellung(umgebung.db, 'zuletztGewaehlterAnteil', {
+          ...einstellungen.zuletztGewaehlterAnteil,
+          [anteilSchluessel(einkunftsart, e.kategorie)]: e.anteilProzent,
+        });
+      }
       await neuLaden();
     } catch (err) {
       Alert.alert(
@@ -631,7 +648,9 @@ export default function BuchungSeite() {
                       const neuerAnteil = prozentEingabe(standardAnteil(einkunftsart, typ, k.id, objekt, einstellungen.zuletztGewaehlterAnteil));
                       setze({
                         kategorie: k.id,
-                        ...(neu && k.id !== form.kategorie ? { anteil: neuerAnteil } : {}),
+                        ...(k.mitBewirtung ? { wiederholen: false } : {}),
+                        // von Bewirtung weg: Anteil auch beim Bearbeiten neu setzen (dort stand der gesetzliche Satz)
+                        ...((neu || kategorie?.mitBewirtung) && k.id !== form.kategorie ? { anteil: neuerAnteil } : {}),
                       });
                       setKatOffen(false);
                     }}
@@ -693,6 +712,10 @@ export default function BuchungSeite() {
           ) : (
             <Meldung text="Lege zuerst unter V Privat → Kinder ein Kind an. Ohne Kind zählt der Betrag nicht." />
           )
+        ) : null}
+
+        {kategorie?.mitBewirtung ? (
+          <BewirtungFelder wert={form.bewirtung} onChange={(bewirtung) => setze({ bewirtung })} betragCent={betragCent} jahr={bewirtungJahr} fehler={fehler.bewirtung ?? fehler.anteilProzent} />
         ) : null}
 
         {kategorie?.mitArbeitskosten ? (
@@ -823,7 +846,7 @@ export default function BuchungSeite() {
           ) : null}
         </View>
 
-        {typ === 'ausgabe' && einkunftsart !== 'privat' ? (
+        {typ === 'ausgabe' && einkunftsart !== 'privat' && !kategorie?.mitBewirtung ? (
           <Feld
             label={einkunftsart === 'vuv' ? 'Vermieteter Anteil in %' : einkunftsart === 'par18' ? 'Betrieblicher Anteil in %' : 'Beruflicher Anteil in %'}
             value={form.anteil}
@@ -842,7 +865,7 @@ export default function BuchungSeite() {
           />
         ) : null}
 
-        {neu ? (
+        {neu && !kategorie?.mitBewirtung ? (
           <View style={{ gap: 8 }}>
             <Schalter
               titel="Wiederholt sich regelmäßig"

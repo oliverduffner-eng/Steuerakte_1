@@ -37,6 +37,8 @@ export interface Kategorie {
   mitKind?: boolean;
   /** Nur Modul V § 35a: Arbeitskostenanteil abfragen */
   mitArbeitskosten?: boolean;
+  /** Bewirtung: Anlass, Teilnehmer und begrenzter Abzug (E-82) */
+  mitBewirtung?: boolean;
 }
 
 type KategorieRoh = Omit<Kategorie, 'einkunftsart' | 'typ' | 'wirkung'> & Partial<Pick<Kategorie, 'wirkung'>>;
@@ -91,6 +93,14 @@ const ARBEITNEHMER_ROH: KategorieRoh[] = [
     wasGehoertDazu:
       'Beruflich veranlasste Reisen außerhalb der ersten Tätigkeitsstätte: Fahrtkosten, Übernachtung, Verpflegungspauschalen und Reisenebenkosten wie Parken oder Gepäck.',
     rechtsgrundlage: '§ 9 Abs. 1 Satz 3 Nr. 4a und 5a, Abs. 4a EStG',
+  },
+  {
+    id: 'bewirtung',
+    anzeige: 'Bewirtung',
+    mitBewirtung: true,
+    wasGehoertDazu:
+      'Essen aus beruflichem Anlass, das du selbst bezahlt und nicht erstattet bekommen hast. Mit Kunden oder Geschäftspartnern deines Arbeitgebers ist es nur begrenzt abziehbar, nur mit Kollegen voll. Private Feiern wie der Geburtstag zählen in der Regel nicht.',
+    rechtsgrundlage: '§ 9 Abs. 1 Satz 1 und Abs. 5 i. V. m. § 4 Abs. 5 Satz 1 Nr. 2 EStG; BFH vom 19.06.2008, VI R 33/07',
   },
   {
     id: 'berufsverband',
@@ -238,6 +248,7 @@ export const PAR18_KATEGORIEN: readonly Kategorie[] = mit('par18', [
   { id: 'telefon', typ: 'ausgabe', anzeige: 'Telefon und Internet (betrieblicher Anteil)', wasGehoertDazu: 'Betrieblicher Anteil an Handy-, Telefon- und Internetkosten, geschätzt oder per Aufzeichnung.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
   { id: 'fahrt', typ: 'ausgabe', anzeige: 'Fahrtkosten', wasGehoertDazu: 'Fahrten zu Kunden oder Auftraggebern. Mit dem privaten Auto 0,30 € je gefahrenem km.', rechtsgrundlage: '§ 4 Abs. 4 und Abs. 5 Satz 1 Nr. 6 EStG' }, // TODO Oli prüfen: 0,30 €/km nicht aus SPEC 8.1
   { id: 'reisekosten', typ: 'ausgabe', anzeige: 'Reisekosten / Verpflegung', wasGehoertDazu: 'Übernachtung, Verpflegungspauschalen und Nebenkosten bei betrieblichen Reisen.', rechtsgrundlage: '§ 4 Abs. 5 Satz 1 Nr. 5 EStG, § 9 Abs. 4a EStG' },
+  { id: 'bewirtung', typ: 'ausgabe', mitBewirtung: true, anzeige: 'Bewirtung (Geschäftsessen)', wasGehoertDazu: 'Essen im Restaurant mit Kunden, Auftraggebern oder Geschäftspartnern. Nur begrenzt abziehbar und nur mit vollständigem Bewirtungsbeleg. Das eigene Essen allein zählt nicht.', rechtsgrundlage: '§ 4 Abs. 5 Satz 1 Nr. 2 und Abs. 7 EStG' },
   { id: 'fortbildung', typ: 'ausgabe', anzeige: 'Fortbildung', wasGehoertDazu: 'Kurse, Seminare, Fachtagungen für die Tätigkeit.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
   { id: 'fachliteratur', typ: 'ausgabe', anzeige: 'Fachliteratur', wasGehoertDazu: 'Fachbücher, Fachzeitschriften, Datenbanken.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
   { id: 'werbung', typ: 'ausgabe', anzeige: 'Werbung & Marketing', wasGehoertDazu: 'Website, Visitenkarten, Anzeigen, Flyer.', rechtsgrundlage: '§ 4 Abs. 4 EStG' },
