@@ -111,7 +111,7 @@ export function BuchungsListe({
       await inPapierkorb(umgebung, b.id, antwort === 'mitBelegen');
       datenGeaendert();
       if (timer.current) clearTimeout(timer.current);
-      setRueckgaengig({ id: b.id, text: `„${b.beschreibung || kategorieAnzeige(b.einkunftsart, b.kategorie)}“ liegt im Papierkorb.` });
+      setRueckgaengig({ id: b.id, text: `„${b.beschreibung || b.bewirtung?.anlass || kategorieAnzeige(b.einkunftsart, b.kategorie)}“ liegt im Papierkorb.` });
       timer.current = setTimeout(() => setRueckgaengig(null), 6000);
     } catch (e) {
       setAktionsFehler(e instanceof Error ? e.message : String(e));
@@ -285,7 +285,7 @@ function Zeile({
   const anteilText = b.anteilProzent !== VOLLER_ANTEIL ? ` · ${formatProzent(b.anteilProzent)} von ${formatEuro(b.betragCent)}` : '';
   const jahrAbweichend = Number(b.datum.slice(0, 4)) !== b.steuerjahr;
   const belegAnsehen = () => router.push({ pathname: '/beleg-ansicht', params: { buchung: b.id } });
-  const beschriftung = `${einnahme ? 'Einnahme' : 'Ausgabe'}, ${kat}, ${b.beschreibung || 'ohne Beschreibung'}, ${formatEuro(betrag)}, ${formatDeutschesDatum(b.datum)}${
+  const beschriftung = `${einnahme ? 'Einnahme' : 'Ausgabe'}, ${kat}, ${b.beschreibung || b.bewirtung?.anlass || 'ohne Beschreibung'}, ${formatEuro(betrag)}, ${formatDeutschesDatum(b.datum)}${
     personText ? `, ${personText}` : ''
   }${b.serieId ? ', wiederkehrend' : ''}`;
 
@@ -337,7 +337,7 @@ function Zeile({
       >
         <View style={{ flex: 1, gap: 2 }}>
           <T art="textFett" numberOfLines={2}>
-            {b.beschreibung || kat}
+            {b.beschreibung || b.bewirtung?.anlass || kat}
           </T>
           <T art="klein">
             {formatDeutschesDatum(b.datum)} · {kat}

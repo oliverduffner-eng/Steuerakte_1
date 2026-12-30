@@ -30,6 +30,7 @@ export function BewirtungFelder({
   return (
     <>
       <Segment label="Wer war dabei?" optionen={KREIS_OPTIONEN} wert={wert.kreis} onChange={(kreis) => onChange({ ...wert, kreis })} fehler={fehler} />
+      <T art="klein">Sobald ein Kunde oder Geschäftspartner dabei war, gilt die erste Auswahl für den ganzen Betrag.</T>
       <Feld
         label="Anlass"
         value={wert.anlass}
@@ -50,7 +51,7 @@ export function BewirtungFelder({
         {betragCent !== null ? ` = ${formatEuro(angesetzterBetragCent(betragCent, anteil))}` : ''}. Gib den ganzen Betrag mit Trinkgeld ein, die App rechnet.
       </T>
       {ueber && wert.kreis === 'geschaeftlich' ? (
-        <Meldung art="info" text={`Über ${liste.grenzeText}: Auf der Rechnung müssen auch dein Name und deine Anschrift stehen, eingetragen vom Restaurant.`} />
+        <Meldung art="info" text={`Liegt die Rechnung (ohne extra Trinkgeld) über ${liste.grenzeText}, müssen auch dein Name und deine Anschrift darauf stehen, vom Restaurant geschrieben.`} />
       ) : null}
       <T art="klein">Schreib Anlass und Teilnehmer auch auf den Beleg, unterschreibe ihn und fotografiere ihn dann.</T>
       <Knopf titel="Was muss auf den Beleg?" art="sekundaer" symbol="help-circle" onPress={() => router.push('/bewirtung')} />

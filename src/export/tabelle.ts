@@ -64,7 +64,7 @@ export function zeilenFuer(
       personName(h, b.person),
       b.typ === 'einnahme' ? 'Einnahme' : 'Ausgabe',
       kategorieAnzeige(b.einkunftsart, b.kategorie),
-      elsterText(b.einkunftsart, b.kategorie, b.steuerjahr),
+      elsterText(b.einkunftsart, b.kategorie, b.steuerjahr, b.bewirtung?.kreis),
       beschreibungMitBewirtung(b),
       euro(b.betragCent),
       b.anteilProzent / 100,

@@ -1,9 +1,10 @@
 import { wasFehltNoch } from '../berechnung/wasFehlt';
 import { belegPasst, eintragSuchtexte } from '../belege';
-import { beschreibungMitBewirtung, bewirtungAnteil, bewirtungPruefliste, fehlendeBewirtungsangaben } from '../bewirtung';
+import { elsterText } from '../elster';
+import { beschreibungMitBewirtung, bewirtungAnteil, bewirtungFuerKopie, bewirtungPruefliste, fehlendeBewirtungsangaben } from '../bewirtung';
 import { filtereBuchungen, pruefeBuchung, wirksamerBetragCent } from '../buchungen';
 import { par18Ergebnis } from '../par18';
-import { schnellEingabe } from '../schnell';
+import { anteilNeuVorbelegen, schnellEingabe } from '../schnell';
 import type { Bewirtung, BuchungEingabe } from '../typen';
 import { buchung, paar } from './hilfen';
 
@@ -44,8 +45,27 @@ describe('Bewirtung (E-82)', () => {
     const l = bewirtungPruefliste(2026);
     expect([l.grenzeText, l.abzugText]).toEqual(['250 €', '70 %']);
     expect(l.ueberGrenze[0].titel).toBe('Dein Name und deine Anschrift');
-    // Die Nummern im Muster (src/app/bewirtung.tsx) setzen diese Anzahl voraus
-    expect([l.rechnung.length, l.eigene.length, l.ueberGrenze.length]).toEqual([5, 4, 4]);
+    // Die Nummern 1–13 im Muster (src/app/bewirtung.tsx) setzen diese Reihenfolge voraus
+    expect([...l.rechnung, ...l.eigene, ...l.ueberGrenze].map((p) => p.titel)).toEqual([
+      'Name und Anschrift des Restaurants', 'Datum', 'Speisen und Getränke einzeln', 'Rechnungsbetrag und Steuersatz', 'Gedruckter Kassenbon mit TSE-Angaben',
+      'Anlass, konkret', 'Alle Teilnehmer mit Namen', 'Trinkgeld', 'Datum und deine Unterschrift',
+      'Dein Name und deine Anschrift', 'Steuernummer oder USt-IdNr. des Restaurants', 'Rechnungsnummer', 'Nettobetrag und Umsatzsteuer',
+    ]);
+  });
+  it('Kopie: Kreis bleibt, Anlass, Teilnehmer und Belegverweis sind leer; andere Kategorien unverändert', () => {
+    expect(bewirtungFuerKopie({ bewirtung: w, belegVerweis: 'Ordner 3' })).toEqual({ bewirtung: { kreis: 'geschaeftlich', anlass: '', teilnehmer: '' }, belegVerweis: '' });
+    expect(bewirtungFuerKopie({ belegVerweis: 'Ordner 3' })).toEqual({ belegVerweis: 'Ordner 3' });
+  });
+  it('Kategoriewechsel: 20 % Telefon überstehen einen Umweg über Bewirtung, der gesetzliche Satz bleibt nicht hängen', () => {
+    expect(anteilNeuVorbelegen({ neu: false, vonBewirtung: true, geladenBewirtung: false })).toBe(false);
+    expect(anteilNeuVorbelegen({ neu: false, vonBewirtung: true, geladenBewirtung: true })).toBe(true);
+    expect(anteilNeuVorbelegen({ neu: false, vonBewirtung: false, geladenBewirtung: true })).toBe(false);
+    expect(anteilNeuVorbelegen({ neu: true, vonBewirtung: false, geladenBewirtung: false })).toBe(true);
+  });
+  it('ELSTER: geschäftlich beschränkt abziehbar, nur Mitarbeiter unbeschränkt', () => {
+    expect(elsterText('par18', 'bewirtung', 2026, 'geschaeftlich')).toContain('Beschränkt abziehbare');
+    expect(elsterText('par18', 'bewirtung', 2026, 'kollegen')).toContain('unbeschränkt abziehbare');
+    expect(elsterText('arbeitnehmer', 'bewirtung', 2026, 'kollegen')).toContain('Anlage N');
   });
   it('Export und Suche enthalten Anlass und Teilnehmer', () => {
     const text = 'Anlass: Angebot Website · Teilnehmer: Erika Beispiel, Max Muster';

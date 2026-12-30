@@ -8,7 +8,7 @@ import Feather from '@expo/vector-icons/Feather';
 import { router, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
-import { bewirtungAnteil } from '../domain/bewirtung';
+import { bewirtungAnteil, bewirtungFuerKopie } from '../domain/bewirtung';
 import { eigentumImJahr, hatFehler, pruefeBuchung, vuvZuordnung, type Fehlerliste } from '../domain/buchungen';
 import { formatDeutschesDatum, heuteIso, parseDeutschesDatum, steuerjahrAusDatum, vortag } from '../domain/datum';
 import {
@@ -23,7 +23,7 @@ import {
 import { personName } from '../domain/haushalt';
 import { istUnterstuetztesJahr, UNTERSTUETZTE_JAHRE } from '../domain/jahreswerte';
 import { kategorieFinden, waehlbareKategorien } from '../domain/kategorien';
-import { anteilSchluessel, standardAnteil } from '../domain/schnell';
+import { anteilNeuVorbelegen, anteilSchluessel, standardAnteil } from '../domain/schnell';
 import { RHYTHMUS_TEXT } from '../domain/serien';
 import type { Bewirtung, BuchungEingabe, Einkunftsart, Kind, Objekt, PersonId, Rhythmus, Typ, Zuordnung } from '../domain/typen';
 import { zehnTageHinweis } from '../domain/zehnTage';
@@ -114,6 +114,7 @@ export default function BuchungSeite() {
   const [jahrOffen, setJahrOffen] = useState(false);
   const [endeFehler, setEndeFehler] = useState<string | undefined>(undefined);
   const anfang = useRef<string>('');
+  const geladenBewirtung = useRef(false);
   const [kinder, setKinder] = useState<Kind[]>([]);
   // Automatisch erzeugter Eintrag (Wochenmuster, AfA): nur Belege änderbar
   const [rechner, setRechner] = useState<string | null>(null);
@@ -151,7 +152,8 @@ export default function BuchungSeite() {
           const b = await ladeBuchung(umgebung.db, quelleId);
           if (!b) throw new Error('Der Eintrag wurde nicht gefunden.');
           if (!bearbeitenId && b.rechner) throw new Error('Automatisch erzeugte Einträge (Wochenmuster, AfA) lassen sich nicht kopieren, sonst zählen sie doppelt.');
-          const v = duplikatVorlage(b);
+          const v = bearbeitenId ? duplikatVorlage(b) : bewirtungFuerKopie(duplikatVorlage(b));
+          geladenBewirtung.current = !!v.bewirtung;
           const start: Formular = {
             typ: v.typ,
             objektId: v.objektId ?? '',
@@ -171,8 +173,7 @@ export default function BuchungSeite() {
             belegVerweis: v.belegVerweis,
             kindId: v.kindId ?? '',
             arbeitskosten: v.arbeitskostenCent !== undefined ? centZuEingabe(v.arbeitskostenCent) : '',
-            // Kopie: Anlass und Teilnehmer gehören zum einzelnen Essen, nicht übernehmen
-            bewirtung: v.bewirtung ? (bearbeitenId ? v.bewirtung : { ...LEERE_BEWIRTUNG, kreis: v.bewirtung.kreis }) : LEERE_BEWIRTUNG,
+            bewirtung: v.bewirtung ?? LEERE_BEWIRTUNG,
           };
           if (!ab) {
             anfang.current = JSON.stringify(start);
@@ -626,7 +627,7 @@ export default function BuchungSeite() {
           {kategorie && !katOffen ? <T art="klein">Was gehört dazu? {kategorie.wasGehoertDazu}</T> : null}
           {kategorie?.warnung && !katOffen ? <Meldung text={kategorie.warnung} /> : null}
           {kategorie && !katOffen && elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr) ? (
-            <T art="klein">In der Erklärung: {elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr)}</T>
+            <T art="klein">In der Erklärung: {elsterText(einkunftsart, kategorie.id, steuerjahr ?? jahr, kategorie.mitBewirtung ? form.bewirtung.kreis : undefined)}</T>
           ) : null}
           {kategorie && !katOffen ? (
             <Pressable onPress={() => router.push({ pathname: '/leitfaden', params: { abschnitt: einkunftsart } })} accessibilityRole="link" style={{ minHeight: TIPPFLAECHE, justifyContent: 'center' }}>
@@ -649,8 +650,7 @@ export default function BuchungSeite() {
                       setze({
                         kategorie: k.id,
                         ...(k.mitBewirtung ? { wiederholen: false } : {}),
-                        // von Bewirtung weg: Anteil auch beim Bearbeiten neu setzen (dort stand der gesetzliche Satz)
-                        ...((neu || kategorie?.mitBewirtung) && k.id !== form.kategorie ? { anteil: neuerAnteil } : {}),
+                        ...(anteilNeuVorbelegen({ neu, vonBewirtung: !!kategorie?.mitBewirtung, geladenBewirtung: geladenBewirtung.current }) && k.id !== form.kategorie ? { anteil: neuerAnteil } : {}),
                       });
                       setKatOffen(false);
                     }}

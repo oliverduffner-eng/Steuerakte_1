@@ -2,6 +2,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
+import { beschreibungMitBewirtung } from '../domain/bewirtung';
 import { sortiereBuchungen, wirksamerBetragCent } from '../domain/buchungen';
 import { formatDeutschesDatum } from '../domain/datum';
 import { formatEuro } from '../domain/geld';
@@ -39,7 +40,7 @@ export default function BelegZuordnen() {
   const sichtbar = useMemo(() => {
     const s = suche.trim().toLowerCase();
     return liste.filter(
-      (b) => !schon.includes(b.id) && (!s || `${b.beschreibung} ${kategorieAnzeige(b.einkunftsart, b.kategorie)} ${formatEuro(b.betragCent)}`.toLowerCase().includes(s)),
+      (b) => !schon.includes(b.id) && (!s || `${beschreibungMitBewirtung(b)} ${kategorieAnzeige(b.einkunftsart, b.kategorie)} ${formatEuro(b.betragCent)}`.toLowerCase().includes(s)),
     );
   }, [liste, schon, suche]);
 
@@ -77,10 +78,10 @@ export default function BelegZuordnen() {
         <Pressable
           onPress={() => waehlen(b)}
           accessibilityRole="button"
-          accessibilityLabel={`Zuordnen zu ${b.beschreibung || kategorieAnzeige(b.einkunftsart, b.kategorie)}, ${formatEuro(wirksamerBetragCent(b))}, ${formatDeutschesDatum(b.datum)}`}
+          accessibilityLabel={`Zuordnen zu ${b.beschreibung || b.bewirtung?.anlass || kategorieAnzeige(b.einkunftsart, b.kategorie)}, ${formatEuro(wirksamerBetragCent(b))}, ${formatDeutschesDatum(b.datum)}`}
           style={{ minHeight: TIPPFLAECHE, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: f.hairline, borderLeftWidth: 4, borderLeftColor: akzent(f, b.einkunftsart).flaeche, backgroundColor: f.paperRaised }}
         >
-          <T art="textFett">{b.beschreibung || kategorieAnzeige(b.einkunftsart, b.kategorie)}</T>
+          <T art="textFett">{b.beschreibung || b.bewirtung?.anlass || kategorieAnzeige(b.einkunftsart, b.kategorie)}</T>
           <T art="klein">
             {formatDeutschesDatum(b.datum)} · {kategorieAnzeige(b.einkunftsart, b.kategorie)} · {formatEuro(wirksamerBetragCent(b))}
           </T>

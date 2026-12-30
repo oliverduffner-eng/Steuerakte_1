@@ -30,14 +30,14 @@ export default function BewirtungSeite() {
 
       <Karte>
         <T art="textFett">So gehst du vor</T>
-        <T>1. Bon vor dem Gehen prüfen. Über {l.grenzeText} deinen Namen und deine Anschrift eintragen lassen.</T>
+        <T>1. Bon vor dem Gehen prüfen. Über {l.grenzeText} deinen Namen und deine Anschrift vom Restaurant aufnehmen lassen.</T>
         <T>2. Anlass und Teilnehmer auf den Bon oder ein angeheftetes Blatt schreiben, mit Datum unterschreiben.</T>
         <T>3. Beides zusammen fotografieren, in der App unter „Bewirtung“ speichern. Den Papierbeleg aufheben, er verblasst schnell.</T>
       </Karte>
 
       <Karte>
         <T art="textFett">Gut zu wissen</T>
-        <T art="klein">• Nur mit Kollegen oder eigenen Mitarbeitern aus beruflichem Anlass: voll abziehbar. Die strengen Belegregeln gelten dann nicht, Rechnung, Anlass und Teilnehmer solltest du trotzdem festhalten.</T>
+        <T art="klein">• Nur mit Kollegen oder eigenen Mitarbeitern aus beruflichem Anlass: voll abziehbar. Halte auch hier Rechnung, Anlass und Teilnehmer fest, damit du den beruflichen Anlass belegen kannst.</T>
         <T art="klein">• Restaurants stellen Rechnungen an Unternehmer über {l.grenzeText} nach und nach auf E-Rechnung um (spätestens ab 2028). Kommt eine als Datei, hebe die Datei selbst auf, nicht nur ein Foto oder einen Ausdruck.</T>
         <T art="klein">• Im Ausland gelten im Grundsatz dieselben Angaben. Gibt es dort keinen gedruckten Bon, notiere das auf dem Beleg.</T>
         <T art="klein">Grundlage: § 4 Abs. 5 Satz 1 Nr. 2 und Abs. 7 EStG, § 9 Abs. 5 EStG, § 14 UStG, § 33 UStDV, BMF-Schreiben vom 19.11.2025, BFH vom 19.06.2008, VI R 33/07.</T>
@@ -67,7 +67,7 @@ function Liste({ titel, punkte, ab }: { titel: string; punkte: Pruefpunkt[]; ab:
 function Nr({ n }: { n: number }) {
   const f = useFarben();
   return (
-    <View style={{ minWidth: 26, height: 26, borderRadius: 13, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: f.auswahl }}>
+    <View style={{ minWidth: 26, minHeight: 26, borderRadius: 13, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: f.auswahl }}>
       <T art="klein" farbe={f.aufAuswahl}>{n}</T>
     </View>
   );
@@ -77,7 +77,7 @@ function Nr({ n }: { n: number }) {
 function Zeile({ n, links, rechts, fett }: { n?: number; links: string; rechts?: string; fett?: boolean }) {
   return (
     <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-      <View style={{ width: 28 }}>{n ? <Nr n={n} /> : null}</View>
+      <View style={{ minWidth: 28 }}>{n ? <Nr n={n} /> : null}</View>
       <T art={fett ? 'textFett' : 'klein'} style={{ flex: 1 }}>{links}</T>
       {rechts ? <T art={fett ? 'textFett' : 'klein'}>{rechts}</T> : null}
     </View>

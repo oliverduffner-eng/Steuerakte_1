@@ -20,6 +20,14 @@ export function standardAnteil(ea: Einkunftsart, typ: Typ, kategorie: string, ob
   return (kategorie && gemerkt[anteilSchluessel(ea, kategorie)]) || VOLLER_ANTEIL;
 }
 
+/**
+ * Kategoriewechsel im Formular: Anteil neu vorbelegen? Neuer Eintrag: immer. Bearbeiten/Kopie: nur, wenn der
+ * geladene Eintrag eine Bewirtung war (dort steht der gesetzliche Satz); sonst bleibt der eigene Anteil erhalten.
+ */
+export function anteilNeuVorbelegen(a: { neu: boolean; vonBewirtung: boolean; geladenBewirtung: boolean }): boolean {
+  return a.neu || (a.vonBewirtung && a.geladenBewirtung);
+}
+
 export interface SchnellAngaben {
   einkunftsart: Einkunftsart;
   typ: Typ;

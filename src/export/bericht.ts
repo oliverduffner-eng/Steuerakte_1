@@ -54,7 +54,7 @@ export function erstelleBericht(d: Datenbestand, h: Haushalt, jahr: number, modu
     const z = liste.map((b) => {
       const anteil = b.anteilProzent !== VOLLER_ANTEIL ? ` (${formatProzent(b.anteilProzent)})` : '';
       const objekt = b.objektId ? d.objekte.find((o) => o.id === b.objektId)?.name : undefined;
-      const text = [beschreibungMitBewirtung(b), objekt, elsterText(b.einkunftsart, b.kategorie, b.steuerjahr)].filter(Boolean).join(' · ');
+      const text = [beschreibungMitBewirtung(b), objekt, elsterText(b.einkunftsart, b.kategorie, b.steuerjahr, b.bewirtung?.kreis)].filter(Boolean).join(' · ');
       return `<tr><td>${datum(b.datum)}</td><td>${html(personName(h, b.person))}</td><td>${html(kategorieAnzeige(b.einkunftsart, b.kategorie))}${text ? `<br><span class="klein">${html(text)}</span>` : ''}</td><td class="b">${b.typ === 'ausgabe' ? '−' : ''}${formatEuro(wirksamerBetragCent(b))}${anteil}</td><td>${hatBeleg(b) ? 'ja' : '<b>fehlt</b>'}</td></tr>`;
     });
     teile.push(

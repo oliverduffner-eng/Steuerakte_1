@@ -2,7 +2,8 @@
  * Bewirtungsbeleg (Oli 30.12.2026: „wie so ein Beleg auszusehen hat, was genau draufstehen muss“).
  * Abzugssatz und Betragsgrenze stehen in jahreswerte.ts. Entscheidungen: ENTSCHEIDUNGEN.md, E-82.
  *
- * Grundlage: § 4 Abs. 5 Satz 1 Nr. 2 und Abs. 7 EStG (für Werbungskosten über § 9 Abs. 5 EStG),
+ * Grundlage: § 4 Abs. 5 Satz 1 Nr. 2 EStG (für Werbungskosten über § 9 Abs. 5 EStG), getrennte
+ * Aufzeichnung nach § 4 Abs. 7 EStG (nur Betriebsausgaben),
  * BMF-Schreiben vom 19.11.2025 (Bewirtungen ab 2025). TODO Oli prüfen: alle Texte.
  */
 import { formatEuro, formatProzent, VOLLER_ANTEIL } from './geld';
@@ -30,6 +31,11 @@ export function fehlendeBewirtungsangaben(b: Pick<Bewirtung, 'anlass' | 'teilneh
   if (!b?.anlass.trim()) l.push('Anlass');
   if (!b?.teilnehmer.trim()) l.push('Teilnehmer');
   return l;
+}
+
+/** Kopie eines Eintrags: Anlass, Teilnehmer und Fundort des Belegs gehören zum einzelnen Essen und bleiben leer. */
+export function bewirtungFuerKopie<X extends { bewirtung?: Bewirtung; belegVerweis: string }>(v: X): X {
+  return v.bewirtung ? { ...v, belegVerweis: '', bewirtung: { kreis: v.bewirtung.kreis, anlass: '', teilnehmer: '' } } : v;
 }
 
 /** Beschreibung mit Anlass und Teilnehmern (Export, Bericht, Suche). */
@@ -71,7 +77,7 @@ export function bewirtungPruefliste(jahr: number): Pruefliste {
       },
     ],
     ueberGrenze: [
-      { titel: 'Dein Name und deine Anschrift', text: 'Das Restaurant muss sie eintragen, am besten gleich beim Bezahlen darum bitten. Selbst ergänzen reicht nicht.' },
+      { titel: 'Dein Name und deine Anschrift', text: 'Vom Restaurant auf die Rechnung geschrieben, am besten gedruckt. Gleich beim Bezahlen darum bitten. Selbst ergänzen reicht nicht.' },
       { titel: 'Steuernummer oder USt-IdNr. des Restaurants', text: 'Eine von beiden genügt.' },
       { titel: 'Rechnungsnummer', text: 'Fortlaufend, vom Restaurant vergeben.' },
       { titel: 'Nettobetrag und Umsatzsteuer', text: 'Getrennt nach Steuersätzen.' },

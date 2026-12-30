@@ -79,7 +79,7 @@ export const TIPPS: Record<Abschnitt, Tipp[]> = {
       neu: true,
       seite: BEWIRTUNG_SEITE,
       punkte: [
-        { text: 'Essen mit Kunden oder Geschäftspartnern des Arbeitgebers, selbst bezahlt: zu 70 % abziehbar, nur mit vollständigem Bewirtungsbeleg.' },
+        { text: 'Essen mit Kunden oder Geschäftspartnern des Arbeitgebers, selbst bezahlt: begrenzt abziehbar, nur mit vollständigem Bewirtungsbeleg.' },
         { text: 'Aus beruflichem Anlass nur mit Kollegen: voll abziehbar. Private Feiern zählen in der Regel nicht.' },
       ],
     },
@@ -164,9 +164,9 @@ export const TIPPS: Record<Abschnitt, Tipp[]> = {
       neu: true,
       seite: BEWIRTUNG_SEITE,
       punkte: [
-        { text: 'Zu 70 % abziehbar, wenn die Kosten angemessen und nachgewiesen sind.' },
+        { text: 'Begrenzt abziehbar, wenn die Kosten angemessen und nachgewiesen sind.' },
         { text: 'Nötig sind die gedruckte Rechnung des Restaurants und deine eigenen Angaben: konkreter Anlass, alle Teilnehmer, Unterschrift.' },
-        { text: 'Über 250 € müssen auch dein Name und deine Anschrift auf der Rechnung stehen, eingetragen vom Restaurant.' },
+        { text: 'Bei höheren Beträgen müssen auch dein Name und deine Anschrift auf der Rechnung stehen, vom Restaurant geschrieben.' },
       ],
     },
     {
